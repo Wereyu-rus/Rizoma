@@ -1,7 +1,15 @@
 import { BOOK_STATUSES, resolveIcon, statusOf } from "../domain/constants";
+import {
+  buildBookMarkdown,
+  buildBookText,
+  buildNoteMarkdown,
+  buildNoteText,
+  sanitizeFileName,
+} from "../domain/exportText";
 import { findNodeInBook, pathStringFromIds, traverseGraph } from "../domain/graph";
 import { genBookId } from "../domain/ids";
 import type { Book, BookStatus, Graph, Node as DomainNode } from "../domain/types";
+import * as vault from "../storage/vault";
 import type { UiContext } from "./context";
 import { $, countWords, el, escapeHtml, getEl, toast } from "./dom";
 import { highlightMatch } from "./richtext";
@@ -254,8 +262,12 @@ export class ModalsView {
       '<div class="menu-item" data-act="books"><span class="mi-icon">🗂</span><span class="mi-label">Разделы</span><span class="mi-arrow">›</span></div>' +
       '<div class="menu-item" data-act="archive"><span class="mi-icon">📦</span><span class="mi-label">Архив</span><span class="mi-arrow">›</span></div>' +
       '<div class="menu-item" data-act="import"><span class="mi-icon">📥</span><span class="mi-label">Импорт раздела</span><span class="mi-arrow">›</span></div>' +
-      '<div class="menu-item" data-act="export"><span class="mi-icon">📤</span><span class="mi-label">Экспорт текущего раздела</span><span class="mi-arrow">›</span></div>' +
-      '<div class="menu-item" data-act="help"><span class="mi-icon">❓</span><span class="mi-label">Справка</span><span class="mi-arrow">›</span></div>';
+      '<div class="menu-item" data-act="export"><span class="mi-icon">📤</span><span class="mi-label">Экспорт текущего раздела</span><span class="mi-arrow">›</span></div>';
+    if (vault.isDesktopVault()) {
+      html +=
+        '<div class="menu-item" data-act="vault"><span class="mi-icon">💾</span><span class="mi-label">Vault и бэкапы</span><span class="mi-arrow">›</span></div>';
+    }
+    html += '<div class="menu-item" data-act="help"><span class="mi-icon">❓</span><span class="mi-label">Справка</span><span class="mi-arrow">›</span></div>';
     this.openModal(html);
     this.modalContent.onclick = (e) => {
       const t = e.target as HTMLElement;
@@ -283,6 +295,9 @@ export class ModalsView {
       } else if (act === "export") {
         this.closeModal();
         this.exportCurrentBook();
+      } else if (act === "vault") {
+        this.closeModal();
+        window.setTimeout(() => this.openVaultPanel(), 50);
       } else if (act === "help") {
         this.closeModal();
         window.setTimeout(() => this.openHelp(), 50);
@@ -1391,6 +1406,198 @@ export class ModalsView {
     reader.readAsText(file);
   }
 
+  // ===== Vault и бэкапы (desktop only) =====
+
+  openVaultPanel(): void {
+    const render = async (): Promise<void> => {
+      let path = "";
+      let backups: vault.BackupInfo[] = [];
+      try {
+        path = await vault.getVaultPath();
+        backups = await vault.listBackups();
+      } catch (err) {
+        toast("Ошибка Vault: " + (err as Error).message, 2200);
+      }
+      const note = this.ctx.page.currentNode;
+
+      let html =
+        '<div class="modal-header"><h2>💾 Vault и данные</h2><button class="modal-close" data-act="close">×</button></div>';
+      html += '<div class="vault-section-title">📁 Папка хранилища</div>';
+      html += '<div class="vault-path">' + escapeHtml(path) + "</div>";
+      html +=
+        '<div class="book-actions"><button class="tool" data-act="choose-vault" style="font-size:13px;padding:7px 12px">📁 Сменить папку...</button></div>';
+
+      html += '<div class="vault-section-title">🛟 Резервные копии</div>';
+      html +=
+        '<div class="book-actions"><button class="tool" data-act="backup-now" style="font-size:13px;padding:7px 12px">+ Создать бэкап</button></div>';
+      if (backups.length === 0) {
+        html += '<div class="search-empty">Резервных копий пока нет</div>';
+      } else {
+        for (const b of backups) {
+          html +=
+            '<div class="archive-item">' +
+            '<div class="ai-title">' +
+            escapeHtml(b.name) +
+            "</div>" +
+            '<div class="ai-preview">' +
+            formatBytes(b.size) +
+            " · " +
+            formatTime(b.createdMs) +
+            "</div>" +
+            '<div class="ai-actions">' +
+            '<button class="restore" data-act="restore-backup" data-path="' +
+            escapeHtml(b.path) +
+            '">↩ Восстановить</button>' +
+            "</div></div>";
+        }
+      }
+
+      html += '<div class="vault-section-title">🗄 Вся библиотека</div>';
+      html +=
+        '<div class="book-actions">' +
+        '<button class="tool" data-act="export-riz" style="font-size:13px;padding:7px 12px">📤 Экспорт (.riz)</button>' +
+        '<button class="tool" data-act="import-riz" style="font-size:13px;padding:7px 12px">📥 Импорт (.riz / .json)</button>' +
+        "</div>";
+
+      html += '<div class="vault-section-title">📄 Экспорт раздела</div>';
+      html +=
+        '<div class="book-actions">' +
+        '<button class="tool" data-act="export-section-txt" style="font-size:13px;padding:7px 12px">📄 В .txt</button>' +
+        '<button class="tool" data-act="export-section-md" style="font-size:13px;padding:7px 12px">📝 В .md</button>' +
+        "</div>";
+
+      if (note) {
+        html += '<div class="vault-section-title">🗒 Экспорт заметки</div>';
+        html +=
+          '<div class="book-actions">' +
+          '<button class="tool" data-act="export-note-txt" style="font-size:13px;padding:7px 12px">📄 В .txt</button>' +
+          '<button class="tool" data-act="export-note-md" style="font-size:13px;padding:7px 12px">📝 В .md</button>' +
+          "</div>";
+      }
+
+      this.openModal(html);
+      this.modalContent.onclick = (e) => {
+        void this.handleVaultAction(e, render);
+      };
+    };
+    void render();
+  }
+
+  private async handleVaultAction(e: MouseEvent, render: () => Promise<void>): Promise<void> {
+    const el = (e.target as HTMLElement).closest("[data-act]") as HTMLElement | null;
+    if (!el) return;
+    const act = el.dataset.act;
+
+    if (act === "close") {
+      this.closeModal();
+      return;
+    }
+    if (act === "choose-vault") {
+      try {
+        const path = await vault.chooseVaultFolder();
+        if (path) {
+          await this.ctx.store.reloadFromDisk();
+          this.refreshCanvasAfterReload();
+          toast("Папка хранилища: " + path, 2200);
+        }
+      } catch (err) {
+        toast("Ошибка: " + (err as Error).message, 2200);
+      }
+      await render();
+      return;
+    }
+    if (act === "backup-now") {
+      try {
+        await vault.backupVault();
+        toast("🛟 Резервная копия создана");
+      } catch (err) {
+        toast("Ошибка: " + (err as Error).message, 2200);
+      }
+      await render();
+      return;
+    }
+    if (act === "restore-backup") {
+      const path = el.dataset.path;
+      if (!path) return;
+      if (!window.confirm("Восстановить библиотеку из этой копии? Текущие данные будут заменены.")) return;
+      try {
+        await vault.restoreBackup(path);
+        await this.ctx.store.reloadFromDisk();
+        this.refreshCanvasAfterReload();
+        this.closeModal();
+        toast("↩ Библиотека восстановлена");
+      } catch (err) {
+        toast("Ошибка: " + (err as Error).message, 2200);
+      }
+      return;
+    }
+    if (act === "export-riz") {
+      try {
+        const path = await vault.exportFullLibrary();
+        if (path) toast("📤 Экспорт: " + path, 2400);
+      } catch (err) {
+        toast("Ошибка: " + (err as Error).message, 2200);
+      }
+      return;
+    }
+    if (act === "import-riz") {
+      try {
+        const summary = await vault.importFullLibrary();
+        if (summary) {
+          await this.ctx.store.reloadFromDisk();
+          this.refreshCanvasAfterReload();
+          this.closeModal();
+          toast("📥 " + summary, 2200);
+        }
+      } catch (err) {
+        toast("Ошибка: " + (err as Error).message, 2200);
+      }
+      return;
+    }
+    if (act === "export-section-txt" || act === "export-section-md") {
+      await this.exportSectionAs(act === "export-section-md" ? "md" : "txt");
+      return;
+    }
+    if (act === "export-note-txt" || act === "export-note-md") {
+      await this.exportNoteAs(act === "export-note-md" ? "md" : "txt");
+    }
+  }
+
+  private async exportSectionAs(format: "txt" | "md"): Promise<void> {
+    const book = this.ctx.store.currentBook();
+    if (!book) return;
+    const content = format === "md" ? buildBookMarkdown(book) : buildBookText(book);
+    const name = sanitizeFileName(book.name) + (format === "md" ? ".md" : ".txt");
+    try {
+      const path = await vault.saveTextFile(name, content, format);
+      if (path) toast("📤 Сохранено: " + path, 2400);
+    } catch (err) {
+      toast("Ошибка: " + (err as Error).message, 2200);
+    }
+  }
+
+  private async exportNoteAs(format: "txt" | "md"): Promise<void> {
+    const node = this.ctx.page.currentNode;
+    if (!node) return;
+    this.ctx.page.syncEditorToNode();
+    const content = format === "md" ? buildNoteMarkdown(node) : buildNoteText(node);
+    const title = node.pageTitle || "заметка";
+    const name = sanitizeFileName(title) + (format === "md" ? ".md" : ".txt");
+    try {
+      const path = await vault.saveTextFile(name, content, format);
+      if (path) toast("📤 Сохранено: " + path, 2400);
+    } catch (err) {
+      toast("Ошибка: " + (err as Error).message, 2200);
+    }
+  }
+
+  private refreshCanvasAfterReload(): void {
+    this.ctx.panels.setEmojiFilter(null);
+    this.ctx.viewport.applyView();
+    this.ctx.canvas.render();
+    this.ctx.panels.updatePinnedUI();
+  }
+
   wire(): void {
     this.modalOverlay.addEventListener("click", (e) => {
       if (e.target === this.modalOverlay) this.closeModal();
@@ -1416,4 +1623,27 @@ function sanitizePathForMenu(book: Book, path: string[] | null | undefined): str
     } else break;
   }
   return out;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return bytes + " Б";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " КБ";
+  return (bytes / 1024 / 1024).toFixed(1) + " МБ";
+}
+
+function formatTime(ms: number): string {
+  if (!ms) return "";
+  const d = new Date(ms);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  return (
+    d.getFullYear() +
+    "-" +
+    pad(d.getMonth() + 1) +
+    "-" +
+    pad(d.getDate()) +
+    " " +
+    pad(d.getHours()) +
+    ":" +
+    pad(d.getMinutes())
+  );
 }

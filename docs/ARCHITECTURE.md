@@ -75,4 +75,4 @@ export interface IStorageAdapter {
 1. **Фаза 1:** Vite + Tauri 2.0, перенос Vanilla CSS, `BrowserStorageAdapter`.
 2. **Фаза 2:** Domain + Canvas UI, полная проверка по `docs/PARITY_CHECKLIST.md`.
 3. **Фаза 3:** SQLite + FTS5 в Rust, `TauriStorageAdapter`, бенчмарк поиска.
-4. **Фаза 4:** Vault: авто-бэкапы `.json`/`.sqlite` на диск через Tauri FS.
+4. **Фаза 4:** Vault: папка `RizomaVault/` (по умолчанию `Documents/RizomaVault`) с `rizoma.db`, `backups/` и `exports/`; авто-бэкапы `rizoma-YYYY-MM-DD-HHmm.riz.json` с ротацией (25 шт.) при закрытии окна и раз в 10 минут; полный экспорт/импорт `.riz` и экспорт раздела/заметки в `.txt`/`.md` через нативные диалоги (`src-tauri/src/vault.rs`).

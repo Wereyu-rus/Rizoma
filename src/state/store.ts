@@ -73,10 +73,27 @@ export class Store {
     this.adapter = adapter;
     await adapter.init();
     this.library = await adapter.loadLibrary();
+    this.ensureCurrentBook();
     this.path = Array.isArray(this.library.currentPath) ? this.library.currentPath.slice() : [];
     const root = this.currentBook()?.root;
     this.view = viewOrDefault(root ? root.view : undefined);
     this.loadClipboard();
+  }
+
+  /** Перечитать библиотеку с диска после внешнего изменения (восстановление бэкапа, импорт .riz). */
+  async reloadFromDisk(): Promise<void> {
+    if (!this.adapter) return;
+    this.library = await this.adapter.reload();
+    this.ensureCurrentBook();
+    this.path = [];
+    this.view = viewOrDefault(this.currentBook()?.root.view);
+  }
+
+  private ensureCurrentBook(): void {
+    const ids = Object.keys(this.library.books);
+    if (ids.length > 0 && !this.library.books[this.library.currentBookId ?? ""]) {
+      this.library.currentBookId = ids[0];
+    }
   }
 
   // ===== Навигация =====

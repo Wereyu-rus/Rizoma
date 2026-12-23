@@ -7,6 +7,7 @@ import type { Book, Library, Node, SearchQuery, SearchResult } from "../domain/t
 export interface IStorageAdapter {
   init(): Promise<void>;
   loadLibrary(): Promise<Library>;
+  reload(): Promise<Library>;
   saveLibrary(lib: Library): Promise<void>;
   saveNode(bookId: string, path: string[], node: Node): Promise<void>;
   deleteNode(bookId: string, nodeId: string): Promise<void>;

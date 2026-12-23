@@ -100,6 +100,21 @@
   - Capabilities: `src-tauri/capabilities/default.json` — `fs:default`, `dialog:default`, `store:default`, `sql:default`.
   - Тесты Rust (`db.rs`): 4 кейса — схема+FTS5, поиск по русскому тексту, поиск по номеру `#1`, хелперы запросов.
 
-### Task 7: Vault (файловая система и бэкапы)
-- **Статус:** Todo
-- **Цель:** Авто-бэкапы `.json`/`.sqlite` через Tauri FS.
+### Task 7: Vault (файловая система, бэкапы, экспорт/импорт)
+- **Статус:** Done
+- **Цель:** Папка хранилища `RizomaVault/`, авто-бэкапы с ротацией, нативный экспорт/импорт `.riz` и `.txt`/`.md`.
+- **Шаги:**
+  1. Управление папкой `RizomaVault/` (по умолчанию `Documents/RizomaVault`, смена через нативный диалог, путь в `tauri-plugin-store`).
+  2. Rust-команды `backup_vault`, `list_backups`, `restore_backup` + ротация (последние 25 копий).
+  3. Автобэкап при закрытии окна и каждые 10 минут при наличии изменений.
+  4. Полный экспорт/импорт библиотеки в `.riz` (`export_full_library`/`import_full_library`) + импорт старых `.json` (v1.9.4).
+  5. Экспорт раздела/заметки в `.txt`/`.md` через нативный диалог сохранения.
+  6. UI управления в меню (только десктоп, не ломая веб-режим).
+- **Критерии:** `cargo fmt --check`/`clippy -D warnings`/`test` и `pnpm typecheck`/`lint` зелёные; бэкапы и экспорт работают только в десктопе.
+- **Результат:**
+  - Rust: `src-tauri/src/vault.rs` — `vault_dir`/`ensure_vault`/`db_path` (перенос базы из `app_data_dir` при первом запуске), команды `get_vault_path`, `choose_vault_folder`, `backup_vault`, `list_backups`, `restore_backup`, `export_full_library`, `import_full_library`, `save_text_file`; `auto_backup` (DIRTY-флаг + ротация `rizoma-YYYY-MM-DD-HHmm.riz.json`, максимум 25).
+  - Rust: `src-tauri/src/lib.rs` — регистрация команд, `.setup` (фоновый поток, интервал 10 мин) и `.on_window_event` (бэкап при `CloseRequested`).
+  - Rust: `src-tauri/src/db.rs` — `load_library_json`/`apply_library_json` (общие хелперы), флаг `DIRTY` на `save_library`, путь БД через `vault::db_path`.
+  - Зависимость `time` (feature `local-offset`) для локальной метки времени в именах файлов.
+  - Frontend: `src/domain/exportText.ts` (`buildBookText`/`buildBookMarkdown`/`buildNoteText`/`buildNoteMarkdown`/`sanitizeFileName`), `src/storage/vault.ts` (инвокеры), `reload()` в `IStorageAdapter`/адаптерах + `Store.reloadFromDisk`, панель «Vault и бэкапы» в `src/ui/modals.ts` (меню, смена папки, создание бэкапа, список восстановления, экспорт/импорт `.riz`, экспорт раздела/заметки в `.txt`/`.md`).
+  - Тесты: Rust `vault::tests` (ротация по имени, распаковка `.riz`, фильтр бэкапов) + `exportText.test.ts` (txt/md/заметка/санитайзер).

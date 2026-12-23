@@ -1,10 +1,8 @@
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
-use std::fs;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 const MIGRATIONS: &str = include_str!("../migrations/001_schema.sql");
 const LIBRARY_KEY: &str = "library_json";
@@ -12,15 +10,13 @@ const LIBRARY_KEY: &str = "library_json";
 /// Монотонно возрастающий счётчик для служебных id проекции (рёбра, метки).
 static PROJ_SEQ: AtomicU64 = AtomicU64::new(0);
 
-fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("rizoma.db"))
-}
+/// Флаг «есть несохранённые в бэкап изменения»: взводится при каждом `save_library`
+/// и сбрасывается `vault::auto_backup` после успешной ротации.
+pub static DIRTY: AtomicBool = AtomicBool::new(false);
 
 /// Открыть соединение, выставив PRAGMA на каждое соединение (см. docs/DATA_SCHEMA.md).
 fn open(app: &AppHandle) -> Result<Connection, String> {
-    let path = db_path(app)?;
+    let path = crate::vault::db_path(app)?;
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")
         .map_err(|e| e.to_string())?;
@@ -41,10 +37,10 @@ pub fn migrate(app: AppHandle) -> Result<(), String> {
     conn.execute_batch(MIGRATIONS).map_err(|e| e.to_string())
 }
 
-/// Вернуть полную библиотеку как JSON (авторитетный снимок в app_state).
-#[tauri::command]
-pub fn load_library(app: AppHandle) -> Result<String, String> {
-    let conn = open(&app)?;
+/// Прочитать авторитетный снимок библиотеки (`app_state.library_json`).
+/// Возвращает пустую строку, если библиотека ещё не сохранялась.
+pub fn load_library_json(app: &AppHandle) -> Result<String, String> {
+    let conn = open(app)?;
     let value: Option<String> = conn
         .query_row(
             "SELECT value FROM app_state WHERE key = ?1",
@@ -56,12 +52,26 @@ pub fn load_library(app: AppHandle) -> Result<String, String> {
     Ok(value.unwrap_or_default())
 }
 
+/// Разобрать JSON библиотеки, записать авторитетный снимок + проекцию + FTS5
+/// и взвести флаг «есть изменения» для автобэкапа.
+pub fn apply_library_json(app: &AppHandle, json: &str) -> Result<(), String> {
+    let value: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let mut conn = open(app)?;
+    write_library(&mut conn, &value).map_err(|e| e.to_string())?;
+    DIRTY.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+/// Вернуть полную библиотеку как JSON (авторитетный снимок в app_state).
+#[tauri::command]
+pub fn load_library(app: AppHandle) -> Result<String, String> {
+    load_library_json(&app)
+}
+
 /// Сохранить библиотеку: полный JSON + нормализованная реляционная проекция + FTS5.
 #[tauri::command]
 pub fn save_library(app: AppHandle, json: String) -> Result<(), String> {
-    let value: Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    let mut conn = open(&app)?;
-    write_library(&mut conn, &value).map_err(|e| e.to_string())
+    apply_library_json(&app, &json)
 }
 
 /// Полнотекстовый поиск по nodes_fts (или точный поиск по номеру блока #42).

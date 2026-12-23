@@ -1,0 +1,58 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
+/** Метаданные одной резервной копии (см. `vault::BackupInfo` в Rust). */
+export interface BackupInfo {
+  name: string;
+  path: string;
+  size: number;
+  createdMs: number;
+}
+
+/**
+ * Фасад над Rust-командами Vault (`src-tauri/src/vault.rs`).
+ * Используется только в десктопном режиме; в браузере все методы
+ * либо не вызываются, либо корректно деградируют через `isDesktopVault()`.
+ */
+export function isDesktopVault(): boolean {
+  return isTauri();
+}
+
+export async function getVaultPath(): Promise<string> {
+  return invoke<string>("get_vault_path");
+}
+
+export async function chooseVaultFolder(): Promise<string | null> {
+  return invoke<string | null>("choose_vault_folder");
+}
+
+export async function backupVault(): Promise<BackupInfo> {
+  return invoke<BackupInfo>("backup_vault");
+}
+
+export async function listBackups(): Promise<BackupInfo[]> {
+  return invoke<BackupInfo[]>("list_backups");
+}
+
+export async function restoreBackup(path: string): Promise<void> {
+  return invoke<void>("restore_backup", { path });
+}
+
+export async function exportFullLibrary(): Promise<string | null> {
+  return invoke<string | null>("export_full_library");
+}
+
+export async function importFullLibrary(): Promise<string | null> {
+  return invoke<string | null>("import_full_library");
+}
+
+export async function saveTextFile(
+  defaultName: string,
+  content: string,
+  format: "txt" | "md",
+): Promise<string | null> {
+  return invoke<string | null>("save_text_file", {
+    defaultName,
+    content,
+    format,
+  });
+}

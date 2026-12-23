@@ -124,6 +124,11 @@ export class BrowserStorageAdapter implements IStorageAdapter {
     this.currentLibrary = lib;
   }
 
+  async reload(): Promise<Library> {
+    this.currentLibrary = null;
+    return this.loadLibrary();
+  }
+
   async saveNode(bookId: string, path: string[], node: Node): Promise<void> {
     const lib = await this.getLibrary();
     const book = lib.books[bookId];

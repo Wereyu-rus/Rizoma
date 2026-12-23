@@ -85,6 +85,13 @@ export class TauriStorageAdapter implements IStorageAdapter {
     return this.currentLibrary ?? createEmptyLibrary();
   }
 
+  async reload(): Promise<Library> {
+    this.currentLibrary = null;
+    const raw = await invoke<string>("load_library");
+    this.currentLibrary = raw ? this.tryParse(raw) : null;
+    return this.currentLibrary ?? createEmptyLibrary();
+  }
+
   async saveLibrary(lib: Library): Promise<void> {
     this.currentLibrary = lib;
     await invoke("save_library", { json: JSON.stringify(lib) });
