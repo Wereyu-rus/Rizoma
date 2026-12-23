@@ -48,7 +48,7 @@ export async function importFullLibrary(): Promise<string | null> {
 export async function saveTextFile(
   defaultName: string,
   content: string,
-  format: "txt" | "md",
+  format: "txt" | "md" | "json",
 ): Promise<string | null> {
   return invoke<string | null>("save_text_file", {
     defaultName,

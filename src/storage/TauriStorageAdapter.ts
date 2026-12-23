@@ -4,6 +4,7 @@ import {
   deleteNodeFromGraph,
   findNodeInBook,
   resolveGraphByPath,
+  sanitizePath,
   traverseGraph,
 } from "../domain/graph";
 import { genBookId } from "../domain/ids";
@@ -18,6 +19,7 @@ import type {
   Node,
   SearchQuery,
   SearchResult,
+  SearchScope,
   ViewState,
 } from "../domain/types";
 import { BrowserStorageAdapter } from "./BrowserStorageAdapter";
@@ -122,29 +124,56 @@ export class TauriStorageAdapter implements IStorageAdapter {
     const lib = await this.getLibrary();
     const q = (query.text || "").trim();
     const emoji = query.emoji || null;
+    const scope = query.scope || "all";
     const results: SearchResult[] = [];
+    const branchPath =
+      scope === "branch" ? sanitizePath(lib.books[lib.currentBookId ?? ""], lib.currentPath) : [];
 
     if (q) {
       const matches = await invoke<FtsMatch[]>("search_nodes", { text: q });
+      const seen = new Set<string>();
       for (const m of matches) {
+        const key = m.bookId + "\u0000" + m.nodeId;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (scope === "book" && m.bookId !== (lib.currentBookId ?? "")) continue;
         const book = lib.books[m.bookId];
         if (!book) continue;
         const ref = findNodeInBook(book, m.nodeId);
         if (!ref) continue;
+        if (scope === "branch" && !this.withinPath(ref.path, branchPath)) continue;
         if (emoji && resolveIcon(ref.node.icon) !== emoji) continue;
         results.push(toResult(book, ref.path, ref.node));
       }
       return results;
     }
 
-    for (const bookId of Object.keys(lib.books)) {
-      const book = lib.books[bookId];
-      traverseGraph(book.root, (node, path) => {
+    for (const t of this.scopeTargets(lib, scope)) {
+      traverseGraph(t.graph, (node, path) => {
         if (emoji && resolveIcon(node.icon) !== emoji) return;
-        results.push(toResult(book, path, node));
+        results.push(toResult(t.book, t.basePath.concat(path), node));
       });
     }
     return results;
+  }
+
+  private withinPath(path: string[], branch: string[]): boolean {
+    if (path.length < branch.length) return false;
+    for (let i = 0; i < branch.length; i++) if (path[i] !== branch[i]) return false;
+    return true;
+  }
+
+  private scopeTargets(lib: Library, scope: SearchScope): { book: Book; graph: Graph; basePath: string[] }[] {
+    if (scope === "all") {
+      return Object.values(lib.books).map((b) => ({ book: b, graph: b.root, basePath: [] as string[] }));
+    }
+    const book = lib.books[lib.currentBookId ?? ""];
+    if (!book) return [];
+    if (scope === "branch") {
+      const path = sanitizePath(book, lib.currentPath);
+      return [{ book, graph: resolveGraphByPath(book, path), basePath: path }];
+    }
+    return [{ book, graph: book.root, basePath: [] as string[] }];
   }
 
   async exportBook(bookId: string): Promise<string> {

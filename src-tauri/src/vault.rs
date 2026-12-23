@@ -56,8 +56,22 @@ fn timestamp_local() -> String {
 }
 
 fn default_vault_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let docs = app.path().document_dir().map_err(|e| e.to_string())?;
-    Ok(docs.join(DEFAULT_VAULT_NAME))
+    if let Ok(docs) = app.path().document_dir() {
+        return Ok(docs.join(DEFAULT_VAULT_NAME));
+    }
+    // Fallback: без настроенных XDG user-dirs `document_dir()` возвращает ошибку.
+    // Пробуем `~/Documents`, затем `~/RizomaVault`, затем каталог данных приложения.
+    if let Ok(home) = app.path().home_dir() {
+        let docs = home.join("Documents");
+        if docs.exists() {
+            return Ok(docs.join(DEFAULT_VAULT_NAME));
+        }
+        return Ok(home.join(DEFAULT_VAULT_NAME));
+    }
+    app.path()
+        .app_data_dir()
+        .map(|d| d.join(DEFAULT_VAULT_NAME))
+        .map_err(|e| e.to_string())
 }
 
 fn stored_vault_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -504,6 +518,8 @@ pub async fn save_text_file(
 ) -> Result<Option<String>, String> {
     let (filter_name, ext) = if format == "md" {
         ("Markdown", "md")
+    } else if format == "json" {
+        ("JSON", "json")
     } else {
         ("Текстовый файл", "txt")
     };

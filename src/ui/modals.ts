@@ -8,7 +8,7 @@ import {
 } from "../domain/exportText";
 import { findNodeInBook, pathStringFromIds, traverseGraph } from "../domain/graph";
 import { genBookId } from "../domain/ids";
-import type { Book, BookStatus, Graph, Node as DomainNode } from "../domain/types";
+import type { Book, BookStatus, Graph, Node as DomainNode, SearchScope } from "../domain/types";
 import { confirmDialog } from "../storage/dialog";
 import * as vault from "../storage/vault";
 import type { UiContext } from "./context";
@@ -578,8 +578,8 @@ export class ModalsView {
 
   openSearchPanel(): void {
     const store = this.ctx.store;
-    const defaultScope = store.path.length > 0 ? "branch" : "book";
-    let currentScope = defaultScope;
+    const defaultScope: SearchScope = store.path.length > 0 ? "branch" : "book";
+    let currentScope: SearchScope = defaultScope;
     const html =
       '<div class="modal-header"><h2>🔍 Поиск</h2><button class="modal-close" data-act="close">×</button></div>' +
       '<input type="text" class="search-input" id="searchInput" placeholder="Слово, фраза или номер блока (#42)..." autocomplete="off">' +
@@ -688,21 +688,41 @@ export class ModalsView {
       } else highlightBtn.style.display = "none";
     };
 
-    const runSearch = (): void => {
-      const q = input.value.trim().toLowerCase();
-      const targets = getSearchTargets();
+    let searchSeq = 0;
+    const runSearch = async (): Promise<void> => {
+      const seq = ++searchSeq;
+      const raw = input.value.trim();
+      const qLower = raw.toLowerCase();
       const results: SearchHit[] = [];
-      if (q || currentEmoji) {
-        for (const t of targets) this.searchGraph(t.graph, q, currentEmoji, t.basePath.slice(), results, t.book);
+      if (raw || currentEmoji) {
+        try {
+          const found = await this.ctx.store.search({
+            text: raw,
+            scope: currentScope,
+            emoji: currentEmoji ?? undefined,
+          });
+          if (seq !== searchSeq) return;
+          for (const r of found) {
+            const book = store.library.books[r.bookId];
+            if (!book) continue;
+            const ref = findNodeInBook(book, r.nodeId);
+            if (!ref) continue;
+            results.push({ node: ref.node, path: r.path.slice(), book });
+          }
+        } catch (err) {
+          console.error("[search] ошибка поиска:", err);
+          toast("Ошибка поиска: " + ((err as Error).message || String(err)), 2200);
+        }
       }
-      this.renderResults(q, currentEmoji, results);
+      if (seq !== searchSeq) return;
+      this.renderResults(qLower, currentEmoji, results);
     };
 
     updateScopeTabsUI();
     scopeTabs.onclick = (e) => {
       const btn = (e.target as HTMLElement).closest(".scope-tab") as HTMLElement | null;
       if (!btn) return;
-      currentScope = btn.dataset.scope ?? "book";
+      currentScope = (btn.dataset.scope ?? "book") as SearchScope;
       updateScopeTabsUI();
       rebuildChips();
       updateHighlightBtn();
@@ -749,36 +769,6 @@ export class ModalsView {
     };
     walk(rootGraph);
     return stats;
-  }
-
-  private searchGraph(
-    graph: Graph,
-    q: string,
-    emoji: string | null,
-    basePath: string[],
-    results: SearchHit[],
-    book: Book,
-  ): void {
-    const numMatch = q ? /^#?(\d+)$/.exec(q) : null;
-    const numQuery = numMatch ? parseInt(numMatch[1], 10) : null;
-    const numExact = !!(numMatch && q.charAt(0) === "#");
-    const walk = (g: Graph, relPath: string[]): void => {
-      for (const id of Object.keys(g.nodes)) {
-        const n = g.nodes[id];
-        const ic = resolveIcon(n.icon);
-        const textLower = ((n.text || "") + " " + (n.pageTitle || "")).toLowerCase();
-        let matchText = !q;
-        if (q) {
-          if (textLower.indexOf(q) !== -1) matchText = true;
-          else if (numQuery !== null && n.num === numQuery) matchText = true;
-          else if (numExact && n.num === numQuery) matchText = true;
-        }
-        const matchEmoji = !emoji || ic === emoji;
-        if (matchText && matchEmoji) results.push({ node: n, path: basePath.concat(relPath), book });
-        if (n.child) walk(n.child, relPath.concat([id]));
-      }
-    };
-    walk(graph, []);
   }
 
   private renderResults(q: string, emoji: string | null, results: SearchHit[]): void {
@@ -1316,7 +1306,7 @@ export class ModalsView {
 
   // ===== Импорт / Экспорт =====
 
-  exportCurrentBook(): void {
+  async exportCurrentBook(): Promise<void> {
     const store = this.ctx.store;
     const book = store.currentBook();
     if (!book) return;
@@ -1329,10 +1319,23 @@ export class ModalsView {
       nextNum: book.nextNum,
       root: book.root,
     };
-    const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+    const json = JSON.stringify(data, null, 1);
+    const name = book.name.replace(/[\\/:*?"<>|]/g, "_") + ".json";
+    // В десктопе браузерный `<a download>` молча игнорируется — сохраняем через
+    // нативный диалог; в браузере оставляем Blob-скачивание.
+    if (vault.isDesktopVault()) {
+      try {
+        const path = await vault.saveTextFile(name, json, "json");
+        if (path) toast("📤 Экспорт раздела: " + path, 2400);
+      } catch (err) {
+        toast("Ошибка: " + (err as Error).message, 2200);
+      }
+      return;
+    }
+    const blob = new Blob([json], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = book.name.replace(/[\\/:*?"<>|]/g, "_") + ".json";
+    a.download = name;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast("📤 Экспорт раздела: " + book.name);
@@ -1419,7 +1422,7 @@ export class ModalsView {
       } catch (err) {
         toast("Ошибка Vault: " + (err as Error).message, 2200);
       }
-      const note = this.ctx.page.currentNode;
+      const note = this.ctx.page.getLastOpenedNote();
 
       let html =
         '<div class="modal-header"><h2>💾 Vault и данные</h2><button class="modal-close" data-act="close">×</button></div>';
@@ -1578,9 +1581,8 @@ export class ModalsView {
   }
 
   private async exportNoteAs(format: "txt" | "md"): Promise<void> {
-    const node = this.ctx.page.currentNode;
+    const node = this.ctx.page.getLastOpenedNote();
     if (!node) return;
-    this.ctx.page.syncEditorToNode();
     const content = format === "md" ? buildNoteMarkdown(node) : buildNoteText(node);
     const title = node.pageTitle || "заметка";
     const name = sanitizeFileName(title) + (format === "md" ? ".md" : ".txt");

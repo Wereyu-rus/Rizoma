@@ -52,6 +52,8 @@ export class PageEditorView {
   private screenPages: string[] = [];
   private returnCtx: PageReturnCtx | null = null;
   private lastSelectedTerm = "";
+  /** Последняя открытая заметка — для экспорта из Vault, когда PageMode уже закрыт. */
+  private lastNote: { bookId: string; nodeId: string } | null = null;
 
   constructor(ctx: UiContext) {
     this.ctx = ctx;
@@ -76,6 +78,15 @@ export class PageEditorView {
     return this.bookId;
   }
 
+  /** Разрешить последнюю открытую заметку как узел библиотеки (или null). */
+  getLastOpenedNote(): DomainNode | null {
+    if (!this.lastNote) return null;
+    const book = this.ctx.store.library.books[this.lastNote.bookId];
+    if (!book) return null;
+    const found = findNodeInBook(book, this.lastNote.nodeId);
+    return found ? found.node : null;
+  }
+
   isVisible(): boolean {
     return this.pageMode.classList.contains("visible");
   }
@@ -90,6 +101,7 @@ export class PageEditorView {
     this.node = n;
     this.bookId = book.id;
     this.path = this.ctx.store.path.slice();
+    this.lastNote = { bookId: book.id, nodeId: n.id };
     this.pagesMode = false;
     this.theme = n.pageTheme || "dark";
     this.fontSize = n.pageFontSize || 18;
@@ -118,6 +130,8 @@ export class PageEditorView {
     this.pageSheet.classList.remove("visible");
     this.hideSelectionBar();
     this.node = null;
+    this.bookId = null;
+    this.path = [];
     this.ctx.canvas.render();
   }
 
@@ -209,6 +223,10 @@ export class PageEditorView {
     this.pageMode.classList.remove("visible");
     this.pageSheet.classList.remove("visible");
     this.hideSelectionBar();
+    this.node = null;
+    this.bookId = null;
+    this.path = [];
+    this.lastNote = null;
     store.saveView();
     store.library.currentBookId = mark.targetBookId;
     store.path = sanitizePath(tb, mark.targetPath);

@@ -9,6 +9,7 @@ import {
   findNodeInBook,
   newGraph,
   resolveGraphByPath,
+  sanitizePath,
   traverseGraph,
 } from "../domain/graph";
 import { genBookId } from "../domain/ids";
@@ -23,6 +24,7 @@ import type {
   Node,
   SearchQuery,
   SearchResult,
+  SearchScope,
   ViewState,
 } from "../domain/types";
 import type { IStorageAdapter } from "./IStorageAdapter";
@@ -152,29 +154,51 @@ export class BrowserStorageAdapter implements IStorageAdapter {
 
   async search(query: SearchQuery): Promise<SearchResult[]> {
     const lib = await this.getLibrary();
-    const q = (query.text || "").toLowerCase();
+    const q = (query.text || "").trim().toLowerCase();
     const emoji = query.emoji || null;
+    const scope = query.scope || "all";
     const results: SearchResult[] = [];
-    for (const bookId of Object.keys(lib.books)) {
-      const book = lib.books[bookId];
-      traverseGraph(book.root, (node, path) => {
+    for (const t of this.scopeTargets(lib, scope)) {
+      traverseGraph(t.graph, (node, path) => {
         if (emoji && resolveIcon(node.icon) !== emoji) return;
-        if (q) {
-          const hay = ((node.text || "") + " " + (node.pageTitle || "")).toLowerCase();
-          if (hay.indexOf(q) === -1) return;
-        }
+        if (q && !this.matchesText(node, q)) return;
         results.push({
-          bookId,
-          bookName: book.name,
-          path: path.slice(),
+          bookId: t.book.id,
+          bookName: t.book.name,
+          path: t.basePath.concat(path).slice(),
           nodeId: node.id,
           num: node.num || "?",
           text: node.text || "",
           pageTitle: node.pageTitle || null,
         });
-      });
+      }, []);
     }
     return results;
+  }
+
+  /** Семантика запроса: `#N` — только точный номер, `N` — номер ИЛИ текст. */
+  private matchesText(node: Node, q: string): boolean {
+    if (q.charAt(0) === "#") {
+      const digits = q.slice(1);
+      if (digits && /^\d+$/.test(digits)) return node.num === parseInt(digits, 10);
+    } else if (/^\d+$/.test(q)) {
+      if (node.num === parseInt(q, 10)) return true;
+    }
+    const hay = ((node.text || "") + " " + (node.pageTitle || "")).toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }
+
+  private scopeTargets(lib: Library, scope: SearchScope): { book: Book; graph: Graph; basePath: string[] }[] {
+    if (scope === "all") {
+      return Object.values(lib.books).map((b) => ({ book: b, graph: b.root, basePath: [] as string[] }));
+    }
+    const book = lib.books[lib.currentBookId ?? ""];
+    if (!book) return [];
+    if (scope === "branch") {
+      const path = sanitizePath(book, lib.currentPath);
+      return [{ book, graph: resolveGraphByPath(book, path), basePath: path }];
+    }
+    return [{ book, graph: book.root, basePath: [] as string[] }];
   }
 
   async exportBook(bookId: string): Promise<string> {

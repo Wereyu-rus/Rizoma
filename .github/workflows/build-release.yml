@@ -76,4 +76,4 @@ jobs:
             - Windows: NSIS `.exe` и MSI `.msi`
             - Linux: `.deb` и `.AppImage`
           releaseDraft: true
-          prerelease: false
+          prerelease: true

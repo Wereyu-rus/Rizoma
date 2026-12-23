@@ -1,5 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
@@ -186,7 +187,13 @@ fn run_search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<Value>> {
         return Ok(rows);
     }
 
-    if let Some(num) = parse_num_query(text) {
+    // `#42` — только точное совпадение по номеру; `42` — по номеру ИЛИ тексту.
+    let exact_num = parse_num_query(text);
+    let bare_num = parse_bare_num(text);
+
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+
+    if let Some(num) = exact_num.or(bare_num) {
         let mut stmt =
             conn.prepare("SELECT id, book_id FROM nodes WHERE num = ?1 ORDER BY book_id, num")?;
         let iter = stmt.query_map([num], |row| {
@@ -194,39 +201,58 @@ fn run_search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<Value>> {
         })?;
         for r in iter {
             let (node_id, book_id) = r?;
-            rows.push(json!({ "nodeId": node_id, "bookId": book_id }));
+            push_match(&mut rows, &mut seen, node_id, book_id);
         }
-        return Ok(rows);
     }
 
-    let fts = to_fts_query(text);
-    if fts.is_empty() {
-        return Ok(rows);
+    if exact_num.is_none() {
+        let fts = to_fts_query(text);
+        if !fts.is_empty() {
+            let mut stmt = conn.prepare(
+                "SELECT n.id, n.book_id FROM nodes_fts \
+                 JOIN nodes n ON n.rowid = nodes_fts.rowid \
+                 WHERE nodes_fts MATCH ?1 \
+                 ORDER BY bm25(nodes_fts)",
+            )?;
+            let iter = stmt.query_map([&fts], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            for r in iter {
+                let (node_id, book_id) = r?;
+                push_match(&mut rows, &mut seen, node_id, book_id);
+            }
+        }
     }
 
-    let mut stmt = conn.prepare(
-        "SELECT n.id, n.book_id FROM nodes_fts \
-         JOIN nodes n ON n.rowid = nodes_fts.rowid \
-         WHERE nodes_fts MATCH ?1 \
-         ORDER BY bm25(nodes_fts)",
-    )?;
-    let iter = stmt.query_map([&fts], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-    })?;
-    for r in iter {
-        let (node_id, book_id) = r?;
-        rows.push(json!({ "nodeId": node_id, "bookId": book_id }));
-    }
     Ok(rows)
 }
 
-/// Распознать запрос вида `#42` или `42` как точный номер блока.
+fn push_match(
+    rows: &mut Vec<Value>,
+    seen: &mut HashSet<(String, String)>,
+    node_id: String,
+    book_id: String,
+) {
+    if seen.insert((node_id.clone(), book_id.clone())) {
+        rows.push(json!({ "nodeId": node_id, "bookId": book_id }));
+    }
+}
+
+/// Распознать запрос вида `#42` как точный номер блока.
 fn parse_num_query(text: &str) -> Option<i64> {
-    let digits = text.strip_prefix('#').unwrap_or(text);
+    let digits = text.strip_prefix('#')?;
     if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
     digits.parse::<i64>().ok()
+}
+
+/// Распознать запрос вида `42` (без `#`) как «чисто числовой» (номер ИЛИ текст).
+fn parse_bare_num(text: &str) -> Option<i64> {
+    if text.is_empty() || !text.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<i64>().ok()
 }
 
 /// Преобразовать пользовательский текст в безопасный префиксный FTS5-запрос.
@@ -581,9 +607,52 @@ mod tests {
     #[test]
     fn query_helpers() {
         assert_eq!(parse_num_query("#42"), Some(42));
-        assert_eq!(parse_num_query("42"), Some(42));
+        assert_eq!(parse_num_query("42"), None);
+        assert_eq!(parse_bare_num("42"), Some(42));
+        assert_eq!(parse_bare_num("#42"), None);
         assert_eq!(parse_num_query("слово"), None);
+        assert_eq!(parse_bare_num("слово"), None);
         assert_eq!(to_fts_query("красная шапочка"), "красная* шапочка*");
+    }
+
+    #[test]
+    fn bare_numeric_query_matches_num_and_text() {
+        let mut conn = mem_conn();
+        // Узел с num=2 и текстом, содержащим «42»; узла с num=42 нет.
+        let lib = json!({
+            "version": 194,
+            "currentBookId": "b1",
+            "books": {
+                "b1": {
+                    "id": "b1",
+                    "name": "Тест",
+                    "status": "progress",
+                    "nextNum": 3,
+                    "pinnedEmojis": [],
+                    "root": {
+                        "nodes": {
+                            "n1": { "id": "n1", "num": 2, "text": "Ответ равен 42 в тексте",
+                                    "x": 0.0, "y": 0.0, "w": 240.0, "h": 56.0 }
+                        },
+                        "edges": []
+                    }
+                }
+            },
+            "archive": [],
+            "currentPath": [],
+            "recentBlocks": [],
+            "lastEdited": null
+        });
+        write_library(&mut conn, &lib).unwrap();
+
+        // «42» — по номеру ИЛИ тексту: находит узел по вхождению в текст.
+        let rows = run_search(&conn, "42").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["nodeId"], "n1");
+
+        // «#42» — строго точный номер; узла с num=42 нет → пусто.
+        let exact = run_search(&conn, "#42").unwrap();
+        assert!(exact.is_empty());
     }
 
     fn count(conn: &Connection, table: &str) -> i64 {
@@ -689,7 +758,7 @@ mod tests {
     #[test]
     fn migrate_soft_links_rebuilds_legacy_foreign_keys() {
         // Эмулируем базу из беты с жёсткими FK на мягкие ссылки.
-        let mut conn = mem_conn();
+        let conn = mem_conn();
         let has_hard_term_fk = foreign_key_columns(&conn, "term_marks")
             .unwrap()
             .iter()

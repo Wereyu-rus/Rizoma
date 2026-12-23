@@ -1,5 +1,6 @@
 import { createStorageAdapter } from "./storage/createStorageAdapter";
 import { App } from "./ui/app";
+import { toast } from "./ui/dom";
 import "./ui/styles/base.css";
 import "./ui/styles/nodes.css";
 import "./ui/styles/tools.css";
@@ -27,4 +28,8 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-void bootstrap();
+void bootstrap().catch((err: unknown) => {
+  console.error("[rizoma] Не удалось запустить приложение:", err);
+  const message = err instanceof Error ? err.message : String(err);
+  toast("⚠️ Не удалось запустить приложение: " + message, 8000);
+});

@@ -31,6 +31,8 @@ import type {
   Library,
   Node,
   NodeColor,
+  SearchQuery,
+  SearchResult,
   ViewState,
 } from "../domain/types";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
@@ -457,6 +459,15 @@ export class Store {
     };
     walk(book.root, []);
     return res;
+  }
+
+  // ===== Поиск =====
+
+  /** Поиск через адаптер хранилища (FTS5 в десктопе, в памяти в браузере). */
+  async search(query: SearchQuery): Promise<SearchResult[]> {
+    if (!this.adapter) return [];
+    this.library.currentPath = this.path.slice();
+    return this.adapter.search(query);
   }
 
   // ===== Метки-термины =====
