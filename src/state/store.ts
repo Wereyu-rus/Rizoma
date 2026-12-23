@@ -19,7 +19,7 @@ import {
 import { recordEdit as recordEditHistory } from "../domain/history";
 import { genArchiveId, genBookId, genId } from "../domain/ids";
 import { createEmptyLibrary } from "../domain/library";
-import { renumberAll } from "../domain/renumbering";
+import { renumberAll, renumberBook } from "../domain/renumbering";
 import { buildStartTemplate } from "../domain/templates";
 import type { StartTemplateId } from "../domain/templates";
 import { applyTermMark as applyTermMarkDomain } from "../domain/termMarks";
@@ -239,7 +239,7 @@ export class Store {
         ? [this.selected]
         : [];
     if (ids.length === 0) return 0;
-    const frag = cloneGraphFragment(g, ids, () => this.nextNum());
+    const frag = cloneGraphFragment(g, ids, () => 0);
     let minX = Infinity;
     let minY = Infinity;
     for (const id of Object.keys(frag.nodes)) {
@@ -597,6 +597,7 @@ export class Store {
         g.edges.push(ne);
       }
     }
+    renumberBook(this.currentBook());
     this.scheduleSave();
     return newNodes;
   }

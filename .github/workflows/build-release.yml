@@ -74,6 +74,6 @@ jobs:
 
             Артефакты:
             - Windows: NSIS `.exe` и MSI `.msi`
-            - Linux: `.deb` и `.AppImage`
+            - Linux: `.deb`, `.rpm` и `.AppImage`
           releaseDraft: true
           prerelease: true

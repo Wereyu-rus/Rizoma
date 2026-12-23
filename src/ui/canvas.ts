@@ -487,7 +487,9 @@ export class CanvasView {
     store.isSelectMode = !store.isSelectMode;
     $("btnSelectMode").classList.toggle("active", store.isSelectMode);
     if (store.isSelectMode) {
-      this.selectNode(null);
+      store.selected = null;
+      for (const k of Object.keys(this.elMap)) this.elMap[k].classList.remove("sel");
+      this.ctx.panels.hideBlockTools();
       this.deselectEdge();
       toast("Режим выделения: тапай блоки или рисуй рамку");
     } else {

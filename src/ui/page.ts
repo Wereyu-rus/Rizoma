@@ -496,6 +496,9 @@ export class PageEditorView {
         if (ev.key === "Enter") {
           ev.preventDefault();
           titleInp.blur();
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          this.closePageMode();
         }
       });
     }

@@ -232,6 +232,13 @@ export class PanelsView {
     $("btnPaste").style.display = store.clipboard && store.clipboard.nodes ? "flex" : "none";
   }
 
+  /** Полный рендер с сохранением выделения (render() сбрасывает selected). */
+  private rerenderKeepSelection(): void {
+    const id = this.ctx.store.selected;
+    this.ctx.canvas.render();
+    if (id) this.ctx.canvas.selectNode(id);
+  }
+
   // ===== Локальная разводка панелей =====
 
   buildIconPicker(): void {
@@ -249,8 +256,7 @@ export class PanelsView {
         const k = b.dataset.icon ?? "";
         n.icon = n.icon === k ? null : k;
         store.scheduleSave();
-        this.ctx.canvas.render();
-        this.ctx.canvas.selectNode(store.selected);
+        this.rerenderKeepSelection();
         $("iconPicker").classList.remove("visible");
       });
       grid.appendChild(b);
@@ -308,8 +314,7 @@ export class PanelsView {
       const arr = Array.from ? Array.from(raw) : raw.split("");
       const emoji = arr[0] || raw;
       store.setNodeIcon(store.selected, emoji);
-      this.ctx.canvas.render();
-      this.ctx.canvas.selectNode(store.selected);
+      this.rerenderKeepSelection();
       $("iconPicker").classList.remove("visible");
     });
 
@@ -325,16 +330,14 @@ export class PanelsView {
       e.stopPropagation();
       if (!store.selected) return;
       store.setNodeIcon(store.selected, null);
-      this.ctx.canvas.render();
-      this.ctx.canvas.selectNode(store.selected);
+      this.rerenderKeepSelection();
       $("iconPicker").classList.remove("visible");
     });
 
     $("btnPageToggle").addEventListener("click", () => {
       if (!store.selected) return;
       const isPage = store.togglePageType(store.selected);
-      this.ctx.canvas.render();
-      this.ctx.canvas.selectNode(store.selected);
+      this.rerenderKeepSelection();
       toast(isPage ? "📄 Режим текста / заметки включён" : "Обычный блок");
     });
 

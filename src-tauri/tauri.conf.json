@@ -24,6 +24,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "shortDescription": "Rizoma 2.0 — сюжетный блупринт и база знаний",
+    "longDescription": "Rizoma 2.0 — offline-first приложение для сюжетного блупринта и ведения базы знаний: граф блоков, вложенность, метки-термины, полноэкранный редактор, архив и полнотекстовый поиск. Все данные хранятся локально в SQLite.",
+    "category": "Productivity",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

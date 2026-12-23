@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { traverseGraph } from "../domain/graph";
 import { createEmptyLibrary } from "../domain/library";
-import type { Book, Library } from "../domain/types";
+import type { Book, Library, Node } from "../domain/types";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
 import { Store } from "./store";
 
@@ -73,5 +74,63 @@ describe("Store.doSave — обработка ошибок сохранения 
 
     expect(attempts).toBe(1);
     expect(errors).toHaveLength(0);
+  });
+});
+
+describe("Store — копирование/вставка без дыр в нумерации (#17)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", {
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const node = (id: string, num: number): Node => ({
+    id,
+    num,
+    text: id,
+    x: 0,
+    y: 0,
+    w: 200,
+    h: 56,
+  });
+
+  it("копирование блока с вложенными и вставка дают номера 1..N без пропусков", async () => {
+    const store = new Store();
+    await store.init(fakeAdapter(async () => {}));
+
+    const parent = node("a", 1);
+    parent.child = {
+      nodes: { c1: node("c1", 2), c2: node("c2", 3) },
+      edges: [],
+    };
+    const sibling = node("b", 4);
+    const book: Book = {
+      id: "b1",
+      name: "Test",
+      root: { nodes: { a: parent, b: sibling }, edges: [] },
+      nextNum: 5,
+      status: "progress",
+      pinnedEmojis: [],
+    };
+    store.library.books = { b1: book };
+    store.library.currentBookId = "b1";
+    store.path = [];
+
+    store.selected = "a";
+    store.isSelectMode = false;
+    expect(store.copySelection()).toBe(1);
+
+    store.selected = null;
+    store.paste(0, 0);
+
+    const nums: number[] = [];
+    traverseGraph(book.root, (n) => nums.push(n.num));
+    nums.sort((x, y) => x - y);
+    expect(nums).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 });

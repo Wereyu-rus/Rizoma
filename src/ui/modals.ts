@@ -411,7 +411,7 @@ export class ModalsView {
         store.restoreArchiveItem(archId, c.x, c.y);
         this.closeModal();
         this.ctx.canvas.render();
-        toast("⤴️ Достано из архива: " + archItem.title);
+        toast("⤴️ Возвращено из архива: " + archItem.title);
       }
     };
   }

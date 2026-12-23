@@ -41,17 +41,18 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Локальная временная метка `YYYY-MM-DD-HHmm` для имён файлов.
+/// Локальная временная метка `YYYY-MM-DD-HHmmss` для имён файлов.
 fn timestamp_local() -> String {
     use time::OffsetDateTime;
     let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
     format!(
-        "{:04}-{:02}-{:02}-{:02}{:02}",
+        "{:04}-{:02}-{:02}-{:02}{:02}{:02}",
         now.year(),
         now.month() as u8,
         now.day(),
         now.hour(),
-        now.minute()
+        now.minute(),
+        now.second()
     )
 }
 
@@ -547,18 +548,18 @@ mod tests {
     #[test]
     fn backup_names_sort_chronologically() {
         let names = vec![
-            "rizoma-2026-12-23-1613.riz.json",
-            "rizoma-2026-12-20-0900.riz.json",
-            "rizoma-2026-12-23-0901.riz.json",
+            "rizoma-2026-12-23-161301.riz.json",
+            "rizoma-2026-12-20-090000.riz.json",
+            "rizoma-2026-12-23-090105.riz.json",
         ];
         let mut sorted = names.clone();
         sorted.sort();
         assert_eq!(
             sorted,
             vec![
-                "rizoma-2026-12-20-0900.riz.json",
-                "rizoma-2026-12-23-0901.riz.json",
-                "rizoma-2026-12-23-1613.riz.json",
+                "rizoma-2026-12-20-090000.riz.json",
+                "rizoma-2026-12-23-090105.riz.json",
+                "rizoma-2026-12-23-161301.riz.json",
             ]
         );
     }
@@ -580,7 +581,9 @@ mod tests {
 
     #[test]
     fn is_backup_file_matches_pattern() {
-        assert!(is_backup_file(Path::new("rizoma-2026-12-23-1613.riz.json")));
+        assert!(is_backup_file(Path::new(
+            "rizoma-2026-12-23-161301.riz.json"
+        )));
         assert!(!is_backup_file(Path::new("notes.txt")));
         assert!(!is_backup_file(Path::new("rizoma-backup.json")));
     }

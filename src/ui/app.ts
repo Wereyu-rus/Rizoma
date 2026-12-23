@@ -175,6 +175,16 @@ export class App {
     });
 
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (this.modals.isOpen()) this.modals.closeModal();
+        else if ($("pageSheet").classList.contains("visible")) $("pageSheet").classList.remove("visible");
+        else if (this.page.isVisible()) this.page.closePageMode();
+        else if (store.selectedEdge) this.canvas.deselectEdge();
+        else if (store.isSelectMode) this.canvas.toggleSelectMode();
+        else if ($("pinnedPopup").classList.contains("visible")) $("pinnedPopup").classList.remove("visible");
+        else this.canvas.selectNode(null);
+        return;
+      }
       const target = e.target as HTMLElement;
       if (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable) return;
       if ((e.ctrlKey || e.metaKey) && e.key === "c") {
@@ -200,16 +210,6 @@ export class App {
           e.preventDefault();
           this.deleteSelectedNode();
         }
-      } else if (e.key === "Escape") {
-        if (this.page.isVisible()) {
-          if (this.modals.isOpen()) this.modals.closeModal();
-          else if ($("pageSheet").classList.contains("visible")) $("pageSheet").classList.remove("visible");
-          else this.page.closePageMode();
-        } else if (this.modals.isOpen()) this.modals.closeModal();
-        else if (store.selectedEdge) this.canvas.deselectEdge();
-        else if (store.isSelectMode) this.canvas.toggleSelectMode();
-        else if ($("pinnedPopup").classList.contains("visible")) $("pinnedPopup").classList.remove("visible");
-        else this.canvas.selectNode(null);
       }
     });
 
