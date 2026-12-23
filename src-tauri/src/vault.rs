@@ -41,6 +41,28 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// Нормализовать путь для файловых API Windows: длинные абсолютные пути
+/// (включая UNC) получают префикс `\\?\`, чтобы обойти ограничение MAX_PATH.
+/// Для коротких и не-Windows путей возвращает исходный путь.
+pub fn to_fs_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let s = path.to_string_lossy();
+        if !path.is_absolute() || s.starts_with(r"\\?\") || s.chars().count() < 240 {
+            return path.to_path_buf();
+        }
+        let normalized = s.replace('/', "\\");
+        if let Some(rest) = normalized.strip_prefix(r"\\") {
+            return PathBuf::from(format!(r"\\?\UNC\{rest}"));
+        }
+        PathBuf::from(format!(r"\\?\{normalized}"))
+    }
+    #[cfg(not(windows))]
+    {
+        path.to_path_buf()
+    }
+}
+
 /// Локальная временная метка `YYYY-MM-DD-HHmmss` для имён файлов.
 fn timestamp_local() -> String {
     use time::OffsetDateTime;
@@ -91,43 +113,51 @@ pub fn vault_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(stored_vault_dir(app).unwrap_or(default_vault_dir(app)?))
 }
 
+/// Создать папку хранилища и подпапки `backups/`/`exports/` по указанному пути.
+pub fn ensure_vault_at(dir: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(to_fs_path(dir)).map_err(|e| e.to_string())?;
+    fs::create_dir_all(to_fs_path(&dir.join(BACKUPS_DIR))).map_err(|e| e.to_string())?;
+    fs::create_dir_all(to_fs_path(&dir.join(EXPORTS_DIR))).map_err(|e| e.to_string())?;
+    Ok(dir.to_path_buf())
+}
+
 /// Создать папку хранилища и подпапки `backups/`/`exports/`; вернуть её путь.
 pub fn ensure_vault(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = vault_dir(app)?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    fs::create_dir_all(dir.join(BACKUPS_DIR)).map_err(|e| e.to_string())?;
-    fs::create_dir_all(dir.join(EXPORTS_DIR)).map_err(|e| e.to_string())?;
-    Ok(dir)
+    ensure_vault_at(&dir)
 }
 
-/// Путь к `rizoma.db` внутри хранилища. При первом запуске новой версии
-/// переносит базу из прежнего расположения (`app_data_dir/rizoma.db`).
+/// Внутри `rizoma.db` хранилища. При первом запуске новой версии переносит базу
+/// из прежнего расположения (`app_data_dir/rizoma.db`).
 pub fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = ensure_vault(app)?;
     let target = dir.join(DB_FILE);
-    if !target.exists() {
+    if !to_fs_path(&target).exists() {
         if let Ok(legacy_dir) = app.path().app_data_dir() {
             let legacy = legacy_dir.join(DB_FILE);
-            if legacy.exists() {
-                copy_db_files(&legacy, &target);
+            if to_fs_path(&legacy).exists() {
+                let _ = crate::db::checkpoint_db_file(&legacy);
+                copy_db_files(&legacy, &target)?;
             }
         }
     }
     Ok(target)
 }
 
-fn copy_db_files(src: &Path, dst: &Path) {
-    let _ = fs::copy(src, dst);
+/// Скопировать файлы БД (`rizoma.db` + `-wal`/`-shm`), не проглатывая ошибки.
+pub fn copy_db_files(src: &Path, dst: &Path) -> Result<(), String> {
+    fs::copy(to_fs_path(src), to_fs_path(dst)).map_err(|e| e.to_string())?;
     for suffix in ["-wal", "-shm"] {
         let mut s = src.as_os_str().to_owned();
         s.push(suffix);
         let s = PathBuf::from(s);
-        if s.exists() {
+        if to_fs_path(&s).exists() {
             let mut d = dst.as_os_str().to_owned();
             d.push(suffix);
-            let _ = fs::copy(&s, PathBuf::from(d));
+            fs::copy(to_fs_path(&s), to_fs_path(&PathBuf::from(d))).map_err(|e| e.to_string())?;
         }
     }
+    Ok(())
 }
 
 fn set_vault_path(app: &AppHandle, path: &Path) -> Result<(), String> {
@@ -139,8 +169,12 @@ fn set_vault_path(app: &AppHandle, path: &Path) -> Result<(), String> {
 // ===== Путь хранилища =====
 
 #[tauri::command]
-pub fn get_vault_path(app: AppHandle) -> Result<String, String> {
-    Ok(ensure_vault(&app)?.to_string_lossy().to_string())
+pub async fn get_vault_path(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(ensure_vault(&app)?.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -154,15 +188,15 @@ pub async fn choose_vault_folder(app: AppHandle) -> Result<Option<String>, Strin
         return Ok(None);
     };
     let new_dir = picked.into_path().map_err(|e| e.to_string())?;
-    fs::create_dir_all(new_dir.join(BACKUPS_DIR)).map_err(|e| e.to_string())?;
-    fs::create_dir_all(new_dir.join(EXPORTS_DIR)).map_err(|e| e.to_string())?;
+    ensure_vault_at(&new_dir)?;
 
     // Переносим текущую базу в новую папку, чтобы не потерять данные.
     let new_db = new_dir.join(DB_FILE);
-    if !new_db.exists() {
+    if !to_fs_path(&new_db).exists() {
         if let Ok(old_db) = db_path(&app) {
-            if old_db.exists() {
-                copy_db_files(&old_db, &new_db);
+            if to_fs_path(&old_db).exists() {
+                let _ = crate::db::checkpoint_db_file(&old_db);
+                copy_db_files(&old_db, &new_db)?;
             }
         }
     }
@@ -172,9 +206,10 @@ pub async fn choose_vault_folder(app: AppHandle) -> Result<Option<String>, Strin
 
 // ===== Бэкапы =====
 
-fn rotate_backups(vault: &Path) -> Result<(), String> {
+pub fn rotate_backups_at(vault: &Path) -> Result<(), String> {
     let backups = vault.join(BACKUPS_DIR);
-    let mut files: Vec<PathBuf> = fs::read_dir(&backups)
+    let backups_fs = to_fs_path(&backups);
+    let mut files: Vec<PathBuf> = fs::read_dir(&backups_fs)
         .map_err(|e| e.to_string())?
         .filter_map(|e| e.ok())
         .map(|e| e.path())
@@ -187,7 +222,7 @@ fn rotate_backups(vault: &Path) -> Result<(), String> {
     files.sort_by_key(|p| p.file_name().map(|n| n.to_owned()));
     let excess = files.len() - MAX_BACKUPS;
     for old in files.iter().take(excess) {
-        let _ = fs::remove_file(old);
+        fs::remove_file(to_fs_path(old)).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -199,18 +234,19 @@ fn is_backup_file(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn backup_vault_inner(app: &AppHandle) -> Result<BackupInfo, String> {
-    let vault = ensure_vault(app)?;
-    let lib_json = crate::db::load_library_json(app)?;
+/// Записать резервную копию библиотеки в `vault/backups` (с ротацией).
+pub fn backup_to_vault(vault: &Path, lib_json: &str) -> Result<BackupInfo, String> {
     if lib_json.is_empty() {
         return Err("Нет данных для резервной копии".into());
     }
-    let value: Value = serde_json::from_str(&lib_json).map_err(|e| e.to_string())?;
+    let value: Value = serde_json::from_str(lib_json).map_err(|e| e.to_string())?;
+    let backups = vault.join(BACKUPS_DIR);
+    fs::create_dir_all(to_fs_path(&backups)).map_err(|e| e.to_string())?;
     let name = format!("rizoma-{}.riz.json", timestamp_local());
-    let path = vault.join(BACKUPS_DIR).join(&name);
+    let path = backups.join(&name);
     let content = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
-    fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())?;
-    rotate_backups(&vault)?;
+    fs::write(to_fs_path(&path), content.as_bytes()).map_err(|e| e.to_string())?;
+    rotate_backups_at(vault)?;
     Ok(BackupInfo {
         name,
         path: path.to_string_lossy().to_string(),
@@ -219,16 +255,23 @@ fn backup_vault_inner(app: &AppHandle) -> Result<BackupInfo, String> {
     })
 }
 
-#[tauri::command]
-pub fn backup_vault(app: AppHandle) -> Result<BackupInfo, String> {
-    backup_vault_inner(&app)
+fn backup_vault_inner(app: &AppHandle) -> Result<BackupInfo, String> {
+    let vault = ensure_vault(app)?;
+    let lib_json = crate::db::load_library_json(app)?;
+    backup_to_vault(&vault, &lib_json)
 }
 
 #[tauri::command]
-pub fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
-    let vault = ensure_vault(&app)?;
+pub async fn backup_vault(app: AppHandle) -> Result<BackupInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || backup_vault_inner(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Список резервных копий в `vault/backups` (новые первыми).
+pub fn list_backups_in(vault: &Path) -> Result<Vec<BackupInfo>, String> {
     let backups = vault.join(BACKUPS_DIR);
-    let mut infos: Vec<BackupInfo> = fs::read_dir(&backups)
+    let mut infos: Vec<BackupInfo> = fs::read_dir(to_fs_path(&backups))
         .map_err(|e| e.to_string())?
         .filter_map(|e| e.ok())
         .map(|e| e.path())
@@ -243,8 +286,8 @@ pub fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
                 .map(|d| d.as_millis() as i64)
                 .unwrap_or(0);
             Some(BackupInfo {
-                name,
-                path: p.to_string_lossy().to_string(),
+                name: name.clone(),
+                path: backups.join(&name).to_string_lossy().to_string(),
                 size: meta.len(),
                 created_ms,
             })
@@ -255,18 +298,40 @@ pub fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
 }
 
 #[tauri::command]
-pub fn restore_backup(app: AppHandle, path: String) -> Result<(), String> {
-    let content =
-        fs::read_to_string(&path).map_err(|e| format!("Не удалось прочитать файл: {e}"))?;
+pub async fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = ensure_vault(&app)?;
+        list_backups_in(&vault)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Разобрать содержимое резервной копии / `.riz` в нормализованную библиотеку.
+pub fn parse_restored_library(content: &str) -> Result<Value, String> {
     let value: Value =
-        serde_json::from_str(&content).map_err(|e| format!("Некорректный JSON: {e}"))?;
+        serde_json::from_str(content).map_err(|e| format!("Некорректный JSON: {e}"))?;
     let mut library = extract_library(value);
     if library.get("books").and_then(Value::as_object).is_none() {
         return Err("Файл не является сохранением Rizoma".into());
     }
-    normalize_current_book(&mut library);
-    crate::db::apply_library_json(&app, &library.to_string())?;
-    Ok(())
+    normalize_library_defaults(&mut library);
+    Ok(library)
+}
+
+#[tauri::command]
+pub async fn restore_backup(app: AppHandle, path: String) -> Result<(), String> {
+    let library = tauri::async_runtime::spawn_blocking(move || {
+        let content = fs::read_to_string(to_fs_path(Path::new(&path)))
+            .map_err(|e| format!("Не удалось прочитать файл: {e}"))?;
+        parse_restored_library(&content)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let json = library.to_string();
+    tauri::async_runtime::spawn_blocking(move || crate::db::apply_library_json(&app, &json))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Автобэкап при закрытии окна и по таймеру: выполняется только при наличии изменений.
@@ -291,6 +356,17 @@ fn extract_library(value: Value) -> Value {
     value
 }
 
+/// Собрать полезную нагрузку полного экспорта `.riz`.
+pub fn build_full_export_payload(library: &Value) -> Value {
+    json!({
+        "format": "rizoma-full-library",
+        "version": 1,
+        "appVersion": env!("CARGO_PKG_VERSION"),
+        "exportedAt": now_ms(),
+        "library": library,
+    })
+}
+
 #[tauri::command]
 pub async fn export_full_library(app: AppHandle) -> Result<Option<String>, String> {
     let vault = ensure_vault(&app)?;
@@ -305,22 +381,16 @@ pub async fn export_full_library(app: AppHandle) -> Result<Option<String>, Strin
         .file()
         .set_title("Экспорт всей библиотеки (.riz)")
         .add_filter("Rizoma библиотека", &["riz"])
-        .set_directory(vault.join(EXPORTS_DIR))
+        .set_directory(to_fs_path(&vault.join(EXPORTS_DIR)))
         .set_file_name(default_name)
         .blocking_save_file()
     else {
         return Ok(None);
     };
     let path = picked.into_path().map_err(|e| e.to_string())?;
-    let payload = json!({
-        "format": "rizoma-full-library",
-        "version": 1,
-        "appVersion": env!("CARGO_PKG_VERSION"),
-        "exportedAt": now_ms(),
-        "library": library,
-    });
+    let payload = build_full_export_payload(&library);
     fs::write(
-        &path,
+        to_fs_path(&path),
         serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
@@ -340,30 +410,48 @@ pub async fn import_full_library(app: AppHandle) -> Result<Option<String>, Strin
         return Ok(None);
     };
     let path = picked.into_path().map_err(|e| e.to_string())?;
-    let content =
-        fs::read_to_string(&path).map_err(|e| format!("Не удалось прочитать файл: {e}"))?;
+    let content = fs::read_to_string(to_fs_path(&path))
+        .map_err(|e| format!("Не удалось прочитать файл: {e}"))?;
     let value: Value =
         serde_json::from_str(&content).map_err(|e| format!("Некорректный JSON: {e}"))?;
     let summary = import_value(&app, value)?;
     Ok(Some(summary))
 }
 
+/// Разобрать полезную нагрузку полного импорта `.riz` и нормализовать библиотеку.
+pub fn parse_full_library(value: Value) -> Result<Value, String> {
+    if value.get("format").and_then(Value::as_str) != Some("rizoma-full-library") {
+        return Err("Файл не является экспортом .riz".into());
+    }
+    let mut library = value
+        .get("library")
+        .cloned()
+        .ok_or("Файл .riz не содержит библиотеку")?;
+    if library.get("books").and_then(Value::as_object).is_none() {
+        return Err("Файл .riz повреждён: отсутствует список разделов".into());
+    }
+    normalize_library_defaults(&mut library);
+    Ok(library)
+}
+
 fn import_value(app: &AppHandle, value: Value) -> Result<String, String> {
     if value.get("format").and_then(Value::as_str) == Some("rizoma-full-library") {
-        let mut library = value
-            .get("library")
-            .cloned()
-            .ok_or("Файл .riz не содержит библиотеку")?;
-        if library.get("books").and_then(Value::as_object).is_none() {
-            return Err("Файл .riz повреждён: отсутствует список разделов".into());
-        }
-        normalize_current_book(&mut library);
+        let library = parse_full_library(value)?;
         let count = count_books(&library);
         crate::db::apply_library_json(app, &library.to_string())?;
         return Ok(format!("Библиотека заменена: разделов — {count}"));
     }
 
     let mut lib = load_current_library(app)?;
+    let summary = import_legacy_into(&mut lib, value)?;
+    crate::db::apply_library_json(app, &lib.to_string())?;
+    Ok(summary)
+}
+
+/// Импортировать legacy-формат раздела (`plot-blueprint-book`, `{books}`,
+/// `{nodes, edges}`) в уже существующую библиотеку.
+pub fn import_legacy_into(lib: &mut Value, value: Value) -> Result<String, String> {
+    normalize_library_defaults(lib);
 
     if value.get("format").and_then(Value::as_str) == Some("plot-blueprint-book")
         && value.get("root").is_some()
@@ -372,9 +460,10 @@ fn import_value(app: &AppHandle, value: Value) -> Result<String, String> {
             .get("name")
             .and_then(Value::as_str)
             .unwrap_or("Импорт");
-        let book = book_from_payload(&value, name);
-        insert_book(&mut lib, gen_book_id(), book);
-        crate::db::apply_library_json(app, &lib.to_string())?;
+        let id = gen_unique_book_id(lib);
+        let mut book = book_from_payload(&value, name);
+        normalize_book_value(&mut book, &id);
+        insert_book(lib, id, book);
         return Ok("Раздел импортирован".into());
     }
 
@@ -382,20 +471,12 @@ fn import_value(app: &AppHandle, value: Value) -> Result<String, String> {
         let count = books.len();
         let mut first_id: Option<String> = None;
         for (_, mut book) in books.clone() {
-            let id = gen_book_id();
-            if let Some(obj) = book.as_object_mut() {
-                obj.insert("id".into(), json!(id));
-                if !obj.contains_key("status") {
-                    obj.insert("status".into(), json!("progress"));
-                }
-                if !obj.contains_key("pinnedEmojis") {
-                    obj.insert("pinnedEmojis".into(), json!([]));
-                }
-            }
+            let id = gen_unique_book_id(lib);
+            normalize_book_value(&mut book, &id);
             if first_id.is_none() {
                 first_id = Some(id.clone());
             }
-            insert_book(&mut lib, id, book);
+            insert_book(lib, id, book);
         }
         if let Some(archive) = value.get("archive").and_then(Value::as_array) {
             if let Some(arr) = lib.get_mut("archive").and_then(Value::as_array_mut) {
@@ -407,22 +488,22 @@ fn import_value(app: &AppHandle, value: Value) -> Result<String, String> {
                 obj.insert("currentBookId".into(), json!(id));
             }
         }
-        crate::db::apply_library_json(app, &lib.to_string())?;
         return Ok(format!("Импортировано разделов: {count}"));
     }
 
     if value.get("nodes").and_then(Value::as_object).is_some()
         && value.get("edges").and_then(Value::as_array).is_some()
     {
-        let book = json!({
+        let id = gen_unique_book_id(lib);
+        let mut book = json!({
             "name": "Импорт",
             "root": value,
             "nextNum": 1,
             "status": "progress",
             "pinnedEmojis": [],
         });
-        insert_book(&mut lib, gen_book_id(), book);
-        crate::db::apply_library_json(app, &lib.to_string())?;
+        normalize_book_value(&mut book, &id);
+        insert_book(lib, id, book);
         return Ok("Импортировано".into());
     }
 
@@ -450,6 +531,100 @@ fn count_books(lib: &Value) -> usize {
         .and_then(Value::as_object)
         .map(|b| b.len())
         .unwrap_or(0)
+}
+
+/// Достроить отсутствующие поля библиотеки и нормализовать книги
+/// (статус, pinnedEmojis, nextNum, root.nodes/edges), чтобы UI не падал
+/// на неполных legacy-импортах.
+pub fn normalize_library_defaults(lib: &mut Value) {
+    let Some(obj) = lib.as_object_mut() else {
+        *lib = json!({
+            "version": 194,
+            "currentBookId": null,
+            "books": {},
+            "archive": [],
+            "currentPath": [],
+            "recentBlocks": [],
+            "lastEdited": null,
+        });
+        return;
+    };
+    obj.insert("version".into(), json!(194));
+    if !matches!(obj.get("books"), Some(Value::Object(_))) {
+        obj.insert("books".into(), json!({}));
+    }
+    if !matches!(obj.get("archive"), Some(Value::Array(_))) {
+        obj.insert("archive".into(), json!([]));
+    }
+    if !matches!(obj.get("currentPath"), Some(Value::Array(_))) {
+        obj.insert("currentPath".into(), json!([]));
+    }
+    if !matches!(obj.get("recentBlocks"), Some(Value::Array(_))) {
+        obj.insert("recentBlocks".into(), json!([]));
+    }
+    if !obj.contains_key("lastEdited") {
+        obj.insert("lastEdited".into(), Value::Null);
+    }
+
+    let ids: Vec<String> = obj
+        .get("books")
+        .and_then(Value::as_object)
+        .map(|books| books.keys().cloned().collect())
+        .unwrap_or_default();
+    for id in ids {
+        let mut book = obj
+            .get("books")
+            .and_then(Value::as_object)
+            .and_then(|books| books.get(&id))
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        normalize_book_value(&mut book, &id);
+        if let Some(books) = obj.get_mut("books").and_then(Value::as_object_mut) {
+            books.insert(id, book);
+        }
+    }
+    normalize_current_book(lib);
+}
+
+fn normalize_book_value(book: &mut Value, id: &str) {
+    if !book.is_object() {
+        *book = json!({});
+    }
+    let Some(obj) = book.as_object_mut() else {
+        return;
+    };
+    obj.insert("id".into(), json!(id));
+    let status = match obj.get("status").and_then(Value::as_str) {
+        Some("done") => "done",
+        Some("frozen") => "frozen",
+        Some("abandoned") => "abandoned",
+        _ => "progress",
+    };
+    obj.insert("status".into(), json!(status));
+    if !matches!(obj.get("pinnedEmojis"), Some(Value::Array(_))) {
+        obj.insert("pinnedEmojis".into(), json!([]));
+    }
+    let next_num = obj
+        .get("nextNum")
+        .and_then(Value::as_i64)
+        .filter(|n| *n >= 1)
+        .unwrap_or(1);
+    obj.insert("nextNum".into(), json!(next_num));
+    if !obj.get("name").and_then(Value::as_str).is_some() {
+        obj.insert("name".into(), json!("Импорт"));
+    }
+    let root = obj.entry("root").or_insert_with(|| json!({}));
+    if !root.is_object() {
+        *root = json!({});
+    }
+    if let Some(root_obj) = root.as_object_mut() {
+        if !matches!(root_obj.get("nodes"), Some(Value::Object(_))) {
+            root_obj.insert("nodes".into(), json!({}));
+        }
+        if !matches!(root_obj.get("edges"), Some(Value::Array(_))) {
+            root_obj.insert("edges".into(), json!([]));
+        }
+    }
 }
 
 /// Если `currentBookId` не указывает на существующий раздел — подставить первый.
@@ -494,6 +669,9 @@ fn insert_book(lib: &mut Value, id: String, mut book: Value) {
         obj.insert("id".into(), json!(id.clone()));
     }
     if let Some(root) = lib.as_object_mut() {
+        if !matches!(root.get("books"), Some(Value::Object(_))) {
+            root.insert("books".into(), json!({}));
+        }
         if let Some(books) = root.get_mut("books").and_then(Value::as_object_mut) {
             books.insert(id.clone(), book);
         }
@@ -508,7 +686,44 @@ fn gen_book_id() -> String {
     format!("b{:08x}", v & 0xffff_ffff)
 }
 
+fn gen_unique_book_id(lib: &Value) -> String {
+    for _ in 0..100 {
+        let id = gen_book_id();
+        let exists = lib
+            .get("books")
+            .and_then(Value::as_object)
+            .map(|books| books.contains_key(&id))
+            .unwrap_or(false);
+        if !exists {
+            return id;
+        }
+    }
+    let mut n = 0u64;
+    loop {
+        let id = format!("b{:08x}", n & 0xffff_ffff);
+        let exists = lib
+            .get("books")
+            .and_then(Value::as_object)
+            .map(|books| books.contains_key(&id))
+            .unwrap_or(false);
+        if !exists {
+            return id;
+        }
+        n = n.wrapping_add(1);
+    }
+}
+
 // ===== Экспорт раздела / заметки в .txt / .md =====
+
+/// Записать UTF-8 файл (с поддержкой длинных/кириллических путей Windows).
+pub fn write_utf8_file(path: &Path, content: &str) -> Result<(), String> {
+    fs::write(to_fs_path(path), content).map_err(|e| e.to_string())
+}
+
+/// Прочитать UTF-8 файл (с поддержкой длинных/кириллических путей Windows).
+pub fn read_utf8_file(path: &Path) -> Result<String, String> {
+    fs::read_to_string(to_fs_path(path)).map_err(|e| e.to_string())
+}
 
 #[tauri::command]
 pub async fn save_text_file(
@@ -530,14 +745,14 @@ pub async fn save_text_file(
         .file()
         .set_title("Сохранить файл")
         .add_filter(filter_name, &[ext])
-        .set_directory(vault.join(EXPORTS_DIR))
+        .set_directory(to_fs_path(&vault.join(EXPORTS_DIR)))
         .set_file_name(default_name)
         .blocking_save_file()
     else {
         return Ok(None);
     };
     let path = picked.into_path().map_err(|e| e.to_string())?;
-    fs::write(&path, content).map_err(|e| e.to_string())?;
+    write_utf8_file(&path, &content)?;
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
@@ -586,5 +801,41 @@ mod tests {
         )));
         assert!(!is_backup_file(Path::new("notes.txt")));
         assert!(!is_backup_file(Path::new("rizoma-backup.json")));
+    }
+
+    #[test]
+    fn parse_restored_library_rejects_corrupted_and_normalizes_defaults() {
+        assert!(parse_restored_library("{bad").is_err());
+        assert!(parse_restored_library(r#"{"version":194}"#).is_err());
+        let restored =
+            parse_restored_library(r#"{"books":{"b1":{"name":"Книга","status":"bad"}}}"#)
+                .expect("parse legacy");
+        assert_eq!(restored["version"], 194);
+        assert_eq!(restored["currentBookId"], "b1");
+        assert_eq!(restored["books"]["b1"]["status"], "progress");
+        assert!(restored["books"]["b1"]["root"]["nodes"].is_object());
+        assert!(restored["books"]["b1"]["root"]["edges"].is_array());
+        assert!(restored["archive"].is_array());
+        assert!(restored["recentBlocks"].is_array());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn to_fs_path_adds_extended_prefix_only_for_long_absolute_paths() {
+        let short = Path::new(r"C:\Users\Иван\Documents\RizomaVault\rizoma.db");
+        assert_eq!(to_fs_path(short), short);
+
+        let long_drive = PathBuf::from(format!(r"C:\{}\file.txt", "я".repeat(240)));
+        let prefixed = to_fs_path(&long_drive);
+        assert!(prefixed.to_string_lossy().starts_with(r"\\?\C:\"));
+
+        let long_unc = PathBuf::from(format!(r"\\server\share\{}", "a".repeat(240)));
+        let prefixed_unc = to_fs_path(&long_unc);
+        assert!(prefixed_unc
+            .to_string_lossy()
+            .starts_with(r"\\?\UNC\server\share\"));
+
+        let already = PathBuf::from(r"\\?\C:\already\long");
+        assert_eq!(to_fs_path(&already), already);
     }
 }

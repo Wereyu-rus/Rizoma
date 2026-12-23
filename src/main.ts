@@ -8,6 +8,13 @@ import "./ui/styles/modals.css";
 import "./ui/styles/page.css";
 import "./ui/styles/onboarding.css";
 
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason;
+  const message = reason instanceof Error ? reason.message : String(reason);
+  console.error("[rizoma] Необработанный промис:", reason);
+  toast("⚠️ Необработанная ошибка: " + message, 5000);
+});
+
 async function bootstrap(): Promise<void> {
   const world = document.getElementById("world");
   if (world) {

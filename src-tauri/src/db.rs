@@ -1,27 +1,49 @@
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
 const MIGRATIONS: &str = include_str!("../migrations/001_schema.sql");
 const LIBRARY_KEY: &str = "library_json";
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Монотонно возрастающий счётчик для служебных id проекции (рёбра, метки).
 static PROJ_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Сериализует запись библиотеки: несколько одновременных `save_library`
+/// (таймер + flush-and-close + ретрай) не должны конкурировать за write-lock SQLite
+/// и перезаписывать более свежий снимок более старым.
+static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 /// Флаг «есть несохранённые в бэкап изменения»: взводится при каждом `save_library`
 /// и сбрасывается `vault::auto_backup` после успешной ротации.
 pub static DIRTY: AtomicBool = AtomicBool::new(false);
 
-/// Открыть соединение, выставив PRAGMA на каждое соединение (см. docs/DATA_SCHEMA.md).
-fn open(app: &AppHandle) -> Result<Connection, String> {
-    let path = crate::vault::db_path(app)?;
-    let conn = Connection::open(path).map_err(|e| e.to_string())?;
+fn lock_writes() -> std::sync::MutexGuard<'static, ()> {
+    WRITE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Открыть соединение по конкретному пути с PRAGMA на каждое соединение
+/// (см. docs/DATA_SCHEMA.md). Использует расширенный путь Windows при необходимости.
+fn open_at(path: &Path) -> Result<Connection, String> {
+    let fs_path = crate::vault::to_fs_path(path);
+    let conn = Connection::open(fs_path).map_err(|e| e.to_string())?;
+    conn.busy_timeout(BUSY_TIMEOUT).map_err(|e| e.to_string())?;
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")
         .map_err(|e| e.to_string())?;
     Ok(conn)
+}
+
+/// Открыть соединение с базой в текущем хранилище Vault.
+fn open(app: &AppHandle) -> Result<Connection, String> {
+    let path = crate::vault::db_path(app)?;
+    open_at(&path)
 }
 
 fn now_ms() -> i64 {
@@ -32,11 +54,26 @@ fn now_ms() -> i64 {
 }
 
 /// Создать схему (DDL + FTS5 + триггеры), если её ещё нет. Идемпотентно.
-#[tauri::command]
-pub fn migrate(app: AppHandle) -> Result<(), String> {
-    let conn = open(&app)?;
+pub fn migrate_path(path: &Path) -> Result<(), String> {
+    let _guard = lock_writes();
+    let conn = open_at(path)?;
+    migrate_conn(&conn)
+}
+
+fn migrate_conn(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(MIGRATIONS).map_err(|e| e.to_string())?;
-    migrate_soft_links(&conn)
+    migrate_soft_links(conn)
+}
+
+/// Выполняется в блокирующем пуле, чтобы не вешать главный поток WebView.
+#[tauri::command]
+pub async fn migrate(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = crate::vault::db_path(&app)?;
+        migrate_path(&path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Ссылки на удалённые узлы/разделы легальны в JSON-домене (карточка
@@ -108,10 +145,22 @@ fn foreign_key_columns(conn: &Connection, table: &str) -> Result<Vec<String>, St
     Ok(cols)
 }
 
-/// Прочитать авторитетный снимок библиотеки (`app_state.library_json`).
+/// Слить WAL в основной файл БД перед файловым копированием/переносом Vault.
+pub fn checkpoint_db_file(path: &Path) -> Result<(), String> {
+    if !crate::vault::to_fs_path(path).exists() {
+        return Ok(());
+    }
+    let _guard = lock_writes();
+    let conn = open_at(path)?;
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Прочитать авторитетный снимок библиотеки по пути к БД.
 /// Возвращает пустую строку, если библиотека ещё не сохранялась.
-pub fn load_library_json(app: &AppHandle) -> Result<String, String> {
-    let conn = open(app)?;
+pub fn load_library_json_from_path(path: &Path) -> Result<String, String> {
+    let conn = open_at(path)?;
     let value: Option<String> = conn
         .query_row(
             "SELECT value FROM app_state WHERE key = ?1",
@@ -123,62 +172,98 @@ pub fn load_library_json(app: &AppHandle) -> Result<String, String> {
     Ok(value.unwrap_or_default())
 }
 
-/// Разобрать JSON библиотеки, записать авторитетный снимок + проекцию + FTS5
-/// и взвести флаг «есть изменения» для автобэкапа.
-pub fn apply_library_json(app: &AppHandle, json: &str) -> Result<(), String> {
+/// Прочитать авторитетный снимок библиотеки (`app_state.library_json`).
+pub fn load_library_json(app: &AppHandle) -> Result<String, String> {
+    let path = crate::vault::db_path(app)?;
+    load_library_json_from_path(&path)
+}
+
+/// Записать библиотеку в БД по пути (с сериализацией записей).
+pub fn apply_library_json_to_path(path: &Path, json: &str) -> Result<(), String> {
     let value: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
-    let mut conn = open(app)?;
+    let _guard = lock_writes();
+    let mut conn = open_at(path)?;
     write_library(&mut conn, &value).map_err(|e| e.to_string())?;
     DIRTY.store(true, Ordering::SeqCst);
     Ok(())
 }
 
+/// Разобрать JSON библиотеки, записать авторитетный снимок + проекцию + FTS5
+/// и взвести флаг «есть изменения» для автобэкапа.
+pub fn apply_library_json(app: &AppHandle, json: &str) -> Result<(), String> {
+    let path = crate::vault::db_path(app)?;
+    apply_library_json_to_path(&path, json)
+}
+
+/// Поиск по БД по пути.
+pub fn search_nodes_in_path(path: &Path, text: &str) -> Result<Vec<Value>, String> {
+    let conn = open_at(path)?;
+    run_search(&conn, text.trim()).map_err(|e| e.to_string())
+}
+
 /// Вернуть полную библиотеку как JSON (авторитетный снимок в app_state).
 #[tauri::command]
-pub fn load_library(app: AppHandle) -> Result<String, String> {
-    load_library_json(&app)
+pub async fn load_library(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || load_library_json(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Сохранить библиотеку: полный JSON + нормализованная реляционная проекция + FTS5.
 #[tauri::command]
-pub fn save_library(app: AppHandle, json: String) -> Result<(), String> {
-    apply_library_json(&app, &json)
+pub async fn save_library(app: AppHandle, json: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || apply_library_json(&app, &json))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Полнотекстовый поиск по nodes_fts (или точный поиск по номеру блока #42).
 #[tauri::command]
-pub fn search_nodes(app: AppHandle, text: String) -> Result<String, String> {
-    let conn = open(&app)?;
-    let rows = run_search(&conn, text.trim()).map_err(|e| e.to_string())?;
-    serde_json::to_string(&rows).map_err(|e| e.to_string())
+pub async fn search_nodes(app: AppHandle, text: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = crate::vault::db_path(&app)?;
+        let rows = search_nodes_in_path(&path, &text)?;
+        serde_json::to_string(&rows).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Прочитать UI-флаг из `app_state` (онбординг, выбор шаблона и т.п.).
 #[tauri::command]
-pub fn get_app_state(app: AppHandle, key: String) -> Result<String, String> {
-    let conn = open(&app)?;
-    let value: Option<String> = conn
-        .query_row(
-            "SELECT value FROM app_state WHERE key = ?1",
-            [&key],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(|e| e.to_string())?;
-    Ok(value.unwrap_or_default())
+pub async fn get_app_state(app: AppHandle, key: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open(&app)?;
+        let value: Option<String> = conn
+            .query_row(
+                "SELECT value FROM app_state WHERE key = ?1",
+                [&key],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?;
+        Ok(value.unwrap_or_default())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Записать UI-флаг в `app_state` (не трогает авторитетный снимок библиотеки).
 #[tauri::command]
-pub fn set_app_state(app: AppHandle, key: String, value: String) -> Result<(), String> {
-    let conn = open(&app)?;
-    conn.execute(
-        "INSERT INTO app_state(key, value) VALUES(?1, ?2) \
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![key, value],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(())
+pub async fn set_app_state(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock_writes();
+        let conn = open(&app)?;
+        conn.execute(
+            "INSERT INTO app_state(key, value) VALUES(?1, ?2) \
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn run_search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<Value>> {
@@ -222,9 +307,34 @@ fn run_search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<Value>> {
                 push_match(&mut rows, &mut seen, node_id, book_id);
             }
         }
+
+        // Символьные/эмодзи-запросы (без буквенно-цифровых токенов) и «голые»
+        // числовые запросы дополняем подстрочным LIKE, чтобы семантика совпадала
+        // с браузерным адаптером («42» находит «142» в тексте).
+        if fts.is_empty() || bare_num.is_some() {
+            let mut stmt = conn.prepare(
+                "SELECT id, book_id FROM nodes \
+                 WHERE text LIKE ?1 ESCAPE '\\' OR coalesce(page_title, '') LIKE ?1 ESCAPE '\\' \
+                 ORDER BY book_id, num",
+            )?;
+            let pattern = format!("%{}%", escape_like(text));
+            let iter = stmt.query_map([&pattern], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            for r in iter {
+                let (node_id, book_id) = r?;
+                push_match(&mut rows, &mut seen, node_id, book_id);
+            }
+        }
     }
 
     Ok(rows)
+}
+
+fn escape_like(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
 }
 
 fn push_match(
@@ -256,15 +366,22 @@ fn parse_bare_num(text: &str) -> Option<i64> {
 }
 
 /// Преобразовать пользовательский текст в безопасный префиксный FTS5-запрос.
+/// Каждый токен заключается в кавычки, поэтому операторы FTS5 (`OR`, `AND`,
+/// `NOT`, `NEAR`) и спецсимволы не ломают синтаксис MATCH.
 fn to_fts_query(text: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     for token in text.split_whitespace() {
-        let cleaned: String = token
-            .chars()
-            .filter(|c| c.is_alphanumeric() || *c == '_')
-            .collect();
-        if !cleaned.is_empty() {
-            parts.push(format!("{cleaned}*"));
+        let mut run = String::new();
+        for ch in token.chars() {
+            if ch.is_alphanumeric() || ch == '_' {
+                run.push(ch);
+            } else if !run.is_empty() {
+                parts.push(format!("\"{run}\"*"));
+                run.clear();
+            }
+        }
+        if !run.is_empty() {
+            parts.push(format!("\"{run}\"*"));
         }
     }
     parts.join(" ")
@@ -296,10 +413,7 @@ fn write_library(conn: &mut Connection, lib: &Value) -> rusqlite::Result<()> {
     if let Some(books) = lib.get("books").and_then(Value::as_object) {
         for (book_id, book) in books {
             let name = book.get("name").and_then(Value::as_str).unwrap_or("");
-            let status = book
-                .get("status")
-                .and_then(Value::as_str)
-                .unwrap_or("progress");
+            let status = sanitize_status(book.get("status").and_then(Value::as_str));
             let next_num = book.get("nextNum").and_then(Value::as_i64).unwrap_or(1);
             let pinned = book
                 .get("pinnedEmojis")
@@ -344,8 +458,17 @@ fn write_library(conn: &mut Connection, lib: &Value) -> rusqlite::Result<()> {
     }
 
     if let Some(archive) = lib.get("archive").and_then(Value::as_array) {
+        let mut seen_ids: HashSet<String> = HashSet::new();
         for item in archive {
-            let id = item.get("id").and_then(Value::as_str).unwrap_or("");
+            let raw_id = item.get("id").and_then(Value::as_str).unwrap_or("");
+            let id_owned;
+            let id: &str = if raw_id.is_empty() || !seen_ids.insert(raw_id.to_string()) {
+                id_owned = next_proj_id("a");
+                seen_ids.insert(id_owned.clone());
+                id_owned.as_str()
+            } else {
+                raw_id
+            };
             let title = item.get("title").and_then(Value::as_str).unwrap_or("");
             let preview = item.get("preview").and_then(Value::as_str).unwrap_or("");
             let origin = item.get("origin").and_then(Value::as_str).unwrap_or("");
@@ -359,6 +482,25 @@ fn write_library(conn: &mut Connection, lib: &Value) -> rusqlite::Result<()> {
     }
 
     tx.commit()
+}
+
+fn sanitize_status(status: Option<&str>) -> &str {
+    match status {
+        Some("done") => "done",
+        Some("frozen") => "frozen",
+        Some("abandoned") => "abandoned",
+        _ => "progress",
+    }
+}
+
+fn sanitize_dash(dash: Option<&str>) -> &str {
+    match dash {
+        Some("dashed") => "dashed",
+        Some("dotted") => "dotted",
+        Some("dashdot") => "dashdot",
+        Some("chain") => "chain",
+        _ => "solid",
+    }
 }
 
 fn upsert_state(tx: &Transaction, key: &str, value: &str) -> rusqlite::Result<()> {
@@ -502,10 +644,7 @@ fn insert_edges(
                 .and_then(|s| s.get("thickness"))
                 .and_then(Value::as_f64)
                 .unwrap_or(1.5);
-            let dash = style
-                .and_then(|s| s.get("dash"))
-                .and_then(Value::as_str)
-                .unwrap_or("solid");
+            let dash = sanitize_dash(style.and_then(|s| s.get("dash")).and_then(Value::as_str));
             let edge_id = next_proj_id("e");
             tx.execute(
                 "INSERT INTO edges(id, book_id, parent_id, from_node_id, to_node_id, thickness, dash) \
@@ -612,7 +751,138 @@ mod tests {
         assert_eq!(parse_bare_num("#42"), None);
         assert_eq!(parse_num_query("слово"), None);
         assert_eq!(parse_bare_num("слово"), None);
-        assert_eq!(to_fts_query("красная шапочка"), "красная* шапочка*");
+        assert_eq!(to_fts_query("красная шапочка"), "\"красная\"* \"шапочка\"*");
+        // Операторы и спецсимволы не ломают синтаксис MATCH.
+        assert_eq!(
+            to_fts_query("OR AND NOT NEAR"),
+            "\"OR\"* \"AND\"* \"NOT\"* \"NEAR\"*"
+        );
+        assert_eq!(to_fts_query("C++ foo-bar!"), "\"C\"* \"foo\"* \"bar\"*");
+        assert_eq!(to_fts_query("😀 !!!"), "");
+    }
+
+    #[test]
+    fn fts_search_handles_prefixes_operators_and_specials() {
+        let mut conn = mem_conn();
+        let lib = json!({
+            "version": 194,
+            "currentBookId": "b1",
+            "books": {
+                "b1": {
+                    "id": "b1",
+                    "name": "Тест",
+                    "status": "progress",
+                    "nextNum": 4,
+                    "pinnedEmojis": [],
+                    "root": {
+                        "nodes": {
+                            "n1": { "id": "n1", "num": 1, "text": "Конфликт героев и OR-условие",
+                                    "x": 0.0, "y": 0.0, "w": 240.0, "h": 56.0 },
+                            "n2": { "id": "n2", "num": 2, "text": "Заметка про 😀 и C++",
+                                    "pageTitle": "Эмодзи-заголовок",
+                                    "x": 0.0, "y": 100.0, "w": 252.0, "h": 84.0, "type": "page" },
+                            "n3": { "id": "n3", "num": 3, "text": "обычный текст",
+                                    "x": 0.0, "y": 200.0, "w": 240.0, "h": 56.0 }
+                        },
+                        "edges": []
+                    }
+                }
+            },
+            "archive": [],
+            "currentPath": [],
+            "recentBlocks": [],
+            "lastEdited": null
+        });
+        write_library(&mut conn, &lib).unwrap();
+
+        // Префикс по русскому слову и регистронезависимость.
+        let prefix = run_search(&conn, "конфл").unwrap();
+        assert_eq!(prefix.len(), 1);
+        assert_eq!(prefix[0]["nodeId"], "n1");
+
+        // FTS-оператор не вызывает синтаксической ошибки.
+        let op = run_search(&conn, "OR").unwrap();
+        assert_eq!(op.len(), 1);
+        assert_eq!(op[0]["nodeId"], "n1");
+
+        // Спецсимволы: ищем по токенам «C» и «foo».
+        let special = run_search(&conn, "C++").unwrap();
+        assert_eq!(special.len(), 1);
+        assert_eq!(special[0]["nodeId"], "n2");
+
+        // Поиск по pageTitle через FTS5.
+        let title = run_search(&conn, "заголовок").unwrap();
+        assert_eq!(title.len(), 1);
+        assert_eq!(title[0]["nodeId"], "n2");
+
+        // Эмодзи без буквенных токенов — LIKE-fallback.
+        let emoji = run_search(&conn, "😀").unwrap();
+        assert_eq!(emoji.len(), 1);
+        assert_eq!(emoji[0]["nodeId"], "n2");
+
+        // Точный номер.
+        let exact = run_search(&conn, "#2").unwrap();
+        assert_eq!(exact.len(), 1);
+        assert_eq!(exact[0]["nodeId"], "n2");
+    }
+
+    #[test]
+    fn bare_numeric_query_matches_text_substring_like_browser() {
+        let mut conn = mem_conn();
+        let lib = json!({
+            "version": 194,
+            "currentBookId": "b1",
+            "books": {
+                "b1": {
+                    "id": "b1", "name": "Тест", "status": "progress", "nextNum": 2,
+                    "pinnedEmojis": [],
+                    "root": {
+                        "nodes": {
+                            "n1": { "id": "n1", "num": 1, "text": "Ответ равен 142 в тексте",
+                                    "x": 0.0, "y": 0.0, "w": 240.0, "h": 56.0 }
+                        },
+                        "edges": []
+                    }
+                }
+            },
+            "archive": [], "currentPath": [], "recentBlocks": [], "lastEdited": null
+        });
+        write_library(&mut conn, &lib).unwrap();
+        let rows = run_search(&conn, "42").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["nodeId"], "n1");
+    }
+
+    #[test]
+    fn write_library_sanitizes_invalid_status_and_dash() {
+        let mut lib = sample_library();
+        lib["books"]["b1"]["status"] = json!("weird");
+        lib["books"]["b1"]["root"]["edges"] = json!([
+            { "from": "n1", "to": "n1", "style": { "thickness": 2, "dash": "zigzag" } }
+        ]);
+        let mut conn = mem_conn();
+        write_library(&mut conn, &lib).unwrap();
+        let status: String = conn
+            .query_row("SELECT status FROM books WHERE id = 'b1'", [], |r| r.get(0))
+            .unwrap();
+        let dash: String = conn
+            .query_row("SELECT dash FROM edges", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(status, "progress");
+        assert_eq!(dash, "solid");
+    }
+
+    #[test]
+    fn write_library_generates_unique_archive_ids() {
+        let mut lib = sample_library();
+        lib["archive"] = json!([
+            { "id": "", "title": "A", "preview": "", "origin": "", "fragment": {} },
+            { "id": "dup", "title": "B", "preview": "", "origin": "", "fragment": {} },
+            { "id": "dup", "title": "C", "preview": "", "origin": "", "fragment": {} }
+        ]);
+        let mut conn = mem_conn();
+        write_library(&mut conn, &lib).unwrap();
+        assert_eq!(count(&conn, "archive_items"), 3);
     }
 
     #[test]

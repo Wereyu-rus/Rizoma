@@ -7,8 +7,16 @@ import { isTauri } from "@tauri-apps/api/core";
  */
 export async function confirmDialog(message: string): Promise<boolean> {
   if (isTauri()) {
-    const { confirm } = await import("@tauri-apps/plugin-dialog");
-    return confirm(message);
+    try {
+      const { confirm } = await import("@tauri-apps/plugin-dialog");
+      return await confirm(message);
+    } catch {
+      // Если нативный плагин недоступен — не роняем промис, используем fallback.
+    }
   }
-  return window.confirm(message);
+  try {
+    return window.confirm(message);
+  } catch {
+    return false;
+  }
 }

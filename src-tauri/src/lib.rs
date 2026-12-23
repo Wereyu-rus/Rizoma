@@ -2,8 +2,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{Emitter, Manager};
 
-mod db;
-mod vault;
+pub mod db;
+pub mod vault;
 
 /// Флаг «закрытие уже инициировано» — защита от повторной обработки CloseRequested.
 static CLOSING: AtomicBool = AtomicBool::new(false);
@@ -11,8 +11,11 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// Финализировать закрытие: сделать автобэкап по актуальному снимку и уничтожить окно.
 /// Вызывается фронтендом после того, как `save_library` (flush) реально завершился.
 #[tauri::command]
-fn finish_close(app: tauri::AppHandle) -> Result<(), String> {
-    crate::vault::auto_backup(&app);
+async fn finish_close(app: tauri::AppHandle) -> Result<(), String> {
+    let backup_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::vault::auto_backup(&backup_app))
+        .await
+        .map_err(|e| e.to_string())?;
     if let Some(window) = app.get_webview_window("main") {
         window.destroy().map_err(|e| e.to_string())?;
     }

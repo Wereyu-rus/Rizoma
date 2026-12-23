@@ -14,6 +14,7 @@ import {
   getNextNum,
   newGraph,
   resolveGraphByPath,
+  sanitizePath,
   viewOrDefault,
 } from "../domain/graph";
 import { recordEdit as recordEditHistory } from "../domain/history";
@@ -63,6 +64,12 @@ export class Store {
   private adapter: IStorageAdapter | null = null;
   private saveTimer: number | null = null;
   private saveRetries = 0;
+  /** Очередь сохранений: исключает гонку устаревшего снимка поверх свежего. */
+  private saveChain: Promise<void> = Promise.resolve();
+  private saveInFlight = 0;
+  private saveSeq = 0;
+  private editVersion = 0;
+  private hasUnsavedChanges = false;
 
   library: Library = createEmptyLibrary();
   path: string[] = [];
@@ -82,9 +89,8 @@ export class Store {
     await adapter.init();
     this.library = await adapter.loadLibrary();
     this.ensureCurrentBook();
-    this.path = Array.isArray(this.library.currentPath) ? this.library.currentPath.slice() : [];
-    const root = this.currentBook()?.root;
-    this.view = viewOrDefault(root ? root.view : undefined);
+    this.path = sanitizePath(this.currentBook(), this.library.currentPath);
+    this.view = viewOrDefault(this.currentGraph().view);
     this.loadClipboard();
   }
 
@@ -95,6 +101,12 @@ export class Store {
     this.ensureCurrentBook();
     this.path = [];
     this.view = viewOrDefault(this.currentBook()?.root.view);
+    this.selected = null;
+    this.selectedEdge = null;
+    this.selectedNodes.clear();
+    this.isSelectMode = false;
+    this.activeEmojiFilter = null;
+    this.hasUnsavedChanges = false;
   }
 
   private ensureCurrentBook(): void {
@@ -233,11 +245,12 @@ export class Store {
 
   copySelection(): number {
     const g = this.currentGraph();
-    const ids = this.isSelectMode
+    const rawIds = this.isSelectMode
       ? Array.from(this.selectedNodes)
       : this.selected
         ? [this.selected]
         : [];
+    const ids = rawIds.filter((id) => !!g.nodes[id]);
     if (ids.length === 0) return 0;
     const frag = cloneGraphFragment(g, ids, () => 0);
     let minX = Infinity;
@@ -281,11 +294,12 @@ export class Store {
 
   archiveSelection(): string {
     const g = this.currentGraph();
-    const ids = this.isSelectMode
+    const rawIds = this.isSelectMode
       ? Array.from(this.selectedNodes)
       : this.selected
         ? [this.selected]
         : [];
+    const ids = rawIds.filter((id) => !!g.nodes[id]);
     if (ids.length === 0) return "";
     const frag = cloneGraphFragment(g, ids, () => this.nextNum());
     const firstN = g.nodes[ids[0]];
@@ -467,6 +481,7 @@ export class Store {
   async search(query: SearchQuery): Promise<SearchResult[]> {
     if (!this.adapter) return [];
     this.library.currentPath = this.path.slice();
+    await this.flushPendingSave();
     return this.adapter.search(query);
   }
 
@@ -509,6 +524,8 @@ export class Store {
   }
 
   scheduleSave(): void {
+    this.editVersion += 1;
+    this.hasUnsavedChanges = true;
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
       this.saveTimer = null;
@@ -516,13 +533,47 @@ export class Store {
     }, 400);
   }
 
+  private async flushPendingSave(): Promise<void> {
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    if (this.hasUnsavedChanges) {
+      await this.doSave();
+      return;
+    }
+    if (this.saveInFlight > 0) {
+      await this.saveChain;
+    }
+  }
+
   private async doSave(): Promise<void> {
     if (!this.adapter) return;
-    this.library.currentPath = this.path.slice();
+    const adapter = this.adapter;
+    const seq = ++this.saveSeq;
+    let versionAtSave = -1;
+    const run = this.saveChain.then(async () => {
+      this.library.currentPath = this.path.slice();
+      versionAtSave = this.editVersion;
+      this.saveInFlight += 1;
+      try {
+        await adapter.saveLibrary(this.library);
+      } finally {
+        this.saveInFlight -= 1;
+      }
+    });
+    this.saveChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
     try {
-      await this.adapter.saveLibrary(this.library);
+      await run;
+      if (versionAtSave === this.editVersion) this.hasUnsavedChanges = false;
       this.saveRetries = 0;
     } catch (err) {
+      // Если более новый вызов сохранения уже поставлен в очередь, он сам
+      // сообщит об ошибке/успехе — не плодим ретраи и тосты.
+      if (seq !== this.saveSeq) return;
       this.saveRetries += 1;
       const message = err instanceof Error ? err.message : String(err);
       console.error("[save] Не удалось сохранить библиотеку:", err);

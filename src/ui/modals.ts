@@ -6,10 +6,11 @@ import {
   buildNoteText,
   sanitizeFileName,
 } from "../domain/exportText";
-import { findNodeInBook, pathStringFromIds, traverseGraph } from "../domain/graph";
+import { findNodeInBook, pathStringFromIds, traverseGraph, viewOrDefault } from "../domain/graph";
 import { genBookId } from "../domain/ids";
 import type { Book, BookStatus, Graph, Node as DomainNode, SearchScope } from "../domain/types";
 import { confirmDialog } from "../storage/dialog";
+import { normalizeLibrary } from "../storage/libraryNormalize";
 import * as vault from "../storage/vault";
 import type { UiContext } from "./context";
 import { $, countWords, el, escapeHtml, getEl, toast } from "./dom";
@@ -516,12 +517,15 @@ export class ModalsView {
         const bookId = t.dataset.book;
         if (act === "rename" && bookId) {
           const b = store.library.books[bookId];
-          const name = window.prompt("Новое название раздела:", b.name);
-          if (name && name.trim()) {
-            store.renameBook(bookId, name.trim());
-            renderBooksModal();
-            this.ctx.canvas.updateCrumbs();
-          }
+          this.openRenameBookModal(
+            b.name,
+            (name) => {
+              store.renameBook(bookId, name);
+              renderBooksModal();
+              this.ctx.canvas.updateCrumbs();
+            },
+            () => renderBooksModal(),
+          );
           return;
         }
         if (act === "delete" && bookId) {
@@ -562,6 +566,56 @@ export class ModalsView {
     this.ctx.panels.updatePinnedUI();
     this.closeModal();
     toast("🗂 Раздел создан");
+  }
+
+  /** Встроенное окно переименования (не зависит от window.prompt в WebView2/WebKitGTK). */
+  private openRenameBookModal(
+    initial: string,
+    onApply: (name: string) => void,
+    onCancel: () => void,
+  ): void {
+    const html =
+      '<div class="modal-header"><h2>✏️ Переименовать раздел</h2><button class="modal-close" data-act="cancel">×</button></div>' +
+      '<input type="text" class="search-input" id="renameBookInput" value="' +
+      escapeHtml(initial) +
+      '" placeholder="Название раздела..." autocomplete="off">' +
+      '<div class="book-actions">' +
+      '<button class="tool" id="renameBookApply" style="font-size:13px;padding:7px 12px">Сохранить</button>' +
+      '<button class="tool" id="renameBookCancel" style="font-size:13px;padding:7px 12px">Отмена</button>' +
+      "</div>";
+    this.openModal(html);
+    const input = getEl<HTMLInputElement>("renameBookInput");
+    const apply = (): void => {
+      const value = (input?.value || "").trim();
+      if (!value) return;
+      this.closeModal();
+      onApply(value);
+    };
+    const cancel = (): void => {
+      this.closeModal();
+      onCancel();
+    };
+    if (input) {
+      input.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          apply();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          cancel();
+        }
+      });
+      input.focus();
+      input.select();
+    }
+    const applyBtn = getEl("renameBookApply");
+    if (applyBtn) applyBtn.onclick = apply;
+    const cancelBtn = getEl("renameBookCancel");
+    if (cancelBtn) cancelBtn.onclick = cancel;
+    this.modalContent.onclick = (e) => {
+      if ((e.target as HTMLElement).closest('[data-act="cancel"]')) cancel();
+    };
   }
 
   private bookStats(book: Book): { count: number; chars: number } {
@@ -1320,7 +1374,7 @@ export class ModalsView {
       root: book.root,
     };
     const json = JSON.stringify(data, null, 1);
-    const name = book.name.replace(/[\\/:*?"<>|]/g, "_") + ".json";
+    const name = sanitizeFileName(book.name) + ".json";
     // В десктопе браузерный `<a download>` молча игнорируется — сохраняем через
     // нативный диалог; в браузере оставляем Blob-скачивание.
     if (vault.isDesktopVault()) {
@@ -1344,10 +1398,26 @@ export class ModalsView {
   importBookFromFile(file: File): void {
     const store = this.ctx.store;
     const reader = new FileReader();
+    reader.onerror = () => {
+      toast("Ошибка чтения файла: " + (reader.error?.message || "не удалось открыть"), 4000);
+    };
     reader.onload = () => {
       try {
-        const data = JSON.parse(String(reader.result));
-        if (data.format === "plot-blueprint-book" && data.root) {
+        const data = JSON.parse(String(reader.result)) as {
+          format?: string;
+          name?: string;
+          status?: string;
+          nextNum?: number;
+          pinnedEmojis?: unknown;
+          root?: Graph;
+          books?: Record<string, Book>;
+          archive?: unknown;
+          nodes?: Record<string, DomainNode>;
+          edges?: Graph["edges"];
+          view?: { x: number; y: number; z: number };
+        };
+        if (!data || typeof data !== "object") throw new Error("Некорректный JSON");
+        if (data.format === "plot-blueprint-book" && data.root && typeof data.root === "object") {
           const id = genBookId();
           store.library.books[id] = {
             id,
@@ -1355,33 +1425,51 @@ export class ModalsView {
             root: data.root,
             nextNum: data.nextNum || 1,
             status: BOOK_STATUSES[data.status as BookStatus] ? (data.status as BookStatus) : "progress",
-            pinnedEmojis: Array.isArray(data.pinnedEmojis) ? data.pinnedEmojis.slice() : [],
+            pinnedEmojis: Array.isArray(data.pinnedEmojis)
+              ? data.pinnedEmojis.filter((e): e is string => typeof e === "string")
+              : [],
           };
           store.library.currentBookId = id;
           store.path = [];
-          store.view = { x: 120, y: 120, z: 1 };
+          normalizeLibrary(store.library);
+          store.view = viewOrDefault(store.currentBook()?.root.view);
           this.ctx.panels.setEmojiFilter(null);
           this.ctx.viewport.applyView();
           this.ctx.canvas.render();
           store.scheduleSave();
           this.ctx.panels.updatePinnedUI();
           toast("📥 Раздел импортирован");
-        } else if (data.books) {
+        } else if (data.books && typeof data.books === "object" && !Array.isArray(data.books)) {
           let count = 0;
+          let firstId: string | null = null;
           for (const bid of Object.keys(data.books)) {
+            const src = data.books[bid];
+            if (!src || typeof src !== "object") continue;
             const nid = genBookId();
-            store.library.books[nid] = data.books[bid];
-            store.library.books[nid].id = nid;
-            if (!BOOK_STATUSES[store.library.books[nid].status]) store.library.books[nid].status = "progress";
-            if (!Array.isArray(store.library.books[nid].pinnedEmojis)) store.library.books[nid].pinnedEmojis = [];
+            store.library.books[nid] = { ...src, id: nid };
+            if (!BOOK_STATUSES[store.library.books[nid].status]) {
+              store.library.books[nid].status = "progress";
+            }
+            if (!Array.isArray(store.library.books[nid].pinnedEmojis)) {
+              store.library.books[nid].pinnedEmojis = [];
+            }
+            if (!firstId) firstId = nid;
             count++;
           }
-          if (data.archive && Array.isArray(data.archive)) store.library.archive = store.library.archive.concat(data.archive);
+          if (count === 0) throw new Error("Файл не содержит разделов");
+          if (Array.isArray(data.archive)) {
+            store.library.archive = store.library.archive.concat(data.archive as typeof store.library.archive);
+          }
+          normalizeLibrary(store.library);
+          if (firstId) {
+            store.library.currentBookId = firstId;
+            store.path = [];
+          }
           store.scheduleSave();
           this.ctx.canvas.render();
           this.ctx.panels.updatePinnedUI();
           toast("📥 Импортировано разделов: " + count);
-        } else if (data.nodes && data.edges) {
+        } else if (data.nodes && typeof data.nodes === "object" && Array.isArray(data.edges)) {
           const bid = genBookId();
           store.library.books[bid] = {
             id: bid,
@@ -1393,7 +1481,8 @@ export class ModalsView {
           };
           store.library.currentBookId = bid;
           store.path = [];
-          store.view = data.view ? { x: data.view.x, y: data.view.y, z: data.view.z } : { x: 120, y: 120, z: 1 };
+          normalizeLibrary(store.library);
+          store.view = viewOrDefault(store.currentBook()?.root.view);
           this.ctx.panels.setEmojiFilter(null);
           this.ctx.viewport.applyView();
           this.ctx.canvas.render();
@@ -1404,7 +1493,7 @@ export class ModalsView {
           throw new Error("Неизвестный формат");
         }
       } catch (err) {
-        window.alert("Ошибка: " + (err as Error).message);
+        toast("Ошибка импорта: " + ((err as Error).message || String(err)), 4000);
       }
     };
     reader.readAsText(file);
@@ -1481,10 +1570,14 @@ export class ModalsView {
 
       this.openModal(html);
       this.modalContent.onclick = (e) => {
-        void this.handleVaultAction(e, render);
+        void this.handleVaultAction(e, render).catch((err: unknown) => {
+          toast("Ошибка: " + ((err as Error).message || String(err)), 3000);
+        });
       };
     };
-    void render();
+    void render().catch((err: unknown) => {
+      toast("Ошибка Vault: " + ((err as Error).message || String(err)), 3000);
+    });
   }
 
   private async handleVaultAction(e: MouseEvent, render: () => Promise<void>): Promise<void> {

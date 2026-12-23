@@ -85,11 +85,24 @@ export function countNodes(book: Book): number {
   return count;
 }
 
-/** Безопасное имя файла из произвольной строки. */
+/** Безопасное имя файла из произвольной строки (включая ограничения Windows). */
 export function sanitizeFileName(name: string): string {
-  const cleaned = String(name || "")
+  let cleaned = Array.from(String(name || ""))
+    .map((ch) => {
+      const code = ch.charCodeAt(0);
+      if (code >= 32) return ch;
+      return ch === "\t" || ch === "\n" || ch === "\r" ? " " : "_";
+    })
+    .join("")
     .replace(/[\\/:*?"<>|]/g, "_")
     .replace(/\s+/g, " ")
-    .trim();
-  return cleaned || "rizoma";
+    .trim()
+    .replace(/[. ]+$/g, "");
+  if (cleaned.length > 120) cleaned = cleaned.slice(0, 120).replace(/[. ]+$/g, "");
+  if (!cleaned) return "rizoma";
+  // Зарезервированные имена устройств Windows (CON, PRN, AUX, NUL, COM1..9, LPT1..9).
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(cleaned)) {
+    cleaned = "_" + cleaned;
+  }
+  return cleaned;
 }

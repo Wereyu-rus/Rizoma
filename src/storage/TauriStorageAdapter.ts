@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { BOOK_STATUSES, resolveIcon } from "../domain/constants";
+import { resolveIcon } from "../domain/constants";
 import {
   deleteNodeFromGraph,
   findNodeInBook,
@@ -7,42 +7,26 @@ import {
   sanitizePath,
   traverseGraph,
 } from "../domain/graph";
-import { genBookId } from "../domain/ids";
 import { createEmptyLibrary } from "../domain/library";
 import { renumberBook } from "../domain/renumbering";
 import type {
-  ArchiveItem,
   Book,
-  Edge,
   Graph,
   Library,
   Node,
   SearchQuery,
   SearchResult,
   SearchScope,
-  ViewState,
 } from "../domain/types";
+import { applyBookImport, serializeBookExport } from "./bookIO";
 import { BrowserStorageAdapter } from "./BrowserStorageAdapter";
 import type { IStorageAdapter } from "./IStorageAdapter";
+import { normalizeLibrary } from "./libraryNormalize";
 
 /** Строка результата FTS5-поиска в Rust (идентификаторы узла и раздела). */
 interface FtsMatch {
   nodeId: string;
   bookId: string;
-}
-
-interface ImportPayload {
-  format?: string;
-  name?: string;
-  status?: string;
-  pinnedEmojis?: string[];
-  nextNum?: number;
-  root?: Graph;
-  nodes?: Record<string, Node>;
-  edges?: Edge[];
-  view?: ViewState;
-  books?: Record<string, Book>;
-  archive?: ArchiveItem[];
 }
 
 function toResult(book: Book, path: string[], node: Node): SearchResult {
@@ -69,13 +53,23 @@ export class TauriStorageAdapter implements IStorageAdapter {
   async init(): Promise<void> {
     await invoke("migrate");
     const raw = await invoke<string>("load_library");
-    let lib = raw ? this.tryParse(raw) : null;
-    if (!lib || Object.keys(lib.books).length === 0) {
+    let lib: Library | null = null;
+    if (raw) {
+      const parsed = this.tryParse(raw);
+      if (!parsed) {
+        throw new Error("Не удалось прочитать библиотеку из базы данных");
+      }
+      lib = parsed;
+    }
+    if (!lib || Object.keys(lib.books || {}).length === 0) {
       // Первый запуск: миграция v194 JSON из localStorage в SQLite.
       const browser = new BrowserStorageAdapter();
       const legacy = await browser.loadLibrary();
-      await this.saveLibrary(legacy);
       lib = legacy;
+      normalizeLibrary(lib);
+      await this.saveLibrary(lib);
+    } else {
+      normalizeLibrary(lib);
     }
     this.currentLibrary = lib;
   }
@@ -83,15 +77,27 @@ export class TauriStorageAdapter implements IStorageAdapter {
   async loadLibrary(): Promise<Library> {
     if (this.currentLibrary) return this.currentLibrary;
     const raw = await invoke<string>("load_library");
-    this.currentLibrary = raw ? this.tryParse(raw) : null;
-    return this.currentLibrary ?? createEmptyLibrary();
+    if (!raw) {
+      this.currentLibrary = normalizeLibrary(createEmptyLibrary());
+      return this.currentLibrary;
+    }
+    const parsed = this.tryParse(raw);
+    if (!parsed) throw new Error("Не удалось прочитать библиотеку из базы данных");
+    this.currentLibrary = normalizeLibrary(parsed);
+    return this.currentLibrary;
   }
 
   async reload(): Promise<Library> {
     this.currentLibrary = null;
     const raw = await invoke<string>("load_library");
-    this.currentLibrary = raw ? this.tryParse(raw) : null;
-    return this.currentLibrary ?? createEmptyLibrary();
+    if (!raw) {
+      this.currentLibrary = normalizeLibrary(createEmptyLibrary());
+      return this.currentLibrary;
+    }
+    const parsed = this.tryParse(raw);
+    if (!parsed) throw new Error("Не удалось прочитать библиотеку из базы данных");
+    this.currentLibrary = normalizeLibrary(parsed);
+    return this.currentLibrary;
   }
 
   async saveLibrary(lib: Library): Promise<void> {
@@ -125,9 +131,10 @@ export class TauriStorageAdapter implements IStorageAdapter {
     const q = (query.text || "").trim();
     const emoji = query.emoji || null;
     const scope = query.scope || "all";
+    const currentBookId = lib.currentBookId ?? "";
     const results: SearchResult[] = [];
     const branchPath =
-      scope === "branch" ? sanitizePath(lib.books[lib.currentBookId ?? ""], lib.currentPath) : [];
+      scope === "branch" ? sanitizePath(lib.books[currentBookId], lib.currentPath) : [];
 
     if (q) {
       const matches = await invoke<FtsMatch[]>("search_nodes", { text: q });
@@ -136,7 +143,9 @@ export class TauriStorageAdapter implements IStorageAdapter {
         const key = m.bookId + "\u0000" + m.nodeId;
         if (seen.has(key)) continue;
         seen.add(key);
-        if (scope === "book" && m.bookId !== (lib.currentBookId ?? "")) continue;
+        // «Эта ветка» и «Весь раздел» ограничены текущей книгой;
+        // иначе FTS-совпадения из других разделов протекают в выдачу ветки.
+        if ((scope === "book" || scope === "branch") && m.bookId !== currentBookId) continue;
         const book = lib.books[m.bookId];
         if (!book) continue;
         const ref = findNodeInBook(book, m.nodeId);
@@ -163,9 +172,16 @@ export class TauriStorageAdapter implements IStorageAdapter {
     return true;
   }
 
-  private scopeTargets(lib: Library, scope: SearchScope): { book: Book; graph: Graph; basePath: string[] }[] {
+  private scopeTargets(
+    lib: Library,
+    scope: SearchScope,
+  ): { book: Book; graph: Graph; basePath: string[] }[] {
     if (scope === "all") {
-      return Object.values(lib.books).map((b) => ({ book: b, graph: b.root, basePath: [] as string[] }));
+      return Object.values(lib.books).map((b) => ({
+        book: b,
+        graph: b.root,
+        basePath: [] as string[],
+      }));
     }
     const book = lib.books[lib.currentBookId ?? ""];
     if (!book) return [];
@@ -180,76 +196,13 @@ export class TauriStorageAdapter implements IStorageAdapter {
     const lib = await this.getLibrary();
     const book = lib.books[bookId];
     if (!book) throw new Error("Раздел не найден");
-    const data = {
-      format: "plot-blueprint-book",
-      version: 194,
-      name: book.name,
-      status: book.status,
-      pinnedEmojis: book.pinnedEmojis || [],
-      nextNum: book.nextNum,
-      root: book.root,
-    };
-    return JSON.stringify(data, null, 1);
+    return serializeBookExport(book);
   }
 
   async importBook(jsonData: string): Promise<Book> {
     const lib = await this.getLibrary();
-    const data = JSON.parse(jsonData) as ImportPayload;
-    let created: Book | null = null;
-
-    if (data.format === "plot-blueprint-book" && data.root) {
-      const id = genBookId();
-      const book: Book = {
-        id,
-        name: data.name || "Импорт",
-        root: data.root,
-        nextNum: data.nextNum || 1,
-        status: BOOK_STATUSES[data.status as keyof typeof BOOK_STATUSES]
-          ? (data.status as Book["status"])
-          : "progress",
-        pinnedEmojis: Array.isArray(data.pinnedEmojis) ? data.pinnedEmojis.slice() : [],
-      };
-      lib.books[id] = book;
-      lib.currentBookId = id;
-      lib.currentPath = [];
-      created = book;
-    } else if (data.books) {
-      let first: Book | null = null;
-      for (const bid of Object.keys(data.books)) {
-        const nid = genBookId();
-        const book = data.books[bid];
-        book.id = nid;
-        if (!BOOK_STATUSES[book.status]) book.status = "progress";
-        if (!Array.isArray(book.pinnedEmojis)) book.pinnedEmojis = [];
-        lib.books[nid] = book;
-        if (!first) first = book;
-      }
-      if (data.archive && Array.isArray(data.archive)) {
-        lib.archive = lib.archive.concat(data.archive);
-      }
-      created = first;
-    } else if (data.nodes && data.edges) {
-      const id = genBookId();
-      const root: Graph = { nodes: data.nodes, edges: data.edges };
-      if (data.view) root.view = data.view;
-      const book: Book = {
-        id,
-        name: "Импорт",
-        root,
-        nextNum: 1,
-        status: "progress",
-        pinnedEmojis: [],
-      };
-      lib.books[id] = book;
-      lib.currentBookId = id;
-      lib.currentPath = [];
-      created = book;
-    } else {
-      throw new Error("Неизвестный формат");
-    }
-
+    const created = applyBookImport(lib, jsonData);
     await this.saveLibrary(lib);
-    if (!created) throw new Error("Не удалось импортировать раздел");
     return created;
   }
 
@@ -261,7 +214,15 @@ export class TauriStorageAdapter implements IStorageAdapter {
   private tryParse(raw: string): Library | null {
     try {
       const data = JSON.parse(raw) as Library;
-      if (data && typeof data === "object" && data.books) return data;
+      if (
+        data &&
+        typeof data === "object" &&
+        data.books &&
+        typeof data.books === "object" &&
+        !Array.isArray(data.books)
+      ) {
+        return data;
+      }
     } catch {
       // ignore
     }

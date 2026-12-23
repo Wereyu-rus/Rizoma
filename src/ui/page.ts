@@ -103,6 +103,7 @@ export class PageEditorView {
     this.path = this.ctx.store.path.slice();
     this.lastNote = { bookId: book.id, nodeId: n.id };
     this.pagesMode = false;
+    this.screenPage = 0;
     this.theme = n.pageTheme || "dark";
     this.fontSize = n.pageFontSize || 18;
     this.align = n.pageAlign || "left";
@@ -229,7 +230,7 @@ export class PageEditorView {
     this.lastNote = null;
     store.saveView();
     store.library.currentBookId = mark.targetBookId;
-    store.path = sanitizePath(tb, mark.targetPath);
+    store.path = sanitizePath(tb, found.path);
     const g = store.currentGraph();
     store.view = viewOrDefault(g.view);
     this.ctx.viewport.applyView();
@@ -446,6 +447,15 @@ export class PageEditorView {
     const target = list[nextIdx];
     this.node = target.node;
     this.path = target.path;
+    this.lastNote = { bookId: this.bookId ?? "", nodeId: target.node.id };
+    this.theme = target.node.pageTheme || "dark";
+    this.fontSize = target.node.pageFontSize || 18;
+    this.align = target.node.pageAlign || "left";
+    this.pageMode.className = "visible theme-" + this.theme;
+    this.pageEditor.style.fontSize = this.fontSize + "px";
+    this.pageEditor.style.textAlign = this.align;
+    this.pageMarkedView.style.fontSize = this.fontSize + "px";
+    this.pageMarkedView.style.textAlign = this.align;
     this.setTitleInput(target.node.pageTitle || "");
     this.renderEditorContent();
     this.pageScrollWrap.scrollTop = 0;
@@ -562,9 +572,11 @@ export class PageEditorView {
     });
     this.pageEditor.addEventListener("paste", (e) => {
       e.preventDefault();
-      const text = (e.clipboardData || (window as unknown as { clipboardData: DataTransfer }).clipboardData).getData(
-        "text/plain",
-      );
+      const cd =
+        e.clipboardData ||
+        (window as unknown as { clipboardData?: DataTransfer | null }).clipboardData;
+      if (!cd) return;
+      const text = cd.getData("text/plain");
       this.insertTextAtCursor(text);
       this.syncEditorToNode();
       this.updatePageCounter();

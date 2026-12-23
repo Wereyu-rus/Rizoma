@@ -95,5 +95,12 @@ describe("exportText", () => {
 
   it("санитизирует имя файла", () => {
     expect(sanitizeFileName('роман: "мой"?')).toBe("роман_ _мой__");
+    expect(sanitizeFileName("CON")).toBe("_CON");
+    expect(sanitizeFileName("con.txt")).toBe("_con.txt");
+    expect(sanitizeFileName("LPT1")).toBe("_LPT1");
+    expect(sanitizeFileName("имя... ")).toBe("имя");
+    expect(sanitizeFileName("   ...  ")).toBe("rizoma");
+    expect(sanitizeFileName("Глава 🌱\nвторая строка")).toBe("Глава 🌱 вторая строка");
+    expect(sanitizeFileName("a".repeat(200)).length).toBe(120);
   });
 });

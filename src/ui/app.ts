@@ -69,10 +69,14 @@ export class App {
     await listen("flush-and-close", async () => {
       try {
         await this.store.saveNow();
-      } catch {
-        // Игнорируем: finish_close всё равно закроет окно.
+      } catch (err) {
+        console.error("[rizoma] Ошибка сохранения при закрытии:", err);
       }
-      await invoke("finish_close");
+      try {
+        await invoke("finish_close");
+      } catch (err) {
+        console.error("[rizoma] Не удалось завершить закрытие:", err);
+      }
     });
   }
 
@@ -92,14 +96,16 @@ export class App {
     const c = this.viewport.worldCenter();
     const newNodes = store.paste(c.x, c.y);
     this.canvas.render();
-    if (newNodes.length === 1) this.canvas.selectNode(newNodes[0].id);
-    else if (newNodes.length > 1) {
+    if (newNodes.length === 1) {
+      this.canvas.selectNode(newNodes[0].id);
+    } else if (newNodes.length > 1) {
+      // render() сбрасывает выделение, поэтому помечаем вставленные узлы после него.
       store.isSelectMode = true;
       $("btnSelectMode").classList.add("active");
       store.selectedNodes.clear();
       newNodes.forEach((n) => store.selectedNodes.add(n.id));
+      this.canvas.applyMultiSelectionClasses();
       this.panels.updateMultiTools();
-      this.canvas.render();
     }
     this.canvas.updateEmptyHint();
     this.panels.updatePasteBtn();
@@ -187,10 +193,11 @@ export class App {
       }
       const target = e.target as HTMLElement;
       if (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable) return;
-      if ((e.ctrlKey || e.metaKey) && e.key === "c") {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === "c") {
         e.preventDefault();
         this.copySelection();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === "v" && store.clipboard) {
+      } else if ((e.ctrlKey || e.metaKey) && key === "v" && store.clipboard) {
         e.preventDefault();
         this.pasteBlock();
       } else if (e.key === "Delete") {
@@ -214,9 +221,9 @@ export class App {
     });
 
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") store.saveNow();
+      if (document.visibilityState === "hidden") void store.saveNow();
     });
-    window.addEventListener("beforeunload", () => store.saveNow());
-    window.addEventListener("pagehide", () => store.saveNow());
+    window.addEventListener("beforeunload", () => void store.saveNow());
+    window.addEventListener("pagehide", () => void store.saveNow());
   }
 }
