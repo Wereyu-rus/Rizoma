@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b1f26">
+<title>🌱 Ризома 2.0 — сюжетный блупринт и база знаний</title>
+</head>
+<body>
+
+<div id="bar">
+  <button class="tool" id="btnMenu" title="Меню">☰</button>
+  <div id="crumbs"></div>
+  <button class="tool" id="btnReturnPage" title="Вернуться к тексту" style="display:none">↩</button>
+  <button class="tool" id="btnPinned" title="Закреплённые метки раздела" style="display:none">🏷</button>
+  <button class="tool" id="btnSelectMode" title="Выделить блоки">☑️</button>
+  <button class="tool" id="btnSearch" title="Поиск">🔍</button>
+  <button class="tool" id="btnPaste" title="Вставить" style="display:none">📋</button>
+</div>
+
+<div id="viewport">
+  <svg id="edges"></svg>
+  <div id="world"></div>
+  <div id="selBox"></div>
+</div>
+
+<div id="emojiFilterPill">
+  <span id="emojiFilterPillText">🏷 Фильтр</span>
+  <button id="emojiFilterNestedBtn" style="display:none">⬇ Внутри: 0</button>
+  <button class="pill-close" id="emojiFilterPillClose" title="Сбросить">×</button>
+</div>
+
+<div id="pinnedPopup">
+  <div class="pp-title">📌 Закреплённые метки раздела</div>
+  <div class="pp-chips" id="pinnedPopupChips"></div>
+  <button class="pp-clear" id="pinnedPopupClear">Сбросить фильтр</button>
+</div>
+
+<div id="blockTools">
+  <div class="stats" id="blockStats"></div>
+  <div class="color-row">
+    <button class="color-dot" data-color="red"></button>
+    <button class="color-dot" data-color="orange"></button>
+    <button class="color-dot" data-color="yellow"></button>
+    <button class="color-dot" data-color="green"></button>
+    <button class="color-dot" data-color="blue"></button>
+    <button class="color-dot" data-color="purple"></button>
+  </div>
+  <button class="tool" id="btnIcon" title="Эмодзи-метка">🎨</button>
+  <button class="tool" id="btnPageToggle" title="Режим текста / заметки">📄</button>
+  <button class="tool" id="btnPageOpen" title="Открыть текст" style="display:none">⤢</button>
+  <button class="tool" id="btnCopy" title="Копировать блок">📋</button>
+  <button class="tool" id="btnDelete" title="Удалить">🗑</button>
+</div>
+
+<div id="multiTools">
+  <div class="mt-label" id="multiLabel">Выбрано: 0</div>
+  <button class="tool" id="btnMultiArchive" style="padding:8px 14px;font-size:14px;height:auto">📦 В архив</button>
+  <button class="tool" id="btnMultiCopy" style="padding:8px 14px;font-size:14px;height:auto">📋 Копировать</button>
+  <button class="tool" id="btnMultiCancel" style="padding:8px 14px;font-size:14px;height:auto;background:#3a1515;border-color:#6a2a2a;color:#ffb0b0">❌ Отмена</button>
+</div>
+
+<div id="iconPicker">
+  <div id="iconGrid"></div>
+  <div class="custom-emoji-row">
+    <input type="text" id="customEmojiInput" placeholder="Свой эмодзи..." maxlength="8">
+    <button id="customEmojiApply">OK</button>
+    <button id="iconClearBtn">✕</button>
+  </div>
+  <div class="custom-emoji-hint">На ПК: Win + . (Windows) или Ctrl+Cmd+Space (macOS), затем вставь сюда</div>
+</div>
+
+<div id="edgePopup">
+  <button class="close-btn" id="edgePopupClose">×</button>
+  <h3>Соединение</h3>
+  <div class="section">
+    <div class="section-label">Толщина</div>
+    <div class="btn-row" id="thicknessRow"></div>
+  </div>
+  <div class="section">
+    <div class="section-label">Вид линии</div>
+    <div class="btn-row" id="styleRow"></div>
+  </div>
+  <div class="section" style="margin-bottom:0;margin-top:12px">
+    <div class="btn-row">
+      <button class="del-btn" id="btnDeleteEdge" style="width:100%;font-weight:600">🗑 Удалить линию</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== FULLSCREEN PAGE MODE ===== -->
+<div id="pageMode">
+  <div id="pageTop">
+    <button id="pageBack" title="Выйти на полотно">←</button>
+    <div id="pageTitleBox">📄 Заметка</div>
+    <button id="pageCounter" title="Переключить символы/слова">0 симв.</button>
+  </div>
+  <div id="pageBody">
+    <div id="pageScrollWrap">
+      <div id="pageEditor" contenteditable="true" spellcheck="false" data-placeholder="Пиши здесь..."></div>
+      <div id="pageMarkedView"></div>
+      <div id="pagePageControls">
+        <button id="prevScreenPage" class="tool">‹ Назад</button>
+        <span id="screenPageIndicator">1 / 1</span>
+        <button id="nextScreenPage" class="tool">Вперёд ›</button>
+      </div>
+    </div>
+    <div id="pageQuickScroll">
+      <button id="pageScrollUp" title="Наверх">⤒</button>
+      <button id="pageScrollDown" title="Вниз">⤓</button>
+    </div>
+  </div>
+  <div id="pageSelectionBar">
+    <span id="pageSelectionText">«...»</span>
+    <button id="pageLinkSelectionBtn">🔗 Связать</button>
+  </div>
+  <button id="pageMenuBtn" title="Меню редактора">≡</button>
+</div>
+
+<div id="pageSheet">
+  <div id="pageSheetGrid"></div>
+  <button id="pageSheetClose">Закрыть меню</button>
+</div>
+
+<button id="fab" title="Новый блок">+</button>
+<div id="emptyHint">🌱 Нажми <b>+</b> чтобы создать первый блок</div>
+<div id="toast"></div>
+<div id="modalOverlay"><div id="modalContent"></div></div>
+<input type="file" id="fileInput" accept=".json,application/json">
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

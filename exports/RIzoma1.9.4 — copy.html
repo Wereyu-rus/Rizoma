@@ -1,0 +1,3990 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1b1f26">
+<title>🌱 Ризома 1.9.4 — сюжетный блупринт и база знаний</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+  font:14px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif;
+  background:#14161a; color:#d7dce2;
+  overscroll-behavior:none;
+  -webkit-user-select:none; user-select:none;
+  -webkit-touch-callout:none;
+}
+#bar {
+  position:fixed; top:0; left:0; right:0; height:46px;
+  padding:0 6px; display:flex; align-items:center; gap:4px;
+  background:#1b1f26; border-bottom:1px solid #2a303a; z-index:100;
+}
+@supports (padding-top: env(safe-area-inset-top)) {
+  #bar { height:calc(46px + env(safe-area-inset-top)); padding:env(safe-area-inset-top) 6px 0; }
+}
+#crumbs {
+  display:flex; gap:2px; align-items:center; overflow-x:auto;
+  white-space:nowrap; flex:1; height:100%; scrollbar-width:none;
+}
+#crumbs::-webkit-scrollbar { display:none; }
+#crumbs button {
+  background:none; border:none; color:#8fa3bb; cursor:pointer; font:inherit;
+  padding:5px 7px; border-radius:4px; max-width:150px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:0 0 auto;
+}
+#crumbs button:active { background:#252b34; }
+#crumbs .sep { color:#3a4350; flex:0 0 auto; }
+.tool {
+  background:#252b34; border:1px solid #333b47; color:#d7dce2;
+  border-radius:6px; padding:5px 8px; cursor:pointer; font-size:15px;
+  flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+  min-width:34px; height:32px;
+}
+.tool:active { background:#2e3642; }
+.tool.active { background:#d4b83a; color:#14161a; border-color:#d4b83a; }
+.tool.pinned-active { background:#1e3320; border-color:#4caf50; color:#a5e8ad; }
+@media (max-width:420px) {
+  .tool { min-width:30px; height:28px; padding:4px 6px; font-size:13px; }
+}
+#viewport {
+  position:fixed; top:0; right:0; bottom:0; left:0;
+  overflow:hidden; touch-action:none; z-index:1;
+}
+#world { position:absolute; top:0; left:0; transform-origin:0 0; }
+#edges { position:absolute; top:0; left:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+#edges path { pointer-events:none; }
+#edges path.edge-hit { pointer-events:stroke; cursor:pointer; }
+.edge { fill:none; stroke:#4a5a70; }
+.edge.sel { stroke:#00e5ff; }
+.edge.tmp { stroke:#5b8def; stroke-dasharray:4 4; fill:none; stroke-width:1.5; pointer-events:none; }
+.node {
+  position:absolute; width:240px; background:#1e242c;
+  border:1px solid #333c48; border-radius:10px;
+  box-shadow:0 2px 10px rgba(0,0,0,.35);
+  transition:border-color .15s, outline .15s, opacity .2s;
+  min-width:150px; min-height:56px;
+}
+.node.type-page {
+  background:#1b2620; border-color:#3c5a44;
+}
+.node.sel {
+  outline:2px solid #ffffff;
+  outline-offset:2px;
+  box-shadow:0 2px 14px rgba(255,255,255,.25);
+}
+.node.multi-sel {
+  outline:2px solid #d4b83a;
+  outline-offset:2px;
+  background:#2a2820;
+}
+.node.emoji-match {
+  outline:2px solid #4caf50;
+  outline-offset:2px;
+  box-shadow:0 0 0 1px #4caf50, 0 2px 14px rgba(76,175,80,.35);
+}
+.node.emoji-dim { opacity:.35; }
+.node[data-color="red"]    { border-color:#e05252; }
+.node[data-color="orange"] { border-color:#e0954b; }
+.node[data-color="yellow"] { border-color:#d4b83a; }
+.node[data-color="green"]  { border-color:#5cb85c; }
+.node[data-color="blue"]   { border-color:#5b8def; }
+.node[data-color="purple"] { border-color:#a55bd4; }
+.node .grip { height:22px; cursor:grab; border-radius:9px 9px 0 0; background:#232a34; touch-action:none; display:flex; align-items:center; padding:0 8px; gap:6px; }
+.node .grip:active { cursor:grabbing; }
+.node .grip .page-label { font-size:10px; color:#7ee087; font-weight:600; pointer-events:none; }
+.node textarea {
+  display:block; width:100%; border:none; outline:none; resize:none;
+  background:transparent; color:#d7dce2; font:inherit;
+  padding:8px 12px 24px; min-height:44px;
+  -webkit-user-select:text; user-select:text;
+}
+.node .page-preview {
+  display:none; padding:8px 12px 24px; font-size:13px; line-height:1.45;
+  color:#d7dce2; white-space:pre-wrap; word-break:break-word;
+  max-height:180px; overflow:hidden; cursor:pointer;
+  -webkit-user-select:text; user-select:text;
+}
+.node.type-page:not(.editing-page) textarea { display:none; }
+.node.type-page:not(.editing-page) .page-preview { display:block; }
+.node.type-page.editing-page .page-preview { display:none; }
+.node.type-page.editing-page textarea { display:block; }
+.node .num-badge {
+  position:absolute; right:24px; bottom:4px;
+  font-size:10px; color:#4a5563; font-weight:500;
+  pointer-events:none; -webkit-user-select:none; user-select:none;
+  letter-spacing:.3px;
+}
+.node .char-count {
+  position:absolute; left:8px; bottom:4px;
+  font-size:10px; color:#6c7c92;
+  pointer-events:none; -webkit-user-select:none; user-select:none;
+  opacity:0; transition:opacity .2s; letter-spacing:.3px;
+}
+.node:focus-within .char-count { opacity:1; }
+.node .badge {
+  position:absolute; top:-12px; right:-12px; width:32px; height:32px;
+  border-radius:50%; background:#2a303a; color:#9fb0c6;
+  display:flex; align-items:center; justify-content:center;
+  font-size:15px; cursor:pointer; border:1px solid #3a4350; opacity:.85;
+}
+.node.has-child .badge { background:#3a5a9a; border-color:#5b8def; color:#fff; opacity:1; }
+.node .badge:active { background:#5b8def; }
+.node .port {
+  position:absolute; right:-13px; top:50%; margin-top:-13px;
+  width:26px; height:26px; border-radius:50%;
+  background:#2a303a; border:1px solid #4a5a70; touch-action:none;
+}
+.node .port:active { background:#5b8def; border-color:#5b8def; }
+.node .icon-badge {
+  position:absolute; top:-12px; left:-12px; width:28px; height:28px;
+  border-radius:50%; background:#2a303a; border:1px solid #3a4350;
+  display:flex; align-items:center; justify-content:center;
+  font-size:14px; pointer-events:none; z-index:1;
+}
+.node .resize-handle {
+  position:absolute; right:0; bottom:0; width:28px; height:24px;
+  cursor:nwse-resize; touch-action:none; z-index:3;
+  border-radius:0 0 9px 0;
+}
+.node .resize-handle::after {
+  content:'';
+  position:absolute; right:2px; bottom:2px; width:14px; height:12px;
+  background: linear-gradient(135deg, transparent 46%, #4a5a70 46%, #4a5a70 56%, transparent 56%,
+                              transparent 70%, #4a5a70 70%, #4a5a70 80%, transparent 80%);
+  opacity:.85;
+}
+.node:hover .resize-handle::after { opacity:1; }
+#blockTools {
+  position:fixed; left:0; right:0; bottom:0; display:none;
+  justify-content:center; align-items:center; gap:6px;
+  padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:#1b1f26; border-top:1px solid #2a303a; z-index:90;
+  flex-wrap:wrap;
+}
+#blockTools.visible { display:flex; }
+#blockTools .stats {
+  width:100%; text-align:center; font-size:11px; color:#6c7c92;
+  margin-bottom:4px;
+}
+#multiTools {
+  position:fixed; left:0; right:0; bottom:0; display:none;
+  justify-content:center; align-items:center; gap:8px;
+  padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:#2a2515; border-top:1px solid #4a4020; z-index:90;
+  flex-wrap:wrap;
+}
+#multiTools.visible { display:flex; }
+#multiTools .mt-label {
+  width:100%; text-align:center; font-size:12px; color:#d4b83a;
+  margin-bottom:4px; font-weight:600;
+}
+.color-row { display:flex; gap:6px; align-items:center; }
+.color-dot {
+  width:26px; height:26px; border-radius:50%;
+  background:transparent; border:2px solid; cursor:pointer; padding:0; flex:0 0 auto;
+}
+.color-dot[data-color="red"]    { border-color:#e05252; }
+.color-dot[data-color="orange"] { border-color:#e0954b; }
+.color-dot[data-color="yellow"] { border-color:#d4b83a; }
+.color-dot[data-color="green"]  { border-color:#5cb85c; }
+.color-dot[data-color="blue"]   { border-color:#5b8def; }
+.color-dot[data-color="purple"] { border-color:#a55bd4; }
+.color-dot[data-color="red"].active    { background:#e05252; }
+.color-dot[data-color="orange"].active { background:#e0954b; }
+.color-dot[data-color="yellow"].active { background:#d4b83a; }
+.color-dot[data-color="green"].active  { background:#5cb85c; }
+.color-dot[data-color="blue"].active   { background:#5b8def; }
+.color-dot[data-color="purple"].active { background:#a55bd4; }
+#iconPicker {
+  display:none; position:fixed; left:50%; transform:translateX(-50%);
+  bottom:calc(74px + env(safe-area-inset-bottom));
+  background:#1b1f26; border:1px solid #2a303a; border-radius:12px;
+  padding:10px; z-index:95; width:min(360px, calc(100vw - 24px));
+  box-shadow:0 8px 28px rgba(0,0,0,.55);
+}
+#iconPicker.visible { display:block; }
+#iconGrid {
+  display:grid; grid-template-columns:repeat(6, 1fr); gap:5px;
+  max-height:190px; overflow-y:auto; margin-bottom:8px;
+}
+.icon-opt {
+  width:100%; aspect-ratio:1; border-radius:8px;
+  background:#252b34; border:1px solid #333b47; font-size:18px;
+  cursor:pointer; display:flex; align-items:center; justify-content:center;
+  color:#d7dce2; padding:0;
+}
+.icon-opt.active { background:#4caf50; border-color:#4caf50; color:#fff; }
+.custom-emoji-row { display:flex; gap:5px; align-items:center; margin-bottom:4px; }
+.custom-emoji-row input {
+  flex:1; background:#14161a; border:1px solid #333b47; border-radius:6px;
+  color:#d7dce2; padding:6px 8px; font-size:16px; outline:none; min-width:0;
+}
+.custom-emoji-row input:focus { border-color:#4caf50; }
+.custom-emoji-row button {
+  background:#252b34; border:1px solid #333b47; color:#d7dce2;
+  border-radius:6px; padding:6px 10px; cursor:pointer; font-size:13px;
+}
+.custom-emoji-hint { font-size:10px; color:#6c7c92; text-align:center; line-height:1.3; }
+#edgePopup {
+  display:none; position:fixed; z-index:120;
+  background:#1b1f26; border:1px solid #2a303a; border-radius:10px;
+  padding:12px; box-shadow:0 8px 24px rgba(0,0,0,.55);
+  min-width:230px;
+}
+#edgePopup.visible { display:block; }
+#edgePopup h3 {
+  margin:0 0 10px; font-size:12px; color:#8fa3bb;
+  text-transform:uppercase; letter-spacing:.5px; font-weight:600;
+}
+#edgePopup .section { margin-bottom:10px; }
+#edgePopup .section-label { font-size:11px; color:#6c7c92; margin-bottom:5px; }
+#edgePopup .btn-row { display:flex; gap:5px; flex-wrap:wrap; }
+#edgePopup .btn-row button {
+  background:#252b34; border:1px solid #333b47; color:#d7dce2;
+  border-radius:6px; cursor:pointer; padding:6px 10px; font-size:13px;
+  min-width:34px;
+}
+#edgePopup .btn-row button.active {
+  background:#00e5ff; border-color:#00e5ff; color:#14161a; font-weight:600;
+}
+#edgePopup .btn-row.style-btn {
+  min-width:48px; padding:6px 5px; display:flex;
+  align-items:center; justify-content:center;
+}
+#edgePopup .btn-row.style-btn svg { display:block; }
+#edgePopup .btn-row .del-btn { background:#3a1515; border-color:#6a2a2a; color:#ffb0b0; }
+#edgePopup .btn-row .del-btn:active { background:#6a2a2a; }
+#edgePopup .close-btn {
+  position:absolute; top:6px; right:8px; background:none; border:none;
+  color:#8fa3bb; font-size:18px; cursor:pointer; padding:2px 6px;
+}
+#selBox {
+  position:absolute; border:1px dashed #d4b83a;
+  background:rgba(212,184,58,.12); pointer-events:none;
+  display:none; z-index:40; border-radius:2px;
+}
+#emojiFilterPill {
+  position:fixed; left:50%; top:calc(54px + env(safe-area-inset-top));
+  transform:translateX(-50%); z-index:85;
+  background:#1e3320; border:1px solid #4caf50; color:#d7f5db;
+  padding:5px 10px; border-radius:999px; font-size:12px;
+  display:none; align-items:center; gap:6px;
+  box-shadow:0 4px 14px rgba(0,0,0,.4);
+  max-width:calc(100vw - 16px);
+}
+#emojiFilterPill.visible { display:flex; }
+#emojiFilterNestedBtn {
+  background:#2c5630; border:1px solid #66d66e; color:#e9ffeb;
+  border-radius:999px; padding:2px 8px; font-size:11px; cursor:pointer;
+  white-space:nowrap; font-weight:600;
+}
+#emojiFilterNestedBtn.pulse { animation: pillPulse 1.2s infinite; }
+@keyframes pillPulse {
+  0% { box-shadow:0 0 0 0 rgba(102,214,110,.6); }
+  70% { box-shadow:0 0 0 6px rgba(102,214,110,0); }
+  100% { box-shadow:0 0 0 0 rgba(102,214,110,0); }
+}
+#emojiFilterPill .pill-close {
+  background:none; border:none; color:#a5e8ad; cursor:pointer;
+  font-size:16px; padding:0 2px; line-height:1;
+}
+#pinnedPopup {
+  display:none; position:fixed; right:8px;
+  top:calc(52px + env(safe-area-inset-top)); z-index:110;
+  background:#1b1f26; border:1px solid #2a303a; border-radius:12px;
+  padding:10px; box-shadow:0 8px 28px rgba(0,0,0,.55);
+  max-width:min(300px, calc(100vw - 16px));
+}
+#pinnedPopup.visible { display:block; }
+#pinnedPopup .pp-title {
+  font-size:11px; color:#8fa3bb; margin-bottom:8px;
+  text-transform:uppercase; letter-spacing:.5px;
+}
+#pinnedPopup .pp-chips { display:flex; flex-wrap:wrap; gap:6px; }
+#pinnedPopup .pp-chip {
+  background:#232a34; border:1px solid #333b47; color:#d7dce2;
+  border-radius:999px; padding:6px 10px; font-size:16px; cursor:pointer;
+  display:inline-flex; align-items:center; gap:4px;
+}
+#pinnedPopup .pp-chip.active { background:#1e3320; border-color:#4caf50; color:#d7f5db; }
+#pinnedPopup .pp-clear {
+  margin-top:8px; width:100%; background:none; border:1px solid #333b47;
+  color:#8fa3bb; border-radius:6px; padding:5px; font-size:12px; cursor:pointer;
+}
+#fab {
+  position:fixed; right:16px; bottom:calc(18px + env(safe-area-inset-bottom));
+  width:56px; height:56px; border-radius:50%;
+  background:#5b8def; color:#fff; border:none; font-size:28px; line-height:1;
+  cursor:pointer; z-index:95; box-shadow:0 4px 14px rgba(0,0,0,.45);
+  display:flex; align-items:center; justify-content:center;
+  transition:bottom .2s;
+}
+body.tools-visible #fab { bottom:calc(76px + env(safe-area-inset-bottom)); }
+#fab:active { background:#4a7ade; }
+#toast {
+  position:fixed; left:50%; top:60px; transform:translateX(-50%);
+  background:#2a303a; color:#d7dce2; padding:8px 16px; border-radius:6px;
+  font-size:13px; z-index:500; opacity:0; pointer-events:none;
+  transition:opacity .2s; box-shadow:0 4px 12px rgba(0,0,0,.3);
+}
+#toast.visible { opacity:1; }
+#emptyHint {
+  position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+  color:#4a5563; font-size:14px; pointer-events:none; z-index:50; display:none;
+  text-align:center;
+}
+body.empty-graph #emptyHint { display:block; }
+#modalOverlay {
+  display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+  background:rgba(0,0,0,.65); z-index:400;
+  align-items:flex-start; justify-content:center;
+  padding:calc(60px + env(safe-area-inset-top)) 20px 20px;
+  overflow-y:auto;
+}
+#modalOverlay.visible { display:flex; }
+#modalContent {
+  background:#1b1f26; border:1px solid #2a303a; border-radius:12px;
+  padding:16px; max-width:520px; width:100%;
+  box-shadow:0 10px 40px rgba(0,0,0,.5);
+  -webkit-user-select:text; user-select:text;
+}
+#modalContent h2 { margin:0; font-size:16px; }
+.modal-header {
+  display:flex; justify-content:space-between; align-items:center;
+  margin-bottom:12px;
+}
+.modal-close {
+  background:none; border:none; color:#8fa3bb; font-size:22px;
+  cursor:pointer; padding:0 4px; line-height:1;
+}
+.status-tabs, .scope-tabs {
+  display:flex; gap:4px; flex-wrap:wrap; margin-bottom:10px;
+}
+.status-tab, .scope-tab {
+  background:#232a34; border:1px solid #333b47; color:#8fa3bb;
+  border-radius:999px; padding:4px 9px; font-size:12px; cursor:pointer;
+}
+.status-tab.active, .scope-tab.active {
+  background:#2e3642; border-color:#4caf50; color:#d7dce2;
+}
+.book-item {
+  display:flex; align-items:center; gap:6px;
+  padding:8px 10px; border-radius:6px;
+  background:#232a34; margin-bottom:6px;
+}
+.book-item.current { background:#2e3642; border-left:3px solid #4caf50; }
+.book-item.status-abandoned { opacity:.65; }
+.book-item.status-frozen { opacity:.82; }
+.book-item .book-name {
+  flex:1; cursor:pointer; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; font-weight:500; min-width:0;
+}
+.book-item .book-meta {
+  font-size:11px; color:#6c7c92; font-weight:400;
+  margin-left:4px; display:block; margin-top:2px;
+}
+.book-item select.status-select {
+  background:#1b1f26; border:1px solid #333b47; color:#d7dce2;
+  border-radius:6px; padding:4px 4px; font-size:12px; outline:none;
+  max-width:110px;
+}
+.book-item button {
+  background:none; border:none; color:#8fa3bb; cursor:pointer;
+  font-size:15px; padding:4px 5px; border-radius:4px;
+}
+.book-item button:active { background:#3a4350; }
+.book-actions { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+.archive-item, .recent-item, .nested-match-item, .mark-item {
+  background:#232a34; padding:12px; border-radius:8px; margin-bottom:8px;
+}
+.recent-item, .nested-match-item, .mark-item { cursor:pointer; }
+.recent-item:active, .nested-match-item:active, .mark-item:active { background:#2e3642; }
+.archive-item .ai-title, .recent-item .ri-title, .nested-match-item .ni-title, .mark-item .mi-title {
+  font-weight:600; margin-bottom:4px; font-size:14px;
+}
+.archive-item .ai-preview, .recent-item .ri-preview, .nested-match-item .ni-preview, .mark-item .mi-preview {
+  font-size:12px; color:#a8b5c5; margin-bottom:6px; line-height:1.4;
+}
+.archive-item .ai-origin, .recent-item .ri-origin, .nested-match-item .ni-origin, .mark-item .mi-origin {
+  font-size:11px; color:#6c7c92; margin-bottom:10px;
+}
+.recent-item .ri-origin, .nested-match-item .ni-origin, .mark-item .mi-origin { margin-bottom:0; }
+.archive-item .ai-actions, .mark-item .mi-actions { display:flex; gap:6px; margin-top:8px; }
+.archive-item .ai-actions button, .mark-item .mi-actions button {
+  flex:1; padding:6px; border-radius:6px; border:1px solid #333b47;
+  background:#2e3642; color:#d7dce2; cursor:pointer; font-size:12px;
+}
+.archive-item .ai-actions button.restore { border-color:#4caf50; color:#7ee087; }
+.archive-item .ai-actions button.delete, .mark-item .mi-actions button.delete { border-color:#e05252; color:#ff9b9b; }
+.mark-item .mi-actions button.reassign { border-color:#5b8def; color:#9fc3ff; }
+.search-input {
+  width:100%; padding:10px 12px; background:#14161a;
+  border:1px solid #333b47; border-radius:8px; color:#d7dce2;
+  font:16px inherit; outline:none; margin-bottom:10px;
+}
+.search-input:focus { border-color:#4caf50; }
+.emoji-chips {
+  display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;
+  max-height:130px; overflow-y:auto; padding:2px 0;
+}
+.emoji-chip {
+  display:inline-flex; align-items:center; gap:4px;
+  background:#232a34; border:1px solid #333b47; color:#d7dce2;
+  border-radius:999px; padding:4px 6px 4px 10px; font-size:14px; cursor:pointer;
+}
+.emoji-chip .cnt { font-size:11px; color:#8fa3bb; }
+.emoji-chip .pin-btn {
+  background:none; border:none; color:#5a6779; cursor:pointer;
+  font-size:13px; padding:2px 4px; line-height:1;
+}
+.emoji-chip .pin-btn.pinned { color:#d4b83a; }
+.emoji-chip.active { background:#1e3320; border-color:#4caf50; color:#d7f5db; }
+.search-highlight-btn {
+  width:100%; padding:8px; margin-bottom:12px; border-radius:8px;
+  background:#1e3320; border:1px solid #4caf50; color:#d7f5db;
+  cursor:pointer; font-size:13px; font-weight:500;
+}
+.search-result, .link-target-item {
+  padding:10px; border-radius:6px; background:#232a34;
+  margin-bottom:6px; cursor:pointer;
+}
+.search-result .sr-text, .link-target-item .sr-text {
+  color:#d7dce2; margin-bottom:4px; overflow:hidden;
+  text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+}
+.search-result .sr-path, .link-target-item .sr-path { font-size:11px; color:#6c7c92; }
+.search-empty { text-align:center; color:#6c7c92; padding:20px; font-size:13px; }
+mark { background:#4caf50; color:#14161a; padding:0 2px; border-radius:2px; font-weight:600; }
+.menu-item {
+  display:flex; align-items:center; gap:10px;
+  padding:12px; border-radius:8px; background:#232a34;
+  margin-bottom:6px; cursor:pointer; font-size:14px;
+}
+.menu-item.continue-item { background:#1e3320; border:1px solid #4caf50; }
+.menu-item .mi-icon { font-size:18px; width:24px; text-align:center; }
+.menu-item .mi-label { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.menu-item .mi-arrow { color:#6c7c92; }
+#fileInput { display:none; }
+
+/* ===== HELP 1.9.2 ===== */
+.h-toolbar { display:flex; gap:6px; margin-bottom:10px; align-items:center; }
+.h-search {
+  flex:1; padding:8px 10px; background:#14161a; border:1px solid #333b47;
+  border-radius:8px; color:#d7dce2; font:14px inherit; outline:none; min-width:0;
+}
+.h-search:focus { border-color:#4caf50; }
+.h-toggle-all {
+  background:#252b34; border:1px solid #333b47; color:#d7dce2;
+  border-radius:6px; padding:7px 10px; font-size:12px; cursor:pointer;
+  white-space:nowrap;
+}
+.h-tabs {
+  display:flex; gap:4px; flex-wrap:wrap; margin-bottom:10px;
+  border-bottom:1px solid #2a303a; padding-bottom:8px;
+}
+.h-tab {
+  background:#232a34; border:1px solid #333b47; color:#8fa3bb;
+  border-radius:999px; padding:5px 10px; font-size:12px; cursor:pointer;
+}
+.h-tab.active { background:#1e3320; border-color:#4caf50; color:#d7f5db; }
+.h-acc {
+  background:#232a34; border:1px solid #333b47;
+  border-radius:10px; margin-bottom:8px; overflow:hidden;
+}
+.h-acc-head {
+  display:flex; align-items:center; gap:8px;
+  padding:10px 12px; cursor:pointer; user-select:none;
+}
+.h-acc-head .h-ico { width:22px; text-align:center; font-size:16px; }
+.h-acc-head .h-title { flex:1; font-weight:600; font-size:13px; }
+.h-acc-head .h-arrow { color:#6c7c92; font-size:12px; transition:transform .15s; }
+.h-acc.open .h-acc-head .h-arrow { transform:rotate(90deg); }
+.h-acc-body {
+  display:none; padding:0 12px 10px;
+  border-top:1px solid #2c3440;
+}
+.h-acc.open .h-acc-body { display:block; }
+.h-item {
+  display:flex; gap:8px; padding:7px 0;
+  border-bottom:1px solid rgba(128,128,128,.08);
+  font-size:12.5px; line-height:1.5; color:#b8c4d0;
+}
+.h-item:last-child { border-bottom:none; }
+.h-badge {
+  flex:0 0 auto; min-width:28px; height:24px; padding:0 6px;
+  border-radius:6px; background:#1b1f26; border:1px solid #333b47;
+  color:#d7dce2; display:inline-flex; align-items:center;
+  justify-content:center; font-size:12px; white-space:nowrap;
+}
+.h-item .h-text { flex:1; }
+.h-section-tab { display:inline-block; font-size:10px; color:#6c7c92; margin-left:6px; }
+.h-empty { text-align:center; color:#6c7c92; padding:20px; font-size:13px; }
+
+/* ===== 1.9.3 Компактные карточки текста/заметок ===== */
+.node.type-page {
+  width: 252px !important;
+  height: 84px !important;
+  min-height: 84px !important;
+  max-height: 84px !important;
+  background: #1b2620;
+  border-color: #3c5a44;
+}
+.node.type-page .resize-handle { display: none; }
+.node.type-page .page-preview {
+  display: block;
+  padding: 5px 12px 20px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #d7dce2;
+  cursor: pointer;
+  max-height: none;
+  overflow: hidden;
+}
+.node.type-page .page-title {
+  font-weight: 600;
+  color: #a8e6b0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 2px;
+}
+.node.type-page .page-snippet {
+  font-size: 12px;
+  color: #8fa3bb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node.type-page .page-meta {
+  position: absolute;
+  left: 10px;
+  bottom: 4px;
+  font-size: 10px;
+  color: #5c6f82;
+  pointer-events: none;
+}
+.node.type-page .num-badge,
+.node.type-page .char-count { display: none; }
+
+/* ===== PAGE MODE (1.9.4) ===== */
+#pageMode {
+  display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+  z-index:300; flex-direction:column;
+  background:#12151a; color:#d7dce2;
+  transition:background .2s, color .2s;
+}
+#pageMode.visible { display:flex; }
+#pageMode.theme-sepia { background:#f4ecd8; color:#3b2f20; }
+#pageMode.theme-green { background:#dfeee0; color:#1f3322; }
+#pageMode.theme-night { background:#0b0d10; color:#b8c4d0; }
+#pageTop {
+  display:flex; align-items:center; gap:8px;
+  padding:10px 12px;
+  padding-top:calc(10px + env(safe-area-inset-top));
+  background:inherit; border-bottom:1px solid rgba(128,128,128,.18);
+  z-index:5;
+}
+#pageBack {
+  background:none; border:none; color:inherit; font-size:20px;
+  cursor:pointer; padding:4px 8px; opacity:.85;
+}
+#pageTitleBox {
+  flex:1; font-size:13px; font-weight:600; opacity:.85;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+#pageTitleInput {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: inherit;
+  font: 600 14px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: 2px 0;
+}
+#pageTitleInput::placeholder { color: #6c7c92; }
+#pageCounter {
+  background:rgba(128,128,128,.16); border:none; color:inherit;
+  border-radius:999px; padding:4px 10px; font-size:12px; font-weight:600;
+  cursor:pointer; white-space:nowrap;
+}
+#pageBody {
+  flex:1; position:relative; overflow:hidden; display:flex; justify-content:center;
+}
+#pageScrollWrap {
+  width:100%; max-width:760px; height:100%; overflow-y:auto;
+  padding:20px 20px 140px; position:relative;
+  -webkit-overflow-scrolling:touch;
+}
+#pageEditor {
+  width:100%; min-height:100%;
+  border:none; outline:none;
+  background:transparent; color:inherit;
+  font-family:Georgia, "Times New Roman", serif;
+  font-size:18px; line-height:1.65;
+  text-align:left;
+  white-space:pre-wrap; word-break:break-word;
+  -webkit-user-select:text; user-select:text;
+}
+#pageEditor:empty::before {
+  content: attr(data-placeholder);
+  color: #6c7c92;
+  pointer-events: none;
+}
+#pageMarkedView {
+  display:none; width:100%; font-family:Georgia, "Times New Roman", serif;
+  font-size:18px; line-height:1.65; white-space:pre-wrap; word-break:break-word;
+  padding-bottom:20px;
+}
+#pageScrollWrap.pages-mode #pageMarkedView { display:block; }
+#pageScrollWrap.pages-mode #pageEditor { display:none; }
+#pagePageControls {
+  display:none; justify-content:center; align-items:center; gap:16px;
+  padding:8px 0; font-size:13px;
+}
+#pageScrollWrap.pages-mode #pagePageControls { display:flex; }
+#pageQuickScroll {
+  position:absolute; right:12px; bottom:110px; display:flex;
+  flex-direction:column; gap:8px; z-index:10;
+}
+#pageQuickScroll button {
+  width:42px; height:42px; border-radius:50%;
+  background:rgba(35,42,52,.85); border:1px solid rgba(128,128,128,.25);
+  color:inherit; font-size:18px; cursor:pointer; display:flex;
+  align-items:center; justify-content:center;
+  box-shadow:0 3px 10px rgba(0,0,0,.35);
+}
+#pageMode.theme-sepia #pageQuickScroll button { background:rgba(200,185,150,.85); }
+#pageMode.theme-green #pageQuickScroll button { background:rgba(160,195,165,.85); }
+#pageMenuBtn {
+  position:fixed; right:16px; bottom:calc(20px + env(safe-area-inset-bottom));
+  width:52px; height:52px; border-radius:50%;
+  background:#4caf50; color:#fff; border:none; font-size:22px;
+  cursor:pointer; z-index:310; box-shadow:0 4px 14px rgba(0,0,0,.45);
+  display:flex; align-items:center; justify-content:center;
+}
+#pageSheet {
+  display:none; position:fixed; left:0; right:0; bottom:0;
+  background:#242830; color:#d7dce2; border-radius:20px 20px 0 0;
+  padding:14px 12px calc(14px + env(safe-area-inset-bottom));
+  z-index:320; box-shadow:0 -8px 30px rgba(0,0,0,.5);
+}
+#pageSheet.visible { display:block; }
+#pageSheetGrid {
+  display:grid; grid-template-columns:repeat(5, 1fr); gap:10px;
+}
+.page-sheet-btn {
+  background:none; border:none; color:#d7dce2; cursor:pointer;
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+  font-size:11px; line-height:1.2; padding:4px 2px;
+}
+.page-sheet-btn .ps-icon {
+  width:44px; height:44px; border-radius:50%;
+  background:#323844; display:flex; align-items:center; justify-content:center;
+  font-size:18px;
+}
+.page-sheet-btn.active .ps-icon { background:#4caf50; color:#fff; }
+#pageSheetClose {
+  width:100%; margin-top:10px; padding:8px; border-radius:10px;
+  background:#323844; border:none; color:#d7dce2; font-size:13px; cursor:pointer;
+}
+
+/* ===== 1.9.4 Метки терминов и выделение ===== */
+.term-mark {
+  color: #9be7a5;
+  background: rgba(76,175,80,.16);
+  border-bottom: 1px solid rgba(126,222,135,.55);
+  border-radius: 3px;
+  padding: 0 2px;
+  cursor: pointer;
+  white-space: pre-wrap;
+}
+.term-mark::after {
+  content: '°';
+  font-size: 0.68em;
+  vertical-align: super;
+  margin-left: 1px;
+  color: #4caf50;
+  font-weight: 700;
+  line-height: 0;
+}
+#pageMode.theme-sepia .term-mark {
+  color: #1f4d23;
+  background: rgba(76,175,80,.22);
+  border-bottom-color: #2e7d32;
+}
+#pageMode.theme-sepia .term-mark::after { color: #2e7d32; }
+#pageMode.theme-green .term-mark {
+  color: #144a18;
+  background: rgba(255,255,255,.55);
+  border-bottom-color: #2e7d32;
+}
+#pageMode.theme-green .term-mark::after { color: #1b5e20; }
+#pageMode.theme-night .term-mark {
+  color: #8ce99a;
+  background: rgba(76,175,80,.18);
+  border-bottom-color: #4caf50;
+}
+
+#pageSelectionBar {
+  display:none; position:fixed; left:50%;
+  bottom:calc(86px + env(safe-area-inset-bottom));
+  transform:translateX(-50%); z-index:315;
+  background:#1e3320; border:1px solid #4caf50; color:#d7f5db;
+  border-radius:999px; padding:6px 8px 6px 12px;
+  align-items:center; gap:8px;
+  box-shadow:0 6px 20px rgba(0,0,0,.55);
+  max-width:calc(100vw - 24px);
+}
+#pageSelectionBar.visible { display:flex; }
+#pageSelectionText {
+  font-size:12px; max-width:150px; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; opacity:.9;
+}
+#pageLinkSelectionBtn {
+  background:#4caf50; border:none; color:#fff; border-radius:999px;
+  padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer;
+  white-space:nowrap;
+}
+</style>
+</head>
+<body>
+
+<div id="bar">
+  <button class="tool" id="btnMenu" title="Меню">☰</button>
+  <div id="crumbs"></div>
+  <button class="tool" id="btnReturnPage" title="Вернуться к тексту" style="display:none">↩</button>
+  <button class="tool" id="btnPinned" title="Закреплённые метки раздела" style="display:none">🏷</button>
+  <button class="tool" id="btnSelectMode" title="Выделить блоки">☑️</button>
+  <button class="tool" id="btnSearch" title="Поиск">🔍</button>
+  <button class="tool" id="btnPaste" title="Вставить" style="display:none">📋</button>
+</div>
+
+<div id="viewport">
+  <svg id="edges"></svg>
+  <div id="world"></div>
+  <div id="selBox"></div>
+</div>
+
+<div id="emojiFilterPill">
+  <span id="emojiFilterPillText">🏷 Фильтр</span>
+  <button id="emojiFilterNestedBtn" style="display:none">⬇ Внутри: 0</button>
+  <button class="pill-close" id="emojiFilterPillClose" title="Сбросить">×</button>
+</div>
+
+<div id="pinnedPopup">
+  <div class="pp-title">📌 Закреплённые метки раздела</div>
+  <div class="pp-chips" id="pinnedPopupChips"></div>
+  <button class="pp-clear" id="pinnedPopupClear">Сбросить фильтр</button>
+</div>
+
+<div id="blockTools">
+  <div class="stats" id="blockStats"></div>
+  <div class="color-row">
+    <button class="color-dot" data-color="red"></button>
+    <button class="color-dot" data-color="orange"></button>
+    <button class="color-dot" data-color="yellow"></button>
+    <button class="color-dot" data-color="green"></button>
+    <button class="color-dot" data-color="blue"></button>
+    <button class="color-dot" data-color="purple"></button>
+  </div>
+  <button class="tool" id="btnIcon" title="Эмодзи-метка">🎨</button>
+  <button class="tool" id="btnPageToggle" title="Режим текста / заметки">📄</button>
+  <button class="tool" id="btnPageOpen" title="Открыть текст" style="display:none">⤢</button>
+  <button class="tool" id="btnCopy" title="Копировать блок">📋</button>
+  <button class="tool" id="btnDelete" title="Удалить">🗑</button>
+</div>
+
+<div id="multiTools">
+  <div class="mt-label" id="multiLabel">Выбрано: 0</div>
+  <button class="tool" id="btnMultiArchive" style="padding:8px 14px;font-size:14px;height:auto">📦 В архив</button>
+  <button class="tool" id="btnMultiCopy" style="padding:8px 14px;font-size:14px;height:auto">📋 Копировать</button>
+  <button class="tool" id="btnMultiCancel" style="padding:8px 14px;font-size:14px;height:auto;background:#3a1515;border-color:#6a2a2a;color:#ffb0b0">❌ Отмена</button>
+</div>
+
+<div id="iconPicker">
+  <div id="iconGrid"></div>
+  <div class="custom-emoji-row">
+    <input type="text" id="customEmojiInput" placeholder="Свой эмодзи..." maxlength="8">
+    <button id="customEmojiApply">OK</button>
+    <button id="iconClearBtn">✕</button>
+  </div>
+  <div class="custom-emoji-hint">На ПК: Win + . (Windows) или Ctrl+Cmd+Space (macOS), затем вставь сюда</div>
+</div>
+
+<div id="edgePopup">
+  <button class="close-btn" id="edgePopupClose">×</button>
+  <h3>Соединение</h3>
+  <div class="section">
+    <div class="section-label">Толщина</div>
+    <div class="btn-row" id="thicknessRow"></div>
+  </div>
+  <div class="section">
+    <div class="section-label">Вид линии</div>
+    <div class="btn-row" id="styleRow"></div>
+  </div>
+  <div class="section" style="margin-bottom:0;margin-top:12px">
+    <div class="btn-row">
+      <button class="del-btn" id="btnDeleteEdge" style="width:100%;font-weight:600">🗑 Удалить линию</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== FULLSCREEN PAGE MODE ===== -->
+<div id="pageMode">
+  <div id="pageTop">
+    <button id="pageBack" title="Выйти на полотно">←</button>
+    <div id="pageTitleBox">📄 Заметка</div>
+    <button id="pageCounter" title="Переключить символы/слова">0 симв.</button>
+  </div>
+  <div id="pageBody">
+    <div id="pageScrollWrap">
+      <div id="pageEditor" contenteditable="true" spellcheck="false" data-placeholder="Пиши здесь..."></div>
+      <div id="pageMarkedView"></div>
+      <div id="pagePageControls">
+        <button id="prevScreenPage" class="tool">‹ Назад</button>
+        <span id="screenPageIndicator">1 / 1</span>
+        <button id="nextScreenPage" class="tool">Вперёд ›</button>
+      </div>
+    </div>
+    <div id="pageQuickScroll">
+      <button id="pageScrollUp" title="Наверх">⤒</button>
+      <button id="pageScrollDown" title="Вниз">⤓</button>
+    </div>
+  </div>
+  <div id="pageSelectionBar">
+    <span id="pageSelectionText">«...»</span>
+    <button id="pageLinkSelectionBtn">🔗 Связать</button>
+  </div>
+  <button id="pageMenuBtn" title="Меню редактора">≡</button>
+</div>
+
+<div id="pageSheet">
+  <div id="pageSheetGrid"></div>
+  <button id="pageSheetClose">Закрыть меню</button>
+</div>
+
+<button id="fab" title="Новый блок">+</button>
+<div id="emptyHint">🌱 Нажми <b>+</b> чтобы создать первый блок</div>
+<div id="toast"></div>
+<div id="modalOverlay"><div id="modalContent"></div></div>
+<input type="file" id="fileInput" accept=".json,application/json">
+
+<script>
+(function() {
+'use strict';
+
+var STORAGE_KEY = 'plot_blueprint_v194';
+var CLIPBOARD_KEY = 'plot_blueprint_clip_v16';
+var NS = 'http://www.w3.org/2000/svg';
+
+var BOOK_STATUSES = {
+  progress:  { label: 'В работе',    icon: '🔵' },
+  done:      { label: 'Завершено',   icon: '✅' },
+  frozen:    { label: 'Заморожено',  icon: '❄️' },
+  abandoned: { label: 'Брошено',     icon: '🗑' }
+};
+
+var ICONS = {
+  crown:'👑', diamond:'💎', swords:'⚔️', star:'⭐',
+  flag:'🏁', skull:'💀', fire:'🔥', heart:'❤️',
+  key:'🔑', door:'🚪', scroll:'📜', mask:'🎭',
+  mountain:'🏔️', forest:'🌲', wave:'🌊', city:'🏙️',
+  moon:'🌙', sun:'☀️', storm:'⚡', dragon:'🐉',
+  mage:'🧙', demon:'👹', angel:'👼', shield:'🛡️',
+  bulb:'💡', warn:'⚠️', target:'🎯', pin:'📌'
+};
+var ICON_KEYS = Object.keys(ICONS);
+
+var DASH_STYLES = {
+  solid:   null,
+  dashed:  '10 5',
+  dotted:  '2 5',
+  dashdot: '10 4 2 4',
+  chain:   '11 5 4 5'
+};
+
+var viewport = document.getElementById('viewport');
+var world = document.getElementById('world');
+var crumbs = document.getElementById('crumbs');
+var svgEdges = document.getElementById('edges');
+var gEdges = document.createElementNS(NS, 'g');
+svgEdges.appendChild(gEdges);
+var blockTools = document.getElementById('blockTools');
+var multiTools = document.getElementById('multiTools');
+var iconPicker = document.getElementById('iconPicker');
+var edgePopup = document.getElementById('edgePopup');
+var toastEl = document.getElementById('toast');
+var modalOverlay = document.getElementById('modalOverlay');
+var modalContent = document.getElementById('modalContent');
+var fileInput = document.getElementById('fileInput');
+var btnPaste = document.getElementById('btnPaste');
+var btnPinned = document.getElementById('btnPinned');
+var btnReturnPage = document.getElementById('btnReturnPage');
+var pinnedPopup = document.getElementById('pinnedPopup');
+var selBox = document.getElementById('selBox');
+var emojiFilterPill = document.getElementById('emojiFilterPill');
+var emojiFilterPillText = document.getElementById('emojiFilterPillText');
+var emojiFilterNestedBtn = document.getElementById('emojiFilterNestedBtn');
+
+// Page Mode DOM
+var pageMode = document.getElementById('pageMode');
+var pageBack = document.getElementById('pageBack');
+var pageTitleBox = document.getElementById('pageTitleBox');
+var pageCounter = document.getElementById('pageCounter');
+var pageScrollWrap = document.getElementById('pageScrollWrap');
+var pageEditor = document.getElementById('pageEditor');
+var pageMarkedView = document.getElementById('pageMarkedView');
+var pageMenuBtn = document.getElementById('pageMenuBtn');
+var pageSheet = document.getElementById('pageSheet');
+var pageSheetGrid = document.getElementById('pageSheetGrid');
+var pageSheetClose = document.getElementById('pageSheetClose');
+var pageSelectionBar = document.getElementById('pageSelectionBar');
+var pageSelectionText = document.getElementById('pageSelectionText');
+var pageLinkSelectionBtn = document.getElementById('pageLinkSelectionBtn');
+
+var library = {
+  version: 194, currentBookId: null, books: {}, archive: [],
+  currentPath: [], recentBlocks: [], lastEdited: null
+};
+var clipboard = null;
+var state = { path: [] };
+var view = { x: 120, y: 120, z: 1 };
+var elMap = {};
+var edgeEls = new Map();
+var selected = null;
+var selectedEdge = null;
+var selectedNodes = new Set();
+var isSelectMode = false;
+var activeEmojiFilter = null;
+var activeEmojiHiddenMatches = [];
+var saveTimer = null;
+var toastTimer = null;
+var canvasPointers = {};
+var panState = null;
+var pinchState = null;
+var selBoxStart = null;
+var iconOrSearchRefresh = null;
+
+// Page Mode state
+var pageCtx = {
+  node: null,
+  bookId: null,
+  path: [],
+  counterMode: 'chars',
+  theme: 'dark',
+  fontSize: 18,
+  align: 'left',
+  pagesMode: false,
+  screenPage: 0,
+  screenPages: []
+};
+var pageReturnCtx = null;
+var lastSelectedTerm = '';
+var lastSelectionOffsets = null;
+
+function genId() { return 'n' + Math.random().toString(36).slice(2, 10); }
+function genBookId() { return 'b' + Math.random().toString(36).slice(2, 10); }
+function genArchiveId() { return 'a' + Math.random().toString(36).slice(2, 10); }
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function toast(msg, ms) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove('visible'); }, ms || 1400);
+}
+function countWords(text) {
+  if (!text) return 0;
+  var t = text.trim();
+  if (!t) return 0;
+  return t.split(/\s+/).length;
+}
+function resolveIcon(val) {
+  if (!val) return null;
+  return ICONS[val] ? ICONS[val] : val;
+}
+function statusOf(book) {
+  return BOOK_STATUSES[book && book.status] ? book.status : 'progress';
+}
+function pathsEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// ===== Нумерация и позиции =====
+function isPositionFree(g, x, y, w, h) {
+  for (var id in g.nodes) {
+    var n = g.nodes[id];
+    if (!(x + w + 6 <= n.x || x >= n.x + n.w + 6 ||
+          y + h + 6 <= n.y || y >= n.y + n.h + 6)) return false;
+  }
+  return true;
+}
+function findFreePosition(g, x, y, w, h) {
+  if (isPositionFree(g, x, y, w, h)) return { x: x, y: y };
+  var stepX = w + 24;
+  var stepY = h + 24;
+  for (var row = 0; row < 30; row++) {
+    for (var col = 0; col < 30; col++) {
+      if (row === 0 && col === 0) continue;
+      var tx = x + col * stepX;
+      var ty = y + row * stepY;
+      if (isPositionFree(g, tx, ty, w, h)) return { x: tx, y: ty };
+    }
+  }
+  return { x: x, y: y };
+}
+function renumberBook(book) {
+  if (!book) return;
+  var all = [];
+  (function walk(g) {
+    for (var id in g.nodes) {
+      all.push(g.nodes[id]);
+      if (g.nodes[id].child) walk(g.nodes[id].child);
+    }
+  })(book.root);
+  all.sort(function(a, b) { return (a.num || 0) - (b.num || 0); });
+  for (var i = 0; i < all.length; i++) all[i].num = i + 1;
+  book.nextNum = all.length + 1;
+}
+function renumberAll() { renumberBook(currentBook()); }
+
+// ===== Хранилище =====
+function loadFromStorage() {
+  var loaded = false;
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY) ||
+              localStorage.getItem('plot_blueprint_v193') ||
+              localStorage.getItem('plot_blueprint_v19') ||
+              localStorage.getItem('plot_blueprint_v18') ||
+              localStorage.getItem('plot_blueprint_v17') ||
+              localStorage.getItem('plot_blueprint_v16') ||
+              localStorage.getItem('plot_blueprint_v15') ||
+              localStorage.getItem('plot_blueprint_v14') ||
+              localStorage.getItem('plot_blueprint_v12');
+    if (raw) {
+      var data = JSON.parse(raw);
+      if (data && data.books) {
+        library = data;
+        if (!library.archive) library.archive = [];
+        if (!Array.isArray(library.recentBlocks)) library.recentBlocks = [];
+        if (typeof library.lastEdited === 'undefined') library.lastEdited = null;
+        library.version = 194;
+        loaded = true;
+      }
+    }
+  } catch (e) {}
+  if (!loaded) {
+    library = {
+      version: 194, currentBookId: null, books: {}, archive: [],
+      currentPath: [], recentBlocks: [], lastEdited: null
+    };
+  }
+  var ids = Object.keys(library.books);
+  if (ids.length === 0) {
+    var id = genBookId();
+    library.books[id] = {
+      id: id, name: 'Мой раздел', root: newGraph(), nextNum: 1,
+      status: 'progress', pinnedEmojis: []
+    };
+    library.currentBookId = id;
+  } else if (!library.books[library.currentBookId]) {
+    library.currentBookId = ids[0];
+  }
+  if (Array.isArray(library.pinnedEmojis) && library.pinnedEmojis.length > 0) {
+    var curB = library.books[library.currentBookId];
+    if (curB) {
+      if (!Array.isArray(curB.pinnedEmojis)) curB.pinnedEmojis = [];
+      library.pinnedEmojis.forEach(function(em) {
+        if (curB.pinnedEmojis.indexOf(em) === -1) curB.pinnedEmojis.push(em);
+      });
+    }
+    delete library.pinnedEmojis;
+  }
+  for (var bid in library.books) {
+    var b = library.books[bid];
+    if (!BOOK_STATUSES[b.status]) b.status = 'progress';
+    if (!Array.isArray(b.pinnedEmojis)) b.pinnedEmojis = [];
+    renumberBook(b);
+  }
+  state.path = Array.isArray(library.currentPath) ? library.currentPath.slice() : [];
+  try {
+    var clip = localStorage.getItem(CLIPBOARD_KEY) || localStorage.getItem('plot_blueprint_clip_v15');
+    if (clip) clipboard = JSON.parse(clip);
+  } catch (e) {}
+}
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(doSave, 400);
+}
+function doSave() {
+  try {
+    library.currentPath = state.path.slice();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(library));
+  } catch (e) { toast('Не сохранилось: ' + e.message, 2500); }
+}
+function saveNow() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  doSave();
+}
+
+// ===== Модель =====
+function newGraph() { return { nodes: {}, edges: [] }; }
+function currentBook() { return library.books[library.currentBookId]; }
+function currentGraph() {
+  var book = currentBook();
+  if (!book) return newGraph();
+  var g = book.root;
+  for (var i = 0; i < state.path.length; i++) {
+    var n = g.nodes[state.path[i]];
+    if (!n || !n.child) { state.path = state.path.slice(0, i); return g; }
+    g = n.child;
+  }
+  return g;
+}
+function getNextNum() {
+  var book = currentBook();
+  if (!book.nextNum) book.nextNum = 1;
+  return book.nextNum++;
+}
+
+// ===== Координаты =====
+function toWorld(cx, cy) {
+  var r = viewport.getBoundingClientRect();
+  return { x: (cx - r.left - view.x) / view.z, y: (cy - r.top - view.y) / view.z };
+}
+function applyView() {
+  world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.z + ')';
+  gEdges.setAttribute('transform', 'translate(' + view.x + ',' + view.y + ') scale(' + view.z + ')');
+  var g = currentBook() ? currentGraph() : null;
+  if (g) { g.view = { x: view.x, y: view.y, z: view.z }; scheduleSave(); }
+}
+function saveView() {
+  var g = currentGraph();
+  if (g) g.view = { x: view.x, y: view.y, z: view.z };
+}
+function centerOnNode(id) {
+  var g = currentGraph();
+  var n = g.nodes[id];
+  if (!n) return;
+  var r = viewport.getBoundingClientRect();
+  var barH = document.getElementById('bar').offsetHeight;
+  var visH = r.height - barH;
+  view.x = r.width / 2 - (n.x + n.w / 2) * view.z;
+  view.y = barH + visH / 2 - (n.y + n.h / 2) * view.z;
+  applyView();
+}
+
+// ===== Продолжить / Недавние =====
+function recordEdit(n) {
+  if (!n) return;
+  var book = currentBook();
+  if (!book) return;
+  var ref = { bookId: book.id, path: state.path.slice(), nodeId: n.id, num: n.num || '?' };
+  library.lastEdited = ref;
+  var preview = (n.pageTitle || n.text || '').trim().replace(/\s+/g, ' ');
+  if (preview.length > 60) preview = preview.slice(0, 60) + '…';
+  library.recentBlocks = (library.recentBlocks || []).filter(function(r) {
+    return !(r.bookId === ref.bookId && r.nodeId === ref.nodeId);
+  });
+  library.recentBlocks.unshift({
+    bookId: book.id, bookName: book.name, path: ref.path,
+    nodeId: n.id, num: n.num || '?', preview: preview || '(без текста)', ts: Date.now()
+  });
+  if (library.recentBlocks.length > 5) library.recentBlocks.length = 5;
+  scheduleSave();
+}
+function sanitizePath(book, path) {
+  if (!book || !Array.isArray(path)) return [];
+  var g = book.root;
+  var out = [];
+  for (var i = 0; i < path.length; i++) {
+    var id = path[i];
+    if (g && g.nodes && g.nodes[id] && g.nodes[id].child) {
+      out.push(id); g = g.nodes[id].child;
+    } else break;
+  }
+  return out;
+}
+function jumpToRef(ref, focusField) {
+  if (!ref || !ref.bookId || !library.books[ref.bookId]) { toast('Блок не найден'); return; }
+  saveView();
+  if (library.currentBookId !== ref.bookId) {
+    library.currentBookId = ref.bookId; state.path = [];
+  }
+  var book = currentBook();
+  state.path = sanitizePath(book, ref.path);
+  var g = currentGraph();
+  view = g.view ? { x: g.view.x, y: g.view.y, z: g.view.z } : { x: 120, y: 120, z: 1 };
+  applyView(); render();
+  var target = g.nodes[ref.nodeId];
+  if (target) {
+    selectNode(ref.nodeId); centerOnNode(ref.nodeId);
+    if (focusField && target.type !== 'page') {
+      setTimeout(function() {
+        try {
+          var el = elMap[ref.nodeId];
+          if (el) { var ta = el.querySelector('textarea'); if (ta) ta.focus(); }
+        } catch (e) {}
+      }, 50);
+    }
+  } else {
+    toast('Блок был удалён — открыта ветка');
+  }
+  scheduleSave();
+}
+
+// ===== Скрытые совпадения эмодзи =====
+function findHiddenEmojiMatches(emoji) {
+  var book = currentBook();
+  if (!book || !emoji) return [];
+  var res = [];
+  (function walk(g, path) {
+    for (var id in g.nodes) {
+      var n = g.nodes[id];
+      var ic = resolveIcon(n.icon);
+      if (ic === emoji && !pathsEqual(path, state.path)) {
+        res.push({
+          bookId: book.id, bookName: book.name, path: path.slice(),
+          nodeId: n.id, num: n.num || '?', text: n.pageTitle || n.text || ''
+        });
+      }
+      if (n.child) walk(n.child, path.concat([id]));
+    }
+  })(book.root, []);
+  return res;
+}
+function updateEmojiFilterPill() {
+  if (activeEmojiFilter) {
+    emojiFilterPillText.textContent = '🏷 Фильтр: ' + activeEmojiFilter;
+    activeEmojiHiddenMatches = findHiddenEmojiMatches(activeEmojiFilter);
+    var count = activeEmojiHiddenMatches.length;
+    if (count > 0) {
+      emojiFilterNestedBtn.style.display = 'inline-block';
+      emojiFilterNestedBtn.textContent = '⬇ Внутри: ' + count;
+      var visibleMatchCount = 0;
+      var g = currentGraph();
+      for (var id in g.nodes) {
+        if (resolveIcon(g.nodes[id].icon) === activeEmojiFilter) visibleMatchCount++;
+      }
+      emojiFilterNestedBtn.classList.toggle('pulse', visibleMatchCount === 0);
+    } else {
+      emojiFilterNestedBtn.style.display = 'none';
+      emojiFilterNestedBtn.classList.remove('pulse');
+    }
+    emojiFilterPill.classList.add('visible');
+  } else {
+    activeEmojiHiddenMatches = [];
+    emojiFilterNestedBtn.style.display = 'none';
+    emojiFilterNestedBtn.classList.remove('pulse');
+    emojiFilterPill.classList.remove('visible');
+  }
+}
+function applyEmojiFilterClasses() {
+  if (!activeEmojiFilter) return;
+  var g = currentGraph();
+  for (var id in elMap) {
+    var el = elMap[id];
+    var n = g.nodes[id];
+    if (!n) continue;
+    var ic = resolveIcon(n.icon);
+    if (ic === activeEmojiFilter) { el.classList.add('emoji-match'); el.classList.remove('emoji-dim'); }
+    else { el.classList.remove('emoji-match'); el.classList.add('emoji-dim'); }
+  }
+}
+function setEmojiFilter(emoji) {
+  activeEmojiFilter = emoji || null;
+  if (!activeEmojiFilter) {
+    for (var id in elMap) elMap[id].classList.remove('emoji-match', 'emoji-dim');
+  } else {
+    applyEmojiFilterClasses();
+  }
+  updateEmojiFilterPill();
+  updatePinnedUI();
+}
+function openEmojiMatchesModal(emoji, matches) {
+  var html = '<div class="modal-header"><h2>⬇ ' + escapeHtml(emoji) + ' внутри поддеревьев</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>';
+  if (!matches || matches.length === 0) html += '<div class="search-empty">Скрытых совпадений нет</div>';
+  else {
+    for (var i = 0; i < matches.length; i++) {
+      var m = matches[i];
+      var book = library.books[m.bookId];
+      var preview = (m.text || '').trim().replace(/\s+/g, ' ');
+      if (preview.length > 70) preview = preview.slice(0, 70) + '…';
+      html += '<div class="nested-match-item" data-match-idx="' + i + '">' +
+        '<div class="ni-title">' + escapeHtml(emoji) + ' §' + escapeHtml(m.num) + ' · ' + escapeHtml(m.bookName) + '</div>' +
+        '<div class="ni-preview">' + escapeHtml(preview || '(без текста)') + '</div>' +
+        '<div class="ni-origin">📍 ' + escapeHtml(pathStringFromIds(book, m.path)) + '</div></div>';
+    }
+  }
+  openModal(html);
+  modalContent.onclick = function(e) {
+    if (e.target.dataset.act === 'close') { closeModal(); return; }
+    var item = e.target.closest('.nested-match-item');
+    if (item) {
+      var idx = parseInt(item.dataset.matchIdx, 10);
+      var target = matches[idx];
+      if (target) { closeModal(); jumpToRef(target, false); toast('Переход к ' + emoji + ' §' + target.num); }
+    }
+  };
+}
+
+// ===== Закреплённые эмодзи =====
+function getBookPinned() {
+  var b = currentBook();
+  if (!b) return [];
+  if (!Array.isArray(b.pinnedEmojis)) b.pinnedEmojis = [];
+  return b.pinnedEmojis;
+}
+function isPinnedEmoji(emoji) { return getBookPinned().indexOf(emoji) !== -1; }
+function togglePinEmoji(emoji) {
+  if (!emoji) return;
+  var b = currentBook();
+  if (!b) return;
+  if (!Array.isArray(b.pinnedEmojis)) b.pinnedEmojis = [];
+  var idx = b.pinnedEmojis.indexOf(emoji);
+  if (idx === -1) { b.pinnedEmojis.push(emoji); toast('📌 Закреплено в разделе: ' + emoji); }
+  else { b.pinnedEmojis.splice(idx, 1); toast('Снято с закрепления: ' + emoji); }
+  scheduleSave(); updatePinnedUI();
+  if (iconOrSearchRefresh) iconOrSearchRefresh();
+}
+function updatePinnedUI() {
+  var pinned = getBookPinned();
+  if (pinned.length > 0) { btnPinned.style.display = 'flex'; btnPinned.textContent = '🏷' + pinned.length; }
+  else { btnPinned.style.display = 'none'; pinnedPopup.classList.remove('visible'); }
+  var chipsBox = document.getElementById('pinnedPopupChips');
+  chipsBox.innerHTML = '';
+  pinned.forEach(function(em) {
+    var b = document.createElement('button');
+    b.className = 'pp-chip' + (activeEmojiFilter === em ? ' active' : '');
+    b.textContent = em;
+    b.onclick = function(e) {
+      e.stopPropagation();
+      if (activeEmojiFilter === em) setEmojiFilter(null); else setEmojiFilter(em);
+      updatePinnedUI(); pinnedPopup.classList.remove('visible');
+    };
+    chipsBox.appendChild(b);
+  });
+}
+
+// ===== Рендер графа =====
+function render() {
+  world.innerHTML = '';
+  while (gEdges.firstChild) gEdges.removeChild(gEdges.firstChild);
+  elMap = {}; edgeEls = new Map();
+  selected = null; selectedEdge = null;
+  selectedNodes.clear();
+  hideBlockTools(); hideEdgePopup(); updateMultiTools();
+  var g = currentGraph();
+  for (var id in g.nodes) addNodeEl(g.nodes[id]);
+  for (var i = 0; i < g.edges.length; i++) addEdgeEl(g.edges[i]);
+  if (activeEmojiFilter) { applyEmojiFilterClasses(); updateEmojiFilterPill(); }
+  updateCrumbs(); updateEmptyHint();
+}
+function updateEmptyHint() {
+  var g = currentGraph();
+  var empty = !g.nodes || Object.keys(g.nodes).length === 0;
+  document.body.classList.toggle('empty-graph', empty);
+}
+
+function addNodeEl(n) {
+  var el = document.createElement('div');
+  el.className = 'node' + (n.type === 'page' ? ' type-page' : '');
+  el.dataset.id = n.id;
+  el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
+  if (n.type !== 'page') {
+    if (n.w) el.style.width = n.w + 'px';
+    if (n.customSize && n.h) el.style.height = n.h + 'px';
+  }
+  if (n.color) el.dataset.color = n.color;
+  if (selectedNodes.has(n.id)) el.classList.add('multi-sel');
+
+  var grip = document.createElement('div');
+  grip.className = 'grip';
+  if (n.type === 'page') {
+    var pl = document.createElement('span');
+    pl.className = 'page-label';
+    pl.textContent = '📄 Заметка / текст';
+    grip.appendChild(pl);
+  }
+  grip.addEventListener('pointerdown', function(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (isSelectMode) { toggleNodeSelection(n.id); return; }
+    startDrag(n, el, e);
+  });
+  el.appendChild(grip);
+
+  var ta = document.createElement('textarea');
+  ta.value = n.text || '';
+  ta.addEventListener('input', function() {
+    n.text = ta.value;
+    if (n.type === 'page') updatePagePreview(n, el);
+    else sizeNode(n, el, ta);
+    updateNodeStats(n, el);
+    recordEdit(n);
+    if (selected === n.id) updateToolsBar();
+    scheduleSave();
+  });
+  ta.addEventListener('pointerdown', function(e) {
+    e.stopPropagation();
+    if (isSelectMode) { toggleNodeSelection(n.id); return; }
+    selectNode(n.id);
+  });
+  el.appendChild(ta);
+
+  if (n.type === 'page') {
+    var prev = document.createElement('div');
+    prev.className = 'page-preview';
+    prev.addEventListener('click', function(e) {
+      e.stopPropagation();
+      selectNode(n.id);
+      openPageMode(n);
+    });
+    el.appendChild(prev);
+  }
+
+  var num = document.createElement('div');
+  num.className = 'num-badge';
+  num.textContent = '#' + (n.num || '?');
+  el.appendChild(num);
+
+  var cc = document.createElement('div');
+  cc.className = 'char-count';
+  cc.textContent = (n.text || '').length;
+  el.appendChild(cc);
+
+  var badge = document.createElement('div');
+  badge.className = 'badge';
+  badge.textContent = n.type === 'page' ? '⤢' : '↳';
+  badge.title = n.type === 'page' ? 'Открыть текст' : 'Войти внутрь';
+  badge.addEventListener('pointerdown', function(e) { e.stopPropagation(); });
+  badge.addEventListener('click', function(e) {
+    e.stopPropagation();
+    if (isSelectMode) return;
+    if (n.type === 'page') openPageMode(n);
+    else enterNode(n);
+  });
+  el.appendChild(badge);
+
+  var port = document.createElement('div');
+  port.className = 'port';
+  port.title = 'Тянуть связь';
+  port.addEventListener('pointerdown', function(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (isSelectMode) return;
+    startLink(n, e);
+  });
+  el.appendChild(port);
+
+  var icChar = resolveIcon(n.icon);
+  if (icChar) {
+    var ib = document.createElement('div');
+    ib.className = 'icon-badge';
+    ib.textContent = icChar;
+    el.appendChild(ib);
+  }
+
+  var resizeHandle = document.createElement('div');
+  resizeHandle.className = 'resize-handle';
+  resizeHandle.title = 'Тянуть для изменения размера';
+  resizeHandle.addEventListener('pointerdown', function(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (isSelectMode) return;
+    startResize(n, el, ta, e);
+  });
+  el.appendChild(resizeHandle);
+
+  world.appendChild(el);
+  elMap[n.id] = el;
+  if (n.child && Object.keys(n.child.nodes).length) el.classList.add('has-child');
+  if (n.type === 'page') {
+    updatePagePreview(n, el);
+  } else {
+    sizeNode(n, el, ta);
+  }
+}
+
+function getPageTitleText(n) {
+  var t = (n.pageTitle || '').trim();
+  if (!t) {
+    var firstLine = (n.text || '').trim().split('\n')[0].trim();
+    if (firstLine) return firstLine.length > 28 ? firstLine.slice(0, 28) + '…' : firstLine;
+    return 'Заметка #' + (n.num || '?');
+  }
+  return t;
+}
+
+function updatePagePreview(n, el) {
+  var prev = el.querySelector('.page-preview');
+  if (!prev) return;
+  var title = getPageTitleText(n);
+  var clean = (n.text || '').replace(/\s+/g, ' ').trim();
+  var snippet = clean || 'Нажми, чтобы открыть и писать...';
+  if (snippet.length > 52) snippet = snippet.slice(0, 52) + '…';
+  var marksCount = (n.termMarks && n.termMarks.length) ? (' · 🏷' + n.termMarks.length) : '';
+  var meta = '#' + (n.num || '?') + ' · ' + (n.text || '').length + ' симв.' + marksCount;
+  prev.innerHTML =
+    '<div class="page-title">📄 ' + escapeHtml(title) + '</div>' +
+    '<div class="page-snippet">' + escapeHtml(snippet) + '</div>' +
+    '<div class="page-meta">' + meta + '</div>';
+  n.w = 252;
+  n.h = 84;
+  el.style.width = '252px';
+  el.style.height = '84px';
+  updateEdges();
+}
+
+function sizeNode(n, el, ta) {
+  if (n.customSize) {
+    var availH = Math.max(36, (n.h || 56) - 22);
+    ta.style.height = availH + 'px';
+    ta.style.overflowY = 'auto';
+  } else {
+    ta.style.height = 'auto';
+    ta.style.overflowY = 'hidden';
+    ta.style.height = ta.scrollHeight + 'px';
+    n.w = el.offsetWidth; n.h = el.offsetHeight;
+  }
+  updateEdges();
+}
+function updateNodeStats(n, el) {
+  var cc = el.querySelector('.char-count');
+  if (cc) cc.textContent = (n.text || '').length;
+}
+
+// ===== Ресайз =====
+function startResize(n, el, ta, e) {
+  if (n.type === 'page') return;
+  e.preventDefault(); e.stopPropagation();
+  selectNode(n.id);
+  var handle = e.currentTarget;
+  try { handle.setPointerCapture(e.pointerId); } catch(ex) {}
+  var startX = e.clientX, startY = e.clientY;
+  var startW = n.w || el.offsetWidth, startH = n.h || el.offsetHeight;
+  function move(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    var dx = (ev.clientX - startX) / view.z;
+    var dy = (ev.clientY - startY) / view.z;
+    var newW = Math.max(150, startW + dx);
+    var newH = Math.max(56, startH + dy);
+    n.w = newW; n.h = newH; n.customSize = true;
+    el.style.width = newW + 'px'; el.style.height = newH + 'px';
+    ta.style.height = Math.max(36, newH - 22) + 'px';
+    ta.style.overflowY = 'auto';
+    updateEdges();
+  }
+  function up(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', up);
+    handle.removeEventListener('pointercancel', up);
+    scheduleSave();
+  }
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', up);
+  handle.addEventListener('pointercancel', up);
+}
+
+// ===== Маршрутизация связей =====
+function getPortPoint(node, side) {
+  if (side === 'left')   return { x: node.x, y: node.y + node.h / 2 };
+  if (side === 'right')  return { x: node.x + node.w, y: node.y + node.h / 2 };
+  if (side === 'top')    return { x: node.x + node.w / 2, y: node.y };
+  return { x: node.x + node.w / 2, y: node.y + node.h };
+}
+function chooseSides(a, b) {
+  var acx = a.x + a.w / 2, acy = a.y + a.h / 2;
+  var bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+  var dx = bcx - acx, dy = bcy - acy;
+  if (Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dy) > 40) {
+    return dy > 0 ? { a: 'bottom', b: 'top' } : { a: 'top', b: 'bottom' };
+  }
+  return dx >= 0 ? { a: 'right', b: 'left' } : { a: 'left', b: 'right' };
+}
+function computeEdgePath(a, b) {
+  var sides = chooseSides(a, b);
+  var ap = getPortPoint(a, sides.a), bp = getPortPoint(b, sides.b);
+  var dist = Math.hypot(bp.x - ap.x, bp.y - ap.y);
+  var k = Math.max(30, Math.min(120, dist * 0.45));
+  var c1 = { x: ap.x, y: ap.y }, c2 = { x: bp.x, y: bp.y };
+  if (sides.a === 'right') c1.x += k;
+  if (sides.a === 'left') c1.x -= k;
+  if (sides.a === 'bottom') c1.y += k;
+  if (sides.a === 'top') c1.y -= k;
+  if (sides.b === 'left') c2.x -= k;
+  if (sides.b === 'right') c2.x += k;
+  if (sides.b === 'top') c2.y -= k;
+  if (sides.b === 'bottom') c2.y += k;
+  return 'M' + ap.x + ',' + ap.y + ' C' + c1.x + ',' + c1.y + ' ' + c2.x + ',' + c2.y + ' ' + bp.x + ',' + bp.y;
+}
+function applyEdgeStyle(path, style) {
+  style = style || {};
+  var thickness = style.thickness || 1.5;
+  path.setAttribute('stroke-width', thickness);
+  var dashKey = style.dash || 'solid';
+  var dash = DASH_STYLES[dashKey];
+  if (dash) path.setAttribute('stroke-dasharray', dash);
+  else path.removeAttribute('stroke-dasharray');
+  if (dashKey === 'chain' || dashKey === 'dotted') path.setAttribute('stroke-linecap', 'round');
+  else path.removeAttribute('stroke-linecap');
+}
+function addEdgeEl(edge) {
+  var g = currentGraph();
+  var a = g.nodes[edge.from], b = g.nodes[edge.to];
+  if (!a || !b) return;
+  var d = computeEdgePath(a, b);
+  var hit = document.createElementNS(NS, 'path');
+  hit.setAttribute('class', 'edge-hit');
+  hit.setAttribute('d', d);
+  hit.setAttribute('fill', 'none');
+  hit.setAttribute('stroke', 'transparent');
+  hit.setAttribute('stroke-width', 28);
+  hit.setAttribute('pointer-events', 'stroke');
+  hit.addEventListener('click', function(e) {
+    e.stopPropagation();
+    if (isSelectMode) return;
+    selectEdge(edge, e);
+  });
+  gEdges.appendChild(hit);
+
+  var vis = document.createElementNS(NS, 'path');
+  vis.setAttribute('class', 'edge');
+  vis.setAttribute('d', d);
+  applyEdgeStyle(vis, edge.style);
+  gEdges.appendChild(vis);
+  edgeEls.set(edge, { hit: hit, vis: vis });
+}
+function updateEdges() {
+  var g = currentGraph();
+  for (var i = 0; i < g.edges.length; i++) {
+    var edge = g.edges[i];
+    var els = edgeEls.get(edge);
+    if (!els) continue;
+    var a = g.nodes[edge.from], b = g.nodes[edge.to];
+    if (!a || !b) continue;
+    var d = computeEdgePath(a, b);
+    els.hit.setAttribute('d', d); els.vis.setAttribute('d', d);
+  }
+}
+
+// ===== Мультивыделение =====
+function toggleSelectMode() {
+  isSelectMode = !isSelectMode;
+  document.getElementById('btnSelectMode').classList.toggle('active', isSelectMode);
+  if (isSelectMode) { selectNode(null); deselectEdge(); toast('Режим выделения: тапай блоки или рисуй рамку'); }
+  else {
+    selectedNodes.clear();
+    for (var k in elMap) elMap[k].classList.remove('multi-sel');
+    updateMultiTools();
+  }
+}
+function toggleNodeSelection(id) {
+  if (selectedNodes.has(id)) {
+    selectedNodes.delete(id);
+    if (elMap[id]) elMap[id].classList.remove('multi-sel');
+  } else {
+    selectedNodes.add(id);
+    if (elMap[id]) elMap[id].classList.add('multi-sel');
+  }
+  updateMultiTools();
+}
+function updateMultiTools() {
+  var count = selectedNodes.size;
+  if (count > 0 && isSelectMode) {
+    multiTools.classList.add('visible');
+    document.body.classList.add('tools-visible');
+    document.getElementById('multiLabel').textContent = 'Выбрано: ' + count;
+  } else {
+    multiTools.classList.remove('visible');
+    if (!selected) document.body.classList.remove('tools-visible');
+  }
+}
+
+// ===== Перетаскивание =====
+function startDrag(n, el, e) {
+  e.preventDefault(); e.stopPropagation();
+  selectNode(n.id);
+  var grip = e.currentTarget;
+  try { grip.setPointerCapture(e.pointerId); } catch(ex) {}
+  var s = { x: e.clientX, y: e.clientY, nx: n.x, ny: n.y };
+  function move(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    n.x = s.nx + (ev.clientX - s.x) / view.z;
+    n.y = s.ny + (ev.clientY - s.y) / view.z;
+    el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
+    updateEdges();
+  }
+  function up(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    grip.removeEventListener('pointermove', move);
+    grip.removeEventListener('pointerup', up);
+    grip.removeEventListener('pointercancel', up);
+    scheduleSave();
+  }
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', up);
+  grip.addEventListener('pointercancel', up);
+}
+
+// ===== Связи =====
+function startLink(from, e) {
+  e.preventDefault(); e.stopPropagation();
+  var g = currentGraph();
+  var tmp = document.createElementNS(NS, 'path');
+  tmp.setAttribute('class', 'edge tmp');
+  gEdges.appendChild(tmp);
+  var start = getPortPoint(from, 'right');
+  var el = e.currentTarget;
+  try { el.setPointerCapture(e.pointerId); } catch(ex) {}
+  function move(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    var m = toWorld(ev.clientX, ev.clientY);
+    var d = 'M' + start.x + ',' + start.y + ' C' + (start.x + 60) + ',' + start.y + ' ' + (m.x - 60) + ',' + m.y + ' ' + m.x + ',' + m.y;
+    tmp.setAttribute('d', d);
+  }
+  function up(ev) {
+    if (ev.pointerId !== e.pointerId) return;
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+    tmp.remove();
+    var hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    var target = hit && hit.closest && hit.closest('.node');
+    if (!target) return;
+    var id = target.dataset.id;
+    if (id === from.id) return;
+    for (var i = 0; i < g.edges.length; i++) {
+      if (g.edges[i].from === from.id && g.edges[i].to === id) return;
+    }
+    var edge = { from: from.id, to: id };
+    g.edges.push(edge); addEdgeEl(edge); scheduleSave();
+  }
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+
+// ===== Выделение =====
+function selectNode(id) {
+  if (isSelectMode) return;
+  selected = id;
+  if (id) deselectEdge();
+  for (var k in elMap) elMap[k].classList.toggle('sel', k === id);
+  if (id) {
+    blockTools.classList.add('visible');
+    document.body.classList.add('tools-visible');
+    updateToolsBar();
+  } else hideBlockTools();
+}
+function hideBlockTools() {
+  blockTools.classList.remove('visible');
+  if (!multiTools.classList.contains('visible')) document.body.classList.remove('tools-visible');
+  iconPicker.classList.remove('visible');
+}
+function updateToolsBar() {
+  var g = currentGraph();
+  var n = g.nodes[selected];
+  if (!n) return;
+  var dots = blockTools.querySelectorAll('.color-dot');
+  for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('active', dots[i].dataset.color === n.color);
+  var ic = resolveIcon(n.icon);
+  document.getElementById('btnIcon').textContent = ic || '🎨';
+  var pageBtn = document.getElementById('btnPageToggle');
+  pageBtn.classList.toggle('active', n.type === 'page');
+  document.getElementById('btnPageOpen').style.display = n.type === 'page' ? 'flex' : 'none';
+  var stats = document.getElementById('blockStats');
+  var text = n.text || '';
+  var sz = (n.customSize && n.type !== 'page' ? ' · ' + Math.round(n.w) + '×' + Math.round(n.h) : '');
+  if (n.type === 'page') {
+    var marksCount = (n.termMarks && n.termMarks.length) ? (' · 🏷' + n.termMarks.length) : '';
+    stats.textContent = '📄 ' + getPageTitleText(n) + ' · Блок #' + (n.num || '?') + ' · ' +
+      text.length + ' симв. · ' + countWords(text) + ' слов' + marksCount;
+  } else {
+    stats.textContent = 'Блок #' + (n.num || '?') + ' · ' +
+      text.length + ' симв. · ' + countWords(text) + ' слов' + sz;
+  }
+}
+
+function stylePreviewSvg(k) {
+  var lineCommon = 'x1="3" y1="8" x2="45" y2="8" stroke="currentColor" stroke-width="2.2"';
+  if (k === 'solid') return '<svg width="48" height="16" viewBox="0 0 48 16"><line ' + lineCommon + '/></svg>';
+  if (k === 'dashed') return '<svg width="48" height="16" viewBox="0 0 48 16"><line ' + lineCommon + ' stroke-dasharray="8 4"/></svg>';
+  if (k === 'dotted') return '<svg width="48" height="16" viewBox="0 0 48 16"><line ' + lineCommon + ' stroke-dasharray="2 4" stroke-linecap="round"/></svg>';
+  if (k === 'dashdot') return '<svg width="48" height="16" viewBox="0 0 48 16"><line ' + lineCommon + ' stroke-dasharray="8 3 2 3"/></svg>';
+  return '<svg width="48" height="16" viewBox="0 0 48 16"><line ' + lineCommon + ' stroke-width="2.6" stroke-dasharray="11 5 4 5" stroke-linecap="round"/></svg>';
+}
+
+function selectEdge(edge, ev) {
+  if (selected) { selected = null; for (var k in elMap) elMap[k].classList.remove('sel'); hideBlockTools(); }
+  selectedEdge = edge;
+  for (var e2 of edgeEls.entries()) {
+    var els = e2[1];
+    if (e2[0] === edge) els.vis.classList.add('sel'); else els.vis.classList.remove('sel');
+  }
+  showEdgePopup(edge, ev);
+}
+function deselectEdge() {
+  if (!selectedEdge) return;
+  selectedEdge = null;
+  for (var e2 of edgeEls.entries()) e2[1].vis.classList.remove('sel');
+  hideEdgePopup();
+}
+function showEdgePopup(edge, ev) {
+  var style = edge.style || {};
+  var thickness = style.thickness || 1.5;
+  var dash = style.dash || 'solid';
+  var tr = document.getElementById('thicknessRow');
+  tr.innerHTML = '';
+  [1, 2, 3, 4].forEach(function(t) {
+    var b = document.createElement('button');
+    b.textContent = t;
+    if (Math.abs(t - thickness) < 0.3) b.classList.add('active');
+    b.addEventListener('click', function() {
+      if (!edge.style) edge.style = {};
+      edge.style.thickness = t;
+      var els = edgeEls.get(edge);
+      if (els) applyEdgeStyle(els.vis, edge.style);
+      scheduleSave();
+      showEdgePopup(edge, {clientX: ev.clientX, clientY: ev.clientY});
+    });
+    tr.appendChild(b);
+  });
+  var sr = document.getElementById('styleRow');
+  sr.innerHTML = '';
+  var styles = [
+    { k: 'solid', title: 'Сплошная' }, { k: 'dashed', title: 'Пунктир' },
+    { k: 'dotted', title: 'Точки' }, { k: 'dashdot', title: 'Штрих-пунктир' },
+    { k: 'chain', title: 'Цепь' }
+  ];
+  styles.forEach(function(s) {
+    var b = document.createElement('button');
+    b.className = 'style-btn'; b.title = s.title;
+    b.innerHTML = stylePreviewSvg(s.k);
+    if (dash === s.k) b.classList.add('active');
+    b.addEventListener('click', function() {
+      if (!edge.style) edge.style = {};
+      edge.style.dash = s.k;
+      var els = edgeEls.get(edge);
+      if (els) applyEdgeStyle(els.vis, edge.style);
+      scheduleSave();
+      showEdgePopup(edge, {clientX: ev.clientX, clientY: ev.clientY});
+    });
+    sr.appendChild(b);
+  });
+  document.getElementById('btnDeleteEdge').onclick = function() {
+    var g = currentGraph();
+    g.edges = g.edges.filter(function(e) { return e !== edge; });
+    var els = edgeEls.get(edge);
+    if (els) { els.hit.remove(); els.vis.remove(); }
+    edgeEls.delete(edge);
+    deselectEdge(); scheduleSave(); toast('Линия удалена');
+  };
+  edgePopup.classList.add('visible');
+  var w = edgePopup.offsetWidth, h = edgePopup.offsetHeight;
+  var x = ev.clientX - w / 2, y = ev.clientY - h - 20;
+  if (y < 60) y = ev.clientY + 30;
+  x = Math.max(10, Math.min(window.innerWidth - w - 10, x));
+  y = Math.max(60, Math.min(window.innerHeight - h - 10, y));
+  edgePopup.style.left = x + 'px'; edgePopup.style.top = y + 'px';
+}
+function hideEdgePopup() { edgePopup.classList.remove('visible'); }
+document.getElementById('edgePopupClose').addEventListener('click', function() { deselectEdge(); });
+
+// ===== Создание / Удаление / Навигация =====
+function createNode(x, y, type) {
+  var g = currentGraph();
+  var id = genId();
+  var w = type === 'page' ? 252 : 240;
+  var h = type === 'page' ? 84 : 56;
+  var pos = findFreePosition(g, x, y, w, h);
+  var n = { id: id, num: getNextNum(), text: '', x: pos.x, y: pos.y, w: w, h: h };
+  if (type === 'page') n.type = 'page';
+  g.nodes[id] = n;
+  addNodeEl(n);
+  selectNode(id);
+  if (type !== 'page') { try { elMap[id].querySelector('textarea').focus(); } catch(e) {} }
+  scheduleSave(); updateEmptyHint();
+  return n;
+}
+function enterNode(n) {
+  if (!n.child) n.child = newGraph();
+  navigateTo(state.path.concat([n.id]));
+}
+function navigateTo(path) {
+  saveView(); state.path = path.slice();
+  var g = currentGraph();
+  view = g.view ? { x: g.view.x, y: g.view.y, z: g.view.z } : { x: 120, y: 120, z: 1 };
+  applyView(); render(); scheduleSave();
+}
+function deleteNode(id) {
+  var g = currentGraph();
+  if (!g.nodes[id]) return;
+  delete g.nodes[id];
+  var ne = [];
+  for (var i = 0; i < g.edges.length; i++) {
+    if (g.edges[i].from !== id && g.edges[i].to !== id) ne.push(g.edges[i]);
+  }
+  g.edges = ne; renumberAll(); render(); scheduleSave(); toast('Удалено');
+}
+
+// ===== Хлебные крошки =====
+function updateCrumbs() {
+  crumbs.innerHTML = '';
+  var book = currentBook();
+  if (!book) return;
+  var st = BOOK_STATUSES[statusOf(book)];
+  var bookBtn = document.createElement('button');
+  bookBtn.textContent = st.icon + ' ' + book.name;
+  bookBtn.style.maxWidth = '150px';
+  bookBtn.title = book.name + ' (' + st.label + ')';
+  bookBtn.onclick = function() { navigateTo([]); };
+  crumbs.appendChild(bookBtn);
+  var g = book.root;
+  for (var i = 0; i < state.path.length; i++) {
+    var id = state.path[i], n = g.nodes[id];
+    if (!n) break;
+    var sep = document.createElement('span');
+    sep.className = 'sep'; sep.textContent = '›';
+    crumbs.appendChild(sep);
+    var t = (n.pageTitle || n.text || '').trim().replace(/\s+/g, ' ');
+    var b = document.createElement('button');
+    b.textContent = t ? (t.length > 16 ? t.slice(0, 16) + '…' : t) : ('§' + (n.num || '?'));
+    if (i === state.path.length - 1) b.style.color = '#d7dce2';
+    (function(idx) { b.onclick = function() { navigateTo(state.path.slice(0, idx + 1)); }; })(i);
+    crumbs.appendChild(b);
+    g = n.child;
+  }
+  crumbs.scrollLeft = crumbs.scrollWidth;
+}
+
+// ===== Копирование / Вставка / Архив =====
+function cloneGraphFragment(g, ids) {
+  var newG = { nodes: {}, edges: [] };
+  var idMap = {};
+  for (var i = 0; i < ids.length; i++) {
+    var oldId = ids[i], n = g.nodes[oldId];
+    if (!n) continue;
+    var nid = genId(); idMap[oldId] = nid;
+    var copy = {
+      id: nid, num: getNextNum(), text: n.text || '',
+      x: n.x, y: n.y, w: n.w || 240, h: n.h || 56,
+      customSize: !!n.customSize,
+      color: n.color || null, icon: n.icon || null,
+      type: n.type || null,
+      pageTitle: n.pageTitle || null,
+      pageTheme: n.pageTheme || null,
+      pageFontSize: n.pageFontSize || null,
+      pageAlign: n.pageAlign || null,
+      termMarks: n.termMarks ? JSON.parse(JSON.stringify(n.termMarks)) : null
+    };
+    if (n.child) copy.child = cloneGraph(n.child);
+    newG.nodes[nid] = copy;
+  }
+  for (var j = 0; j < g.edges.length; j++) {
+    var e = g.edges[j];
+    if (idMap[e.from] && idMap[e.to]) {
+      var ne = { from: idMap[e.from], to: idMap[e.to] };
+      if (e.style) ne.style = JSON.parse(JSON.stringify(e.style));
+      newG.edges.push(ne);
+    }
+  }
+  return newG;
+}
+function cloneGraph(g) { return cloneGraphFragment(g, Object.keys(g.nodes)); }
+
+function copySelection() {
+  var g = currentGraph();
+  var ids = isSelectMode ? Array.from(selectedNodes) : (selected ? [selected] : []);
+  if (ids.length === 0) return;
+  var frag = cloneGraphFragment(g, ids);
+  var minX = Infinity, minY = Infinity;
+  for (var id in frag.nodes) {
+    if (frag.nodes[id].x < minX) minX = frag.nodes[id].x;
+    if (frag.nodes[id].y < minY) minY = frag.nodes[id].y;
+  }
+  for (var id2 in frag.nodes) {
+    frag.nodes[id2].x -= minX; frag.nodes[id2].y -= minY; frag.nodes[id2].num = 0;
+  }
+  clipboard = frag;
+  try { localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clipboard)); } catch(e) {}
+  updatePasteBtn(); toast('📋 Скопировано блоков: ' + ids.length);
+}
+function pasteBlock() {
+  if (!clipboard || !clipboard.nodes) return;
+  var g = currentGraph();
+  var r = viewport.getBoundingClientRect();
+  var center = toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  var idMap = {}, newNodes = [];
+  for (var oldId in clipboard.nodes) {
+    var oldN = clipboard.nodes[oldId];
+    var newId = genId(); idMap[oldId] = newId;
+    var w = oldN.type === 'page' ? 252 : (oldN.w || 240);
+    var h = oldN.type === 'page' ? 84 : (oldN.h || 56);
+    var pos = findFreePosition(g, center.x + oldN.x, center.y + oldN.y, w, h);
+    var newNode = {
+      id: newId, num: getNextNum(), text: oldN.text || '',
+      x: pos.x, y: pos.y, w: w, h: h,
+      customSize: oldN.type === 'page' ? false : !!oldN.customSize,
+      color: oldN.color || null, icon: oldN.icon || null,
+      type: oldN.type || null,
+      pageTitle: oldN.pageTitle || null,
+      pageTheme: oldN.pageTheme || null,
+      pageFontSize: oldN.pageFontSize || null,
+      pageAlign: oldN.pageAlign || null,
+      termMarks: oldN.termMarks ? JSON.parse(JSON.stringify(oldN.termMarks)) : null
+    };
+    if (oldN.child) newNode.child = cloneGraph(oldN.child);
+    g.nodes[newId] = newNode; newNodes.push(newNode);
+  }
+  for (var i = 0; i < clipboard.edges.length; i++) {
+    var e = clipboard.edges[i];
+    if (idMap[e.from] && idMap[e.to]) {
+      var ne = { from: idMap[e.from], to: idMap[e.to] };
+      if (e.style) ne.style = JSON.parse(JSON.stringify(e.style));
+      g.edges.push(ne);
+    }
+  }
+  render();
+  if (newNodes.length === 1) selectNode(newNodes[0].id);
+  else if (newNodes.length > 1) {
+    isSelectMode = true;
+    document.getElementById('btnSelectMode').classList.add('active');
+    selectedNodes.clear();
+    newNodes.forEach(function(n) { selectedNodes.add(n.id); });
+    updateMultiTools(); render();
+  }
+  updateEmptyHint(); scheduleSave(); toast('📋 Вставлено');
+}
+function updatePasteBtn() {
+  btnPaste.style.display = (clipboard && clipboard.nodes) ? 'flex' : 'none';
+}
+
+// ===== Архив =====
+function getOriginPath() {
+  var book = currentBook();
+  var parts = [book.name];
+  var g = book.root;
+  for (var i = 0; i < state.path.length; i++) {
+    var n = g.nodes[state.path[i]];
+    if (!n) break;
+    parts.push('§' + (n.num || '?'));
+    g = n.child;
+  }
+  return parts.join(' → ');
+}
+function archiveSelection() {
+  var g = currentGraph();
+  var ids = isSelectMode ? Array.from(selectedNodes) : (selected ? [selected] : []);
+  if (ids.length === 0) return;
+  var frag = cloneGraphFragment(g, ids);
+  var firstN = g.nodes[ids[0]];
+  var title = (firstN.pageTitle || firstN.text || 'Без названия').trim().split('\n')[0].slice(0, 30);
+  var preview = (firstN.text || '').trim().replace(/\s+/g, ' ');
+  if (preview.length > 60) preview = preview.slice(0, 60) + '...';
+  var originBase = getOriginPath();
+  var numList = ids.map(function(id) { return '§' + (g.nodes[id].num || '?'); }).join(', ');
+  var origin = originBase + (numList ? ' → ' + numList : '');
+  library.archive.push({
+    id: genArchiveId(), title: title || 'Без названия', preview: preview,
+    origin: origin, fragment: frag
+  });
+  ids.forEach(function(id) { delete g.nodes[id]; });
+  g.edges = g.edges.filter(function(e) { return ids.indexOf(e.from) === -1 && ids.indexOf(e.to) === -1; });
+  selectedNodes.clear();
+  if (ids.indexOf(selected) !== -1) selected = null;
+  isSelectMode = false;
+  document.getElementById('btnSelectMode').classList.remove('active');
+  multiTools.classList.remove('visible');
+  renumberAll(); render(); scheduleSave(); toast('📦 Отправлено в архив: ' + title);
+}
+function openArchivePanel() {
+  var html = '<div class="modal-header"><h2>📦 Архив</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>';
+  if (library.archive.length === 0) html += '<div class="search-empty">Архив пуст</div>';
+  else {
+    for (var i = library.archive.length - 1; i >= 0; i--) {
+      var a = library.archive[i];
+      html += '<div class="archive-item" data-arch-id="' + a.id + '">' +
+        '<div class="ai-title">' + escapeHtml(a.title) + '</div>' +
+        '<div class="ai-preview">' + escapeHtml(a.preview) + '</div>' +
+        '<div class="ai-origin">📍 ' + escapeHtml(a.origin) + '</div>' +
+        '<div class="ai-actions">' +
+        '<button class="restore" data-act="restore" data-arch-id="' + a.id + '">⤴️ Достать</button>' +
+        '<button class="delete" data-act="delete-arch" data-arch-id="' + a.id + '">🗑 Удалить навсегда</button>' +
+        '</div></div>';
+    }
+  }
+  openModal(html);
+  modalContent.onclick = function(e) {
+    if (e.target.dataset.act === 'close') { closeModal(); return; }
+    var archId = e.target.dataset.archId;
+    if (!archId) return;
+    if (e.target.dataset.act === 'delete-arch') {
+      if (!confirm('Удалить этот элемент из архива навсегда?')) return;
+      library.archive = library.archive.filter(function(x) { return x.id !== archId; });
+      scheduleSave(); closeModal(); openArchivePanel(); return;
+    }
+    if (e.target.dataset.act === 'restore') {
+      var archItem = library.archive.find(function(x) { return x.id === archId; });
+      if (!archItem) return;
+      var g = currentGraph();
+      var r = viewport.getBoundingClientRect();
+      var center = toWorld(r.left + r.width / 2, r.top + r.height / 2);
+      var idMap = {}, newNodes = [];
+      for (var oldId in archItem.fragment.nodes) {
+        var oldN = archItem.fragment.nodes[oldId];
+        var newId = genId(); idMap[oldId] = newId;
+        var w = oldN.type === 'page' ? 252 : (oldN.w || 240);
+        var h = oldN.type === 'page' ? 84 : (oldN.h || 56);
+        var pos = findFreePosition(g, center.x + (oldN.x - 100), center.y + (oldN.y - 50), w, h);
+        var newNode = {
+          id: newId, num: getNextNum(), text: oldN.text || '',
+          x: pos.x, y: pos.y, w: w, h: h,
+          customSize: oldN.type === 'page' ? false : !!oldN.customSize,
+          color: oldN.color || null, icon: oldN.icon || null,
+          type: oldN.type || null,
+          pageTitle: oldN.pageTitle || null,
+          pageTheme: oldN.pageTheme || null,
+          pageFontSize: oldN.pageFontSize || null,
+          pageAlign: oldN.pageAlign || null,
+          termMarks: oldN.termMarks ? JSON.parse(JSON.stringify(oldN.termMarks)) : null
+        };
+        if (oldN.child) newNode.child = cloneGraph(oldN.child);
+        g.nodes[newId] = newNode; newNodes.push(newNode);
+      }
+      for (var i = 0; i < archItem.fragment.edges.length; i++) {
+        var e = archItem.fragment.edges[i];
+        if (idMap[e.from] && idMap[e.to]) {
+          var ne = { from: idMap[e.from], to: idMap[e.to] };
+          if (e.style) ne.style = JSON.parse(JSON.stringify(e.style));
+          g.edges.push(ne);
+        }
+      }
+      library.archive = library.archive.filter(function(x) { return x.id !== archId; });
+      closeModal(); renumberAll(); render(); scheduleSave();
+      toast('⤴️ Достано из архива: ' + archItem.title);
+    }
+  };
+}
+
+// ===== Недавние блоки =====
+function pathStringFromIds(book, path) {
+  if (!book) return '';
+  var parts = [book.name];
+  var g = book.root;
+  for (var i = 0; i < (path || []).length; i++) {
+    var n = g && g.nodes ? g.nodes[path[i]] : null;
+    if (!n) break;
+    parts.push('§' + (n.num || '?'));
+    g = n.child;
+  }
+  return parts.join(' › ');
+}
+function openRecentPanel() {
+  var recs = library.recentBlocks || [];
+  var html = '<div class="modal-header"><h2>🕘 Недавние блоки</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>';
+  if (recs.length === 0) html += '<div class="search-empty">Пока нет недавно изменённых блоков</div>';
+  else {
+    for (var i = 0; i < recs.length; i++) {
+      var r = recs[i], book = library.books[r.bookId];
+      var bName = book ? book.name : (r.bookName || 'Раздел');
+      html += '<div class="recent-item" data-rec-idx="' + i + '">' +
+        '<div class="ri-title">#' + escapeHtml(r.num || '?') + ' · ' + escapeHtml(bName) + '</div>' +
+        '<div class="ri-preview">' + escapeHtml(r.preview || '') + '</div>' +
+        '<div class="ri-origin">📍 ' + escapeHtml(pathStringFromIds(book, r.path)) + '</div></div>';
+    }
+  }
+  openModal(html);
+  modalContent.onclick = function(e) {
+    if (e.target.dataset.act === 'close') { closeModal(); return; }
+    var item = e.target.closest('.recent-item');
+    if (item) {
+      var idx = parseInt(item.dataset.recIdx, 10);
+      var rec = library.recentBlocks && library.recentBlocks[idx];
+      if (rec) { closeModal(); jumpToRef(rec, true); }
+    }
+  };
+}
+
+// ===== 1.9.4 РИЧ-ТЕКСТ, МЕТКИ И РЕДАКТОР =====
+function extractPlainText(el) {
+  var out = '';
+  function walk(node) {
+    if (node.nodeType === 3) {
+      out += node.nodeValue;
+    } else if (node.nodeType === 1) {
+      if (node.tagName === 'BR') { out += '\n'; return; }
+      for (var i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i]);
+    }
+  }
+  walk(el);
+  return out.replace(/\u00a0/g, ' ');
+}
+
+function buildRichHtml(text, node) {
+  if (!text) return '';
+  var marks = (node && node.termMarks) ? node.termMarks : [];
+  if (!marks.length) return escapeHtml(text);
+
+  var lower = text.toLowerCase();
+  var candidates = [];
+  for (var i = 0; i < marks.length; i++) {
+    var term = (marks[i].term || '').trim();
+    if (!term) continue;
+    var tLow = term.toLowerCase();
+    var pos = 0;
+    while (true) {
+      var idx = lower.indexOf(tLow, pos);
+      if (idx === -1) break;
+      candidates.push({ start: idx, end: idx + term.length, markIdx: i, len: term.length });
+      pos = idx + term.length;
+    }
+  }
+  candidates.sort(function(a, b) {
+    if (a.start !== b.start) return a.start - b.start;
+    return b.len - a.len;
+  });
+  var chosen = [];
+  var lastEnd = 0;
+  for (var c = 0; c < candidates.length; c++) {
+    if (candidates[c].start >= lastEnd) {
+      chosen.push(candidates[c]);
+      lastEnd = candidates[c].end;
+    }
+  }
+  var html = '';
+  var cur = 0;
+  for (var k = 0; k < chosen.length; k++) {
+    var ch = chosen[k];
+    if (ch.start > cur) html += escapeHtml(text.slice(cur, ch.start));
+    html += '<span class="term-mark" data-mark-idx="' + ch.markIdx + '" contenteditable="false">' +
+      escapeHtml(text.slice(ch.start, ch.end)) + '</span>';
+    cur = ch.end;
+  }
+  if (cur < text.length) html += escapeHtml(text.slice(cur));
+  return html;
+}
+
+function getPagePlainText() {
+  if (pageMode.classList.contains('visible') && !pageCtx.pagesMode && pageCtx.node) {
+    return extractPlainText(pageEditor);
+  }
+  return (pageCtx.node && pageCtx.node.text) || '';
+}
+function syncEditorToNode() {
+  if (pageCtx.node && pageMode.classList.contains('visible') && !pageCtx.pagesMode) {
+    pageCtx.node.text = extractPlainText(pageEditor);
+    var titleInp = document.getElementById('pageTitleInput');
+    if (titleInp) pageCtx.node.pageTitle = titleInp.value;
+  }
+}
+function insertTextAtCursor(text) {
+  if (document.queryCommandSupported && document.queryCommandSupported('insertText')) {
+    document.execCommand('insertText', false, text);
+  } else {
+    var sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+      var range = sel.getRangeAt(0);
+      range.deleteContents();
+      var tn = document.createTextNode(text);
+      range.insertNode(tn);
+      range.setStartAfter(tn);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+}
+
+function findNodeInBook(book, nodeId) {
+  if (!book) return null;
+  var found = null;
+  (function walk(g, path) {
+    for (var id in g.nodes) {
+      if (id === nodeId) { found = { node: g.nodes[id], path: path.slice() }; return; }
+      if (g.nodes[id].child) walk(g.nodes[id].child, path.concat([id]));
+    }
+  })(book.root, []);
+  return found;
+}
+
+function renderEditorContent() {
+  if (!pageCtx.node) return;
+  var n = pageCtx.node;
+  var scrollTop = pageScrollWrap.scrollTop;
+  var html = buildRichHtml(n.text || '', n);
+  pageEditor.innerHTML = html;
+  if (pageCtx.pagesMode) {
+    buildScreenPages();
+  } else {
+    updatePageCounter();
+  }
+  pageScrollWrap.scrollTop = scrollTop;
+  hideSelectionBar();
+}
+
+function getEditorSelectionText() {
+  var sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return '';
+  var range = sel.getRangeAt(0);
+  if (!pageEditor.contains(range.commonAncestorContainer)) return '';
+  return sel.toString().trim();
+}
+
+function hideSelectionBar() {
+  pageSelectionBar.classList.remove('visible');
+}
+
+function updateSelectionBar() {
+  if (!pageMode.classList.contains('visible') || pageCtx.pagesMode) {
+    hideSelectionBar();
+    return;
+  }
+  var txt = getEditorSelectionText();
+  if (txt && txt.length <= 80) {
+    lastSelectedTerm = txt;
+    pageSelectionText.textContent = '«' + (txt.length > 24 ? txt.slice(0, 24) + '…' : txt) + '»';
+    pageSelectionBar.classList.add('visible');
+  } else {
+    hideSelectionBar();
+  }
+}
+
+// ===== Связывание термина с блоком =====
+function startLinkTermFromSelection() {
+  var txt = getEditorSelectionText() || lastSelectedTerm;
+  if (!txt || !txt.trim()) {
+    toast('Сначала выдели слово или фразу в тексте');
+    return;
+  }
+  syncEditorToNode();
+  openLinkTargetModal(txt.trim(), null);
+}
+
+function openLinkTargetModal(term, existingIdx) {
+  var html = '<div class="modal-header"><h2>🔗 Связать «' + escapeHtml(term) + '»</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>' +
+    '<p style="font-size:12px;color:#8fa3bb;margin:0 0 10px">Выбери блок, к которому будет вести эта метка (или создай новый блок для термина).</p>' +
+    '<input type="text" class="search-input" id="linkSearchInput" value="' + escapeHtml(term) + '" placeholder="Поиск по блокам...">' +
+    '<label class="search-opt"><input type="checkbox" id="linkAllBooks"> Искать во всех разделах</label>' +
+    '<div class="book-actions">' +
+    '<button class="tool" id="btnCreateTargetBlock" style="font-size:13px;padding:7px 12px">+ Создать новый блок «' + escapeHtml(term) + '»</button>' +
+    '</div>' +
+    '<div id="linkTargetResults"></div>';
+  openModal(html);
+
+  var input = document.getElementById('linkSearchInput');
+  var allCheck = document.getElementById('linkAllBooks');
+  var resultsBox = document.getElementById('linkTargetResults');
+
+  function runSearch() {
+    var q = input.value.trim().toLowerCase();
+    if (!q) { resultsBox.innerHTML = '<div class="search-empty">Введи слово для поиска</div>'; return; }
+    var books = allCheck.checked ? Object.values(library.books) : [currentBook()];
+    var results = [];
+    for (var b = 0; b < books.length; b++) {
+      var bk = books[b];
+      (function walk(g, path) {
+        for (var id in g.nodes) {
+          var n = g.nodes[id];
+          var hay = ((n.text || '') + ' ' + (n.pageTitle || '')).toLowerCase();
+          if (hay.indexOf(q) !== -1) {
+            if (pageCtx.node && bk.id === pageCtx.bookId && id === pageCtx.node.id) {
+              // пропускаем текущий блок
+            } else {
+              results.push({ book: bk, node: n, path: path.slice() });
+            }
+          }
+          if (n.child) walk(n.child, path.concat([id]));
+        }
+      })(bk.root, []);
+    }
+
+    if (results.length === 0) {
+      resultsBox.innerHTML = '<div class="search-empty">Совпадений нет. Можно создать новый блок кнопкой выше.</div>';
+      return;
+    }
+    var rHtml = '';
+    for (var i = 0; i < results.length && i < 50; i++) {
+      var r = results[i];
+      var disp = (r.node.pageTitle ? (r.node.pageTitle + ' · ') : '') + (r.node.text || '');
+      var pathJson = JSON.stringify(r.path).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+      rHtml += '<div class="link-target-item" data-book-id="' + r.book.id +
+        '" data-node-id="' + r.node.id + '" data-path="' + pathJson + '">' +
+        '<div class="sr-text">§' + (r.node.num || '?') + ' · ' + highlightMatch(disp, q) + '</div>' +
+        '<div class="sr-path">' + escapeHtml(pathString(r.book, r.path)) + '</div></div>';
+    }
+    resultsBox.innerHTML = rHtml;
+  }
+
+  input.addEventListener('input', runSearch);
+  allCheck.addEventListener('change', runSearch);
+  runSearch();
+  input.focus();
+
+  document.getElementById('btnCreateTargetBlock').onclick = function() {
+    var g = currentGraph();
+    var id = genId();
+    var pos = findFreePosition(g, 0, 0, 240, 56);
+    var newN = { id: id, num: getNextNum(), text: term, x: pos.x, y: pos.y, w: 240, h: 56 };
+    g.nodes[id] = newN;
+    applyTermMark(term, currentBook().id, state.path.slice(), id, existingIdx);
+    closeModal();
+    toast('Создан блок «' + term + '» и добавлена метка');
+  };
+
+  modalContent.onclick = function(e) {
+    if (e.target.closest('[data-act="close"]')) { closeModal(); return; }
+    var item = e.target.closest('.link-target-item');
+    if (item) {
+      var bid = item.dataset.bookId;
+      var nid = item.dataset.nodeId;
+      var pth = JSON.parse(item.dataset.path || '[]');
+      applyTermMark(term, bid, pth, nid, existingIdx);
+      closeModal();
+    }
+  };
+}
+
+function applyTermMark(term, targetBookId, targetPath, targetNodeId, existingIdx) {
+  var n = pageCtx.node;
+  if (!n) return;
+  if (!Array.isArray(n.termMarks)) n.termMarks = [];
+  var markObj = {
+    term: term,
+    targetBookId: targetBookId,
+    targetPath: targetPath.slice(),
+    targetNodeId: targetNodeId
+  };
+  if (existingIdx != null && n.termMarks[existingIdx]) {
+    n.termMarks[existingIdx] = markObj;
+  } else {
+    var foundIdx = -1;
+    for (var i = 0; i < n.termMarks.length; i++) {
+      if ((n.termMarks[i].term || '').toLowerCase() === term.toLowerCase()) {
+        foundIdx = i; break;
+      }
+    }
+    if (foundIdx !== -1) n.termMarks[foundIdx] = markObj;
+    else n.termMarks.push(markObj);
+  }
+  scheduleSave();
+  renderEditorContent();
+  var tb = library.books[targetBookId];
+  var tFound = findNodeInBook(tb, targetNodeId);
+  var targetNum = tFound ? (tFound.node.num || '?') : '?';
+  toast('🔗 Метка «' + term + '» → §' + targetNum);
+}
+
+// ===== Клик по метке =====
+function openMarkDetailsModal(idx) {
+  var n = pageCtx.node;
+  if (!n || !n.termMarks || !n.termMarks[idx]) return;
+  var mark = n.termMarks[idx];
+  var tb = library.books[mark.targetBookId];
+  var found = tb ? findNodeInBook(tb, mark.targetNodeId) : null;
+  var html = '<div class="modal-header"><h2>🏷 Метка «' + escapeHtml(mark.term) + '»</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>';
+  if (found && tb) {
+    var tNode = found.node;
+    var title = tNode.pageTitle || ((tNode.text || '').split('\n')[0] || 'Блок').slice(0, 40);
+    var prev = (tNode.text || '').trim().replace(/\s+/g, ' ');
+    if (prev.length > 120) prev = prev.slice(0, 120) + '…';
+    html += '<div class="archive-item">' +
+      '<div class="ai-title">§' + (tNode.num || '?') + ' · ' + escapeHtml(title) + '</div>' +
+      '<div class="ai-preview">' + escapeHtml(prev || '(без текста)') + '</div>' +
+      '<div class="ai-origin">📍 ' + escapeHtml(pathStringFromIds(tb, found.path)) + '</div>' +
+      '</div>';
+  } else {
+    html += '<div class="search-empty" style="color:#ff9b9b">Блок-цель не найден (возможно, удалён).</div>';
+  }
+  html += '<div class="book-actions">' +
+    (found ? '<button class="tool" id="mdGo" style="font-size:13px;padding:7px 12px">⤢ Перейти к блоку</button>' : '') +
+    '<button class="tool" id="mdReassign" style="font-size:13px;padding:7px 12px">🔗 Переназначить</button>' +
+    '<button class="tool" id="mdDelete" style="font-size:13px;padding:7px 12px;color:#ffb0b0">🗑 Удалить метку</button>' +
+    '</div>';
+  openModal(html);
+
+  var goBtn = document.getElementById('mdGo');
+  if (goBtn) goBtn.onclick = function() { closeModal(); goToMarkTarget(mark); };
+  document.getElementById('mdReassign').onclick = function() {
+    closeModal();
+    openLinkTargetModal(mark.term, idx);
+  };
+  document.getElementById('mdDelete').onclick = function() {
+    n.termMarks.splice(idx, 1);
+    closeModal();
+    renderEditorContent();
+    scheduleSave();
+    toast('Метка удалена');
+  };
+  modalContent.onclick = function(e) {
+    if (e.target.closest('[data-act="close"]')) closeModal();
+  };
+}
+
+function goToMarkTarget(mark) {
+  var tb = library.books[mark.targetBookId];
+  if (!tb) { toast('Раздел не найден'); return; }
+  var found = findNodeInBook(tb, mark.targetNodeId);
+  if (!found) { toast('Блок-цель не найден'); return; }
+  syncEditorToNode();
+  if (pageCtx.node) {
+    pageReturnCtx = {
+      bookId: pageCtx.bookId,
+      path: pageCtx.path.slice(),
+      nodeId: pageCtx.node.id,
+      scrollTop: pageScrollWrap.scrollTop
+    };
+    btnReturnPage.style.display = 'flex';
+  }
+  pageMode.classList.remove('visible');
+  pageSheet.classList.remove('visible');
+  hideSelectionBar();
+  saveView();
+  library.currentBookId = mark.targetBookId;
+  state.path = sanitizePath(tb, mark.targetPath);
+  var g = currentGraph();
+  view = g.view ? { x: g.view.x, y: g.view.y, z: g.view.z } : { x: 120, y: 120, z: 1 };
+  applyView();
+  render();
+  var target = g.nodes[mark.targetNodeId];
+  if (target) {
+    if (target.type === 'page') {
+      openPageMode(target);
+    } else {
+      selectNode(target.id);
+      centerOnNode(target.id);
+    }
+  }
+  scheduleSave();
+  toast('Переход к §' + (found.node.num || '?'));
+}
+
+function returnToPage() {
+  if (!pageReturnCtx) return;
+  var tb = library.books[pageReturnCtx.bookId];
+  if (!tb) { toast('Раздел не найден'); return; }
+  var found = findNodeInBook(tb, pageReturnCtx.nodeId);
+  if (!found) { toast('Исходный блок не найден'); pageReturnCtx = null; btnReturnPage.style.display='none'; return; }
+  saveView();
+  library.currentBookId = pageReturnCtx.bookId;
+  state.path = sanitizePath(tb, pageReturnCtx.path);
+  var g = currentGraph();
+  view = g.view ? { x: g.view.x, y: g.view.y, z: g.view.z } : { x: 120, y: 120, z: 1 };
+  applyView(); render();
+  var scroll = pageReturnCtx.scrollTop;
+  pageReturnCtx = null;
+  btnReturnPage.style.display = 'none';
+  openPageMode(found.node);
+  setTimeout(function() { pageScrollWrap.scrollTop = scroll; }, 30);
+}
+
+// ===== PAGE MODE функции =====
+function findPageBlocksInBook(book) {
+  var list = [];
+  (function walk(g, path) {
+    for (var id in g.nodes) {
+      var n = g.nodes[id];
+      if (n.type === 'page') list.push({ node: n, path: path.slice() });
+      if (n.child) walk(n.child, path.concat([id]));
+    }
+  })(book.root, []);
+  return list;
+}
+
+function openPageMode(n) {
+  if (!n) return;
+  if (pageCtx.node && pageCtx.node !== n) syncEditorToNode();
+  var book = currentBook();
+  pageCtx.node = n;
+  pageCtx.bookId = book.id;
+  pageCtx.path = state.path.slice();
+  pageCtx.pagesMode = false;
+  pageCtx.theme = n.pageTheme || 'dark';
+  pageCtx.fontSize = n.pageFontSize || 18;
+  pageCtx.align = n.pageAlign || 'left';
+  if (!Array.isArray(n.termMarks)) n.termMarks = [];
+
+  pageMode.className = 'visible theme-' + pageCtx.theme;
+  pageTitleBox.innerHTML = '<input id="pageTitleInput" type="text" placeholder="Название заметки..." value="' +
+    escapeHtml(n.pageTitle || '') + '">';
+  var titleInp = document.getElementById('pageTitleInput');
+  if (titleInp) {
+    titleInp.addEventListener('input', function() {
+      if (pageCtx.node) { pageCtx.node.pageTitle = titleInp.value; scheduleSave(); }
+    });
+    titleInp.addEventListener('keydown', function(ev) {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); titleInp.blur(); }
+    });
+  }
+  pageEditor.style.fontSize = pageCtx.fontSize + 'px';
+  pageEditor.style.textAlign = pageCtx.align;
+  pageMarkedView.style.fontSize = pageCtx.fontSize + 'px';
+  pageMarkedView.style.textAlign = pageCtx.align;
+  pageScrollWrap.classList.remove('pages-mode');
+  pageSheet.classList.remove('visible');
+  hideSelectionBar();
+  renderEditorContent();
+  buildPageSheet();
+  pageScrollWrap.scrollTop = 0;
+}
+
+function closePageMode() {
+  if (!pageCtx.node) return;
+  syncEditorToNode();
+  scheduleSave();
+  pageMode.classList.remove('visible');
+  pageSheet.classList.remove('visible');
+  hideSelectionBar();
+  pageCtx.node = null;
+  render();
+}
+
+function updatePageCounter() {
+  var text = getPagePlainText();
+  if (pageCtx.counterMode === 'words') pageCounter.textContent = countWords(text) + ' сл.';
+  else pageCounter.textContent = text.length + ' симв.';
+}
+
+function buildPageSheet() {
+  pageSheetGrid.innerHTML = '';
+  var items = [
+    { icon: 'Aa', label: 'Шрифт+', act: 'fontUp' },
+    { icon: 'Aa', label: 'Шрифт−', act: 'fontDown' },
+    { icon: '✏️', label: 'Заголовок', act: 'rename' },
+    { icon: '≡', label: 'Выравн.', act: 'align' },
+    { icon: '◐', label: 'Защита глаз', act: 'theme' },
+    { icon: pageCtx.counterMode === 'words' ? '123' : '🔤', label: 'Симв/Слова', act: 'counter' },
+    { icon: '⤒', label: 'Наверх', act: 'up' },
+    { icon: '⤓', label: 'Вниз', act: 'down' },
+    { icon: '🔗', label: 'Связать', act: 'linkTerm' },
+    { icon: '🏷', label: 'Метки', act: 'marksList' },
+    { icon: '📄', label: 'Страницы', act: 'pages' },
+    { icon: '‹', label: 'Пред. текст', act: 'prevPage' },
+    { icon: '›', label: 'След. текст', act: 'nextPage' },
+    { icon: '📊', label: 'Статистика', act: 'stats' }
+  ];
+  items.forEach(function(it) {
+    var b = document.createElement('button');
+    b.className = 'page-sheet-btn' + (it.act === 'pages' && pageCtx.pagesMode ? ' active' : '');
+    b.innerHTML = '<span class="ps-icon">' + it.icon + '</span><span>' + it.label + '</span>';
+    b.onclick = function() { handlePageSheetAction(it.act); };
+    pageSheetGrid.appendChild(b);
+  });
+}
+
+function getPageList() {
+  var book = library.books[pageCtx.bookId];
+  if (!book) return [];
+  return findPageBlocksInBook(book);
+}
+
+function navigatePageBlock(delta) {
+  var list = getPageList();
+  if (list.length === 0) return;
+  var idx = -1;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].node.id === pageCtx.node.id) { idx = i; break; }
+  }
+  if (idx === -1) return;
+  syncEditorToNode();
+  var nextIdx = (idx + delta + list.length) % list.length;
+  var target = list[nextIdx];
+  pageCtx.node = target.node;
+  pageCtx.path = target.path;
+  pageTitleBox.innerHTML = '<input id="pageTitleInput" type="text" placeholder="Название заметки..." value="' +
+    escapeHtml(target.node.pageTitle || '') + '">';
+  var titleInp = document.getElementById('pageTitleInput');
+  if (titleInp) {
+    titleInp.addEventListener('input', function() {
+      if (pageCtx.node) { pageCtx.node.pageTitle = titleInp.value; scheduleSave(); }
+    });
+    titleInp.addEventListener('keydown', function(ev) {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { ev.preventDefault(); titleInp.blur(); }
+    });
+  }
+  renderEditorContent();
+  pageScrollWrap.scrollTop = 0;
+  toast('Заметка #' + (target.node.num || '?'));
+}
+
+function openMarksListModal() {
+  var n = pageCtx.node;
+  if (!n) return;
+  var marks = n.termMarks || [];
+  var html = '<div class="modal-header"><h2>🏷 Метки в заметке</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>';
+  if (marks.length === 0) {
+    html += '<div class="search-empty">Меток пока нет. Выдели слово в тексте и нажми «🔗 Связать».</div>';
+  } else {
+    for (var i = 0; i < marks.length; i++) {
+      var m = marks[i];
+      var tb = library.books[m.targetBookId];
+      var found = tb ? findNodeInBook(tb, m.targetNodeId) : null;
+      var targetTitle = found ? ('§' + (found.node.num || '?') + ' · ' + ((found.node.pageTitle || found.node.text || '').split('\n')[0] || '').slice(0,30)) : 'цель удалена';
+      var targetPath = tb ? pathStringFromIds(tb, found ? found.path : []) : '';
+      html += '<div class="mark-item" data-mark-idx="' + i + '">' +
+        '<div class="mi-title">«' + escapeHtml(m.term) + '» → ' + escapeHtml(targetTitle) + '</div>' +
+        '<div class="mi-origin">📍 ' + escapeHtml(targetPath) + '</div>' +
+        '<div class="mi-actions">' +
+        (found ? '<button class="go">Перейти</button>' : '') +
+        '<button class="reassign">Переназначить</button>' +
+        '<button class="delete">Удалить</button>' +
+        '</div></div>';
+    }
+  }
+  openModal(html);
+  modalContent.onclick = function(e) {
+    if (e.target.closest('[data-act="close"]')) { closeModal(); return; }
+    var item = e.target.closest('.mark-item');
+    if (!item) return;
+    var idx = parseInt(item.dataset.markIdx, 10);
+    var mark = (n.termMarks || [])[idx];
+    if (!mark) return;
+    if (e.target.classList.contains('go')) {
+      closeModal(); goToMarkTarget(mark);
+    } else if (e.target.classList.contains('reassign')) {
+      closeModal(); openLinkTargetModal(mark.term, idx);
+    } else if (e.target.classList.contains('delete')) {
+      n.termMarks.splice(idx, 1);
+      closeModal(); renderEditorContent(); scheduleSave(); toast('Метка удалена');
+    }
+  };
+}
+
+function handlePageSheetAction(act) {
+  if (act === 'fontUp') {
+    pageCtx.fontSize = Math.min(28, pageCtx.fontSize + 2);
+    pageEditor.style.fontSize = pageCtx.fontSize + 'px';
+    pageMarkedView.style.fontSize = pageCtx.fontSize + 'px';
+    if (pageCtx.node) pageCtx.node.pageFontSize = pageCtx.fontSize;
+    scheduleSave();
+  } else if (act === 'fontDown') {
+    pageCtx.fontSize = Math.max(13, pageCtx.fontSize - 2);
+    pageEditor.style.fontSize = pageCtx.fontSize + 'px';
+    pageMarkedView.style.fontSize = pageCtx.fontSize + 'px';
+    if (pageCtx.node) pageCtx.node.pageFontSize = pageCtx.fontSize;
+    scheduleSave();
+  } else if (act === 'rename') {
+    pageSheet.classList.remove('visible');
+    var ti = document.getElementById('pageTitleInput');
+    if (ti) { ti.focus(); ti.select(); }
+  } else if (act === 'align') {
+    var order = ['left', 'justify', 'center'];
+    var idx = order.indexOf(pageCtx.align);
+    pageCtx.align = order[(idx + 1) % order.length];
+    pageEditor.style.textAlign = pageCtx.align;
+    pageMarkedView.style.textAlign = pageCtx.align;
+    if (pageCtx.node) pageCtx.node.pageAlign = pageCtx.align;
+    scheduleSave();
+    toast('Выравнивание: ' + pageCtx.align);
+  } else if (act === 'theme') {
+    var themes = ['dark', 'sepia', 'green', 'night'];
+    var ti2 = themes.indexOf(pageCtx.theme);
+    pageCtx.theme = themes[(ti2 + 1) % themes.length];
+    pageMode.className = 'visible theme-' + pageCtx.theme;
+    if (pageCtx.node) pageCtx.node.pageTheme = pageCtx.theme;
+    scheduleSave();
+  } else if (act === 'counter') {
+    pageCtx.counterMode = pageCtx.counterMode === 'chars' ? 'words' : 'chars';
+    updatePageCounter();
+  } else if (act === 'up') {
+    pageScrollWrap.scrollTo({ top: 0, behavior: 'smooth' });
+  } else if (act === 'down') {
+    pageScrollWrap.scrollTo({ top: pageScrollWrap.scrollHeight, behavior: 'smooth' });
+  } else if (act === 'linkTerm') {
+    pageSheet.classList.remove('visible');
+    startLinkTermFromSelection();
+  } else if (act === 'marksList') {
+    pageSheet.classList.remove('visible');
+    openMarksListModal();
+  } else if (act === 'pages') {
+    pageCtx.pagesMode = !pageCtx.pagesMode;
+    pageScrollWrap.classList.toggle('pages-mode', pageCtx.pagesMode);
+    if (pageCtx.pagesMode) {
+      syncEditorToNode();
+      buildScreenPages();
+      hideSelectionBar();
+    } else {
+      renderEditorContent();
+    }
+  } else if (act === 'prevPage') {
+    navigatePageBlock(-1);
+  } else if (act === 'nextPage') {
+    navigatePageBlock(1);
+  } else if (act === 'stats') {
+    var text = getPagePlainText();
+    openModal('<div class="modal-header"><h2>📊 Статистика заметки</h2><button class="modal-close" data-act="close">×</button></div>' +
+      '<p style="font-size:14px;line-height:1.7">Символов: <b>' + text.length + '</b><br>' +
+      'Слов: <b>' + countWords(text) + '</b><br>' +
+      'Абзацев: <b>' + (text.split(/\n+/).filter(Boolean).length) + '</b><br>' +
+      'Время чтения (≈200 сл/мин): <b>' + Math.max(1, Math.round(countWords(text) / 200)) + ' мин.</b></p>');
+    modalContent.onclick = function(e) { if (e.target.closest('[data-act="close"]')) closeModal(); };
+  }
+  buildPageSheet();
+}
+
+function buildScreenPages() {
+  var text = getPagePlainText();
+  var chunks = text.split(/\n---\n/);
+  if (chunks.length <= 1) {
+    chunks = [];
+    var paras = text.split(/\n+/);
+    var cur = '';
+    for (var i = 0; i < paras.length; i++) {
+      if ((cur + paras[i]).length > 1200 && cur) { chunks.push(cur); cur = paras[i]; }
+      else cur += (cur ? '\n\n' : '') + paras[i];
+    }
+    if (cur) chunks.push(cur);
+  }
+  pageCtx.screenPages = chunks.length ? chunks : [''];
+  if (pageCtx.screenPage >= pageCtx.screenPages.length) pageCtx.screenPage = 0;
+  showScreenPage();
+}
+function showScreenPage() {
+  var txt = pageCtx.screenPages[pageCtx.screenPage] || '';
+  pageMarkedView.innerHTML = buildRichHtml(txt, pageCtx.node);
+  var ind = document.getElementById('screenPageIndicator');
+  if (ind) ind.textContent = (pageCtx.screenPage + 1) + ' / ' + pageCtx.screenPages.length;
+}
+document.getElementById('prevScreenPage').addEventListener('click', function() {
+  if (pageCtx.screenPage > 0) { pageCtx.screenPage--; showScreenPage(); }
+});
+document.getElementById('nextScreenPage').addEventListener('click', function() {
+  if (pageCtx.screenPage < pageCtx.screenPages.length - 1) { pageCtx.screenPage++; showScreenPage(); }
+});
+document.getElementById('pageScrollUp').addEventListener('click', function() {
+  pageScrollWrap.scrollTo({ top: 0, behavior: 'smooth' });
+});
+document.getElementById('pageScrollDown').addEventListener('click', function() {
+  pageScrollWrap.scrollTo({ top: pageScrollWrap.scrollHeight, behavior: 'smooth' });
+});
+
+// События редактора
+pageEditor.addEventListener('input', function() {
+  if (pageCtx.node) {
+    pageCtx.node.text = extractPlainText(pageEditor);
+    recordEdit(pageCtx.node);
+    scheduleSave();
+  }
+  updatePageCounter();
+});
+pageEditor.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    insertTextAtCursor('\n');
+    syncEditorToNode();
+    updatePageCounter();
+    scheduleSave();
+  }
+});
+pageEditor.addEventListener('paste', function(e) {
+  e.preventDefault();
+  var text = (e.clipboardData || window.clipboardData).getData('text/plain');
+  insertTextAtCursor(text);
+  syncEditorToNode();
+  updatePageCounter();
+  scheduleSave();
+});
+pageEditor.addEventListener('click', function(e) {
+  var markEl = e.target.closest('.term-mark');
+  if (!markEl) return;
+  e.preventDefault();
+  e.stopPropagation();
+  var idx = parseInt(markEl.dataset.markIdx, 10);
+  openMarkDetailsModal(idx);
+});
+pageMarkedView.addEventListener('click', function(e) {
+  var markEl = e.target.closest('.term-mark');
+  if (!markEl) return;
+  e.preventDefault();
+  e.stopPropagation();
+  var idx = parseInt(markEl.dataset.markIdx, 10);
+  openMarkDetailsModal(idx);
+});
+
+pageCounter.addEventListener('click', function() {
+  pageCtx.counterMode = pageCtx.counterMode === 'chars' ? 'words' : 'chars';
+  updatePageCounter();
+});
+pageBack.addEventListener('click', closePageMode);
+pageMenuBtn.addEventListener('click', function() {
+  pageSheet.classList.toggle('visible');
+  buildPageSheet();
+});
+pageSheetClose.addEventListener('click', function() { pageSheet.classList.remove('visible'); });
+pageLinkSelectionBtn.addEventListener('pointerdown', function(e) { e.preventDefault(); });
+pageLinkSelectionBtn.addEventListener('mousedown', function(e) { e.preventDefault(); });
+pageLinkSelectionBtn.addEventListener('click', function(e) {
+  e.preventDefault();
+  startLinkTermFromSelection();
+});
+document.addEventListener('selectionchange', function() {
+  if (pageMode.classList.contains('visible') && !pageCtx.pagesMode) {
+    updateSelectionBar();
+  }
+});
+pageEditor.addEventListener('mouseup', function(){ setTimeout(updateSelectionBar, 10); });
+pageEditor.addEventListener('touchend', function(){ setTimeout(updateSelectionBar, 10); });
+pageEditor.addEventListener('keyup', function(){ updateSelectionBar(); });
+
+// ===== Жесты полотна =====
+viewport.addEventListener('pointerdown', function(e) {
+  if (e.target.closest && (e.target.closest('.node') || e.target.closest('.edge-hit'))) return;
+  if (e.button !== undefined && e.button !== 0) return;
+  try { viewport.setPointerCapture(e.pointerId); } catch(ex) {}
+  canvasPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+  var keys = Object.keys(canvasPointers);
+  if (keys.length === 1) {
+    if (isSelectMode) {
+      selBoxStart = { x: e.clientX, y: e.clientY };
+      selBox.style.display = 'block';
+      selBox.style.left = e.clientX + 'px'; selBox.style.top = e.clientY + 'px';
+      selBox.style.width = '0px'; selBox.style.height = '0px';
+      panState = null;
+    } else {
+      panState = { x: e.clientX, y: e.clientY, ox: view.x, oy: view.y };
+      selectNode(null); deselectEdge();
+    }
+    pinchState = null;
+  } else if (keys.length === 2) {
+    var p1 = canvasPointers[keys[0]], p2 = canvasPointers[keys[1]];
+    pinchState = {
+      dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
+      cx: (p1.x + p2.x) / 2, cy: (p1.y + p2.y) / 2,
+      ox: view.x, oy: view.y, oz: view.z
+    };
+    panState = null; selBoxStart = null; selBox.style.display = 'none';
+  }
+});
+viewport.addEventListener('pointermove', function(e) {
+  if (!canvasPointers[e.pointerId]) return;
+  canvasPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+  var keys = Object.keys(canvasPointers);
+  if (keys.length === 1 && panState) {
+    view.x = panState.ox + e.clientX - panState.x;
+    view.y = panState.oy + e.clientY - panState.y;
+    applyView();
+  } else if (keys.length === 1 && selBoxStart) {
+    var x1 = Math.min(selBoxStart.x, e.clientX), y1 = Math.min(selBoxStart.y, e.clientY);
+    var w = Math.abs(e.clientX - selBoxStart.x), h = Math.abs(e.clientY - selBoxStart.y);
+    selBox.style.left = x1 + 'px'; selBox.style.top = y1 + 'px';
+    selBox.style.width = w + 'px'; selBox.style.height = h + 'px';
+    var g = currentGraph();
+    var p1 = toWorld(x1, y1), p2 = toWorld(x1 + w, y1 + h);
+    for (var id in g.nodes) {
+      var n = g.nodes[id];
+      if (!(p1.x > n.x + n.w || p2.x < n.x || p1.y > n.y + n.h || p2.y < n.y)) {
+        if (!selectedNodes.has(id)) {
+          selectedNodes.add(id);
+          if (elMap[id]) elMap[id].classList.add('multi-sel');
+        }
+      }
+    }
+    updateMultiTools();
+  } else if (keys.length === 2 && pinchState) {
+    var p1b = canvasPointers[keys[0]], p2b = canvasPointers[keys[1]];
+    var dist = Math.hypot(p2b.x - p1b.x, p2b.y - p1b.y);
+    var cx = (p1b.x + p2b.x) / 2, cy = (p1b.y + p2b.y) / 2;
+    var k = dist / pinchState.dist;
+    var nz = Math.min(3, Math.max(0.25, pinchState.oz * k));
+    var r = viewport.getBoundingClientRect();
+    var sx = pinchState.cx - r.left, sy = pinchState.cy - r.top;
+    var wx = (sx - pinchState.ox) / pinchState.oz;
+    var wy = (sy - pinchState.oy) / pinchState.oz;
+    var mx = cx - r.left, my = cy - r.top;
+    view.z = nz; view.x = mx - wx * nz; view.y = my - wy * nz;
+    applyView();
+  }
+});
+function endCanvasPointer(e) {
+  if (!canvasPointers[e.pointerId]) return;
+  delete canvasPointers[e.pointerId];
+  var keys = Object.keys(canvasPointers);
+  if (keys.length === 0) {
+    panState = null; pinchState = null;
+    if (selBoxStart) { selBox.style.display = 'none'; selBoxStart = null; }
+  } else if (keys.length === 1) {
+    var p = canvasPointers[keys[0]];
+    panState = { x: p.x, y: p.y, ox: view.x, oy: view.y };
+    pinchState = null;
+  }
+}
+viewport.addEventListener('pointerup', endCanvasPointer);
+viewport.addEventListener('pointercancel', endCanvasPointer);
+
+if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) {
+  viewport.addEventListener('dblclick', function(e) {
+    if (isSelectMode) return;
+    if (e.target.closest && (e.target.closest('.node') || e.target.closest('.edge-hit'))) return;
+    var p = toWorld(e.clientX, e.clientY);
+    createNode(p.x - 110, p.y - 28);
+  });
+}
+viewport.addEventListener('wheel', function(e) {
+  e.preventDefault();
+  var r = viewport.getBoundingClientRect();
+  var mx = e.clientX - r.left, my = e.clientY - r.top;
+  var k = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+  var nz = Math.min(3, Math.max(0.25, view.z * k));
+  var f = nz / view.z;
+  view.x = mx - (mx - view.x) * f;
+  view.y = my - (my - view.y) * f;
+  view.z = nz;
+  applyView();
+}, { passive: false });
+viewport.addEventListener('contextmenu', function(e) {
+  if (e.target.closest && e.target.closest('textarea')) return;
+  e.preventDefault();
+});
+
+// ===== Клавиатура =====
+document.addEventListener('keydown', function(e) {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' || e.target.isContentEditable) return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'c') { e.preventDefault(); copySelection(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key === 'v' && clipboard) { e.preventDefault(); pasteBlock(); }
+  else if (e.key === 'Delete') {
+    if (selectedEdge) {
+      e.preventDefault();
+      var g = currentGraph();
+      g.edges = g.edges.filter(function(ed) { return ed !== selectedEdge; });
+      var els = edgeEls.get(selectedEdge);
+      if (els) { els.hit.remove(); els.vis.remove(); }
+      edgeEls.delete(selectedEdge); deselectEdge(); scheduleSave(); toast('Линия удалена');
+    } else if (selected) { e.preventDefault(); deleteNode(selected); }
+  } else if (e.key === 'Escape') {
+    if (pageMode.classList.contains('visible')) {
+      if (modalOverlay.classList.contains('visible')) closeModal();
+      else if (pageSheet.classList.contains('visible')) pageSheet.classList.remove('visible');
+      else closePageMode();
+    }
+    else if (modalOverlay.classList.contains('visible')) closeModal();
+    else if (selectedEdge) deselectEdge();
+    else if (isSelectMode) toggleSelectMode();
+    else if (pinnedPopup.classList.contains('visible')) pinnedPopup.classList.remove('visible');
+    else selectNode(null);
+  }
+});
+
+// ===== Кнопки =====
+document.getElementById('fab').addEventListener('click', function() {
+  var r = viewport.getBoundingClientRect();
+  var p = toWorld(r.left + r.width / 2, r.top + r.height * 0.32);
+  createNode(p.x - 110, p.y - 28);
+});
+
+var colorDots = blockTools.querySelectorAll('.color-dot');
+for (var ci = 0; ci < colorDots.length; ci++) {
+  (function(dot) {
+    dot.addEventListener('click', function() {
+      if (!selected) return;
+      var g = currentGraph();
+      var n = g.nodes[selected];
+      if (!n) return;
+      var c = dot.dataset.color;
+      n.color = (n.color === c) ? null : c;
+      var el = elMap[selected];
+      if (el) {
+        if (n.color) el.dataset.color = n.color; else delete el.dataset.color;
+      }
+      updateToolsBar(); scheduleSave();
+    });
+  })(colorDots[ci]);
+}
+document.getElementById('btnCopy').addEventListener('click', function() { if (selected) copySelection(); });
+document.getElementById('btnDelete').addEventListener('click', function() { if (selected) deleteNode(selected); });
+
+document.getElementById('btnPageToggle').addEventListener('click', function() {
+  if (!selected) return;
+  var g = currentGraph();
+  var n = g.nodes[selected];
+  if (!n) return;
+  if (n.type === 'page') {
+    delete n.type;
+    n.w = 240; n.h = 56; delete n.customSize;
+  } else {
+    n.type = 'page';
+    n.w = 252; n.h = 84; n.customSize = false;
+  }
+  scheduleSave(); render(); selectNode(n.id);
+  toast(n.type === 'page' ? '📄 Режим текста / заметки включён' : 'Обычный блок');
+});
+
+document.getElementById('btnPageOpen').addEventListener('click', function() {
+  if (!selected) return;
+  var g = currentGraph();
+  var n = g.nodes[selected];
+  if (n && n.type === 'page') openPageMode(n);
+});
+
+document.getElementById('btnMultiArchive').addEventListener('click', archiveSelection);
+document.getElementById('btnMultiCopy').addEventListener('click', copySelection);
+document.getElementById('btnMultiCancel').addEventListener('click', toggleSelectMode);
+document.getElementById('btnSelectMode').addEventListener('click', toggleSelectMode);
+
+document.getElementById('emojiFilterPillClose').addEventListener('click', function() {
+  setEmojiFilter(null); toast('Фильтр сброшен');
+});
+emojiFilterNestedBtn.addEventListener('click', function(e) {
+  e.stopPropagation();
+  if (!activeEmojiFilter) return;
+  var matches = findHiddenEmojiMatches(activeEmojiFilter);
+  openEmojiMatchesModal(activeEmojiFilter, matches);
+});
+
+btnPinned.addEventListener('click', function(e) {
+  e.stopPropagation();
+  pinnedPopup.classList.toggle('visible');
+  if (pinnedPopup.classList.contains('visible')) updatePinnedUI();
+});
+document.getElementById('pinnedPopupClear').addEventListener('click', function(e) {
+  e.stopPropagation(); setEmojiFilter(null);
+  pinnedPopup.classList.remove('visible'); toast('Фильтр сброшен');
+});
+pinnedPopup.addEventListener('click', function(e) { e.stopPropagation(); });
+
+btnReturnPage.addEventListener('click', function() {
+  returnToPage();
+});
+
+// ===== Пикер эмодзи =====
+function buildIconPicker() {
+  var grid = document.getElementById('iconGrid');
+  grid.innerHTML = '';
+  for (var i = 0; i < ICON_KEYS.length; i++) {
+    var key = ICON_KEYS[i];
+    var b = document.createElement('button');
+    b.className = 'icon-opt';
+    b.dataset.icon = key;
+    b.textContent = ICONS[key];
+    b.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (!selected) return;
+      var g = currentGraph();
+      var n = g.nodes[selected];
+      if (!n) return;
+      var k = this.dataset.icon;
+      n.icon = (n.icon === k) ? null : k;
+      scheduleSave(); render(); selectNode(selected);
+      iconPicker.classList.remove('visible');
+    });
+    grid.appendChild(b);
+  }
+}
+document.getElementById('btnIcon').addEventListener('click', function(e) {
+  e.stopPropagation();
+  var willOpen = !iconPicker.classList.contains('visible');
+  iconPicker.classList.toggle('visible');
+  if (willOpen) {
+    var input = document.getElementById('customEmojiInput');
+    input.value = '';
+    if (selected) {
+      var g = currentGraph();
+      var n = g.nodes[selected];
+      if (n) {
+        var cur = resolveIcon(n.icon);
+        var opts = iconPicker.querySelectorAll('.icon-opt');
+        for (var i = 0; i < opts.length; i++) {
+          opts[i].classList.toggle('active', ICONS[opts[i].dataset.icon] === cur);
+        }
+      }
+    }
+  }
+});
+document.getElementById('customEmojiApply').addEventListener('click', function(e) {
+  e.stopPropagation();
+  if (!selected) return;
+  var raw = document.getElementById('customEmojiInput').value.trim();
+  if (!raw) return;
+  var arr = Array.from ? Array.from(raw) : raw.split('');
+  var emoji = arr[0] || raw;
+  var g = currentGraph();
+  var n = g.nodes[selected];
+  if (!n) return;
+  n.icon = emoji;
+  scheduleSave(); render(); selectNode(selected);
+  iconPicker.classList.remove('visible');
+});
+document.getElementById('customEmojiInput').addEventListener('keydown', function(e) {
+  e.stopPropagation();
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('customEmojiApply').click(); }
+});
+document.getElementById('iconClearBtn').addEventListener('click', function(e) {
+  e.stopPropagation();
+  if (!selected) return;
+  var g = currentGraph();
+  var n = g.nodes[selected];
+  if (!n) return;
+  n.icon = null;
+  scheduleSave(); render(); selectNode(selected);
+  iconPicker.classList.remove('visible');
+});
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('#iconPicker') && !e.target.closest('#btnIcon')) iconPicker.classList.remove('visible');
+  if (!e.target.closest('#pinnedPopup') && !e.target.closest('#btnPinned')) pinnedPopup.classList.remove('visible');
+  if (!e.target.closest('#edgePopup') && !e.target.closest('.edge-hit')) {
+    if (selectedEdge) deselectEdge();
+  }
+});
+
+// ===== Модалки =====
+function openModal(html) {
+  modalContent.innerHTML = html;
+  modalOverlay.classList.add('visible');
+}
+function closeModal() {
+  modalOverlay.classList.remove('visible');
+  modalContent.innerHTML = '';
+  modalContent.onclick = null;
+  modalContent.onchange = null;
+}
+modalOverlay.addEventListener('click', function(e) {
+  if (e.target === modalOverlay) closeModal();
+});
+
+// ===== Разделы (бывшие Книги) =====
+function bookStats(book) {
+  var count = 0, chars = 0;
+  (function walk(g) {
+    for (var id in g.nodes) {
+      count++; chars += (g.nodes[id].text || '').length;
+      if (g.nodes[id].child) walk(g.nodes[id].child);
+    }
+  })(book.root);
+  return { count: count, chars: chars };
+}
+function openBooksPanel(initialFilter) {
+  var currentFilter = initialFilter || 'all';
+  function renderBooksModal() {
+    var tabsHtml = '<div class="status-tabs">';
+    var tabDefs = [
+      { k: 'all', label: 'Все' }, { k: 'progress', label: '🔵 В работе' },
+      { k: 'done', label: '✅ Завершено' }, { k: 'frozen', label: '❄️ Заморожено' },
+      { k: 'abandoned', label: '🗑 Брошено' }
+    ];
+    tabDefs.forEach(function(t) {
+      tabsHtml += '<button class="status-tab' + (currentFilter === t.k ? ' active' : '') +
+        '" data-filter="' + t.k + '">' + t.label + '</button>';
+    });
+    tabsHtml += '</div>';
+    var html = '<div class="modal-header"><h2>🗂 Разделы</h2>' +
+      '<button class="modal-close" data-act="close">×</button></div>' +
+      '<div class="book-actions"><button class="tool" data-act="new" style="font-size:13px;padding:7px 12px">+ Новый раздел</button></div>' +
+      tabsHtml;
+    var ids = Object.keys(library.books);
+    var shown = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var b = library.books[ids[i]];
+      var stKey = statusOf(b);
+      if (currentFilter !== 'all' && stKey !== currentFilter) continue;
+      shown++;
+      var cur = (ids[i] === library.currentBookId);
+      var st = bookStats(b);
+      html += '<div class="book-item' + (cur ? ' current' : '') + ' status-' + stKey + '" data-book="' + ids[i] + '">' +
+        '<div class="book-name">' + escapeHtml(b.name) +
+        '<span class="book-meta">' + st.count + ' блоков · ' + st.chars + ' символов</span></div>' +
+        '<select class="status-select" data-book="' + ids[i] + '" title="Статус раздела">';
+      Object.keys(BOOK_STATUSES).forEach(function(k) {
+        html += '<option value="' + k + '"' + (k === stKey ? ' selected' : '') + '>' +
+          BOOK_STATUSES[k].icon + ' ' + BOOK_STATUSES[k].label + '</option>';
+      });
+      html += '</select>' +
+        '<button data-act="rename" data-book="' + ids[i] + '" title="Переименовать">✏️</button>' +
+        (ids.length > 1 ? '<button data-act="delete" data-book="' + ids[i] + '" title="Удалить">🗑</button>' : '') +
+        '</div>';
+    }
+    if (shown === 0) html += '<div class="search-empty">Разделов с таким статусом нет</div>';
+    openModal(html);
+    modalContent.onclick = function(e) {
+      var filterBtn = e.target.closest('.status-tab');
+      if (filterBtn) { currentFilter = filterBtn.dataset.filter; renderBooksModal(); return; }
+      if (e.target.closest('.status-select')) return;
+      var act = e.target.dataset.act;
+      if (act === 'close') { closeModal(); return; }
+      if (act === 'new') { createNewBook(); return; }
+      var bookId = e.target.dataset.book;
+      if (act === 'rename' && bookId) {
+        var b = library.books[bookId];
+        var name = prompt('Новое название раздела:', b.name);
+        if (name && name.trim()) { b.name = name.trim(); scheduleSave(); renderBooksModal(); updateCrumbs(); }
+        return;
+      }
+      if (act === 'delete' && bookId) {
+        if (Object.keys(library.books).length <= 1) return;
+        var bb = library.books[bookId];
+        if (!confirm('Удалить раздел «' + bb.name + '»?')) return;
+        delete library.books[bookId];
+        if (library.currentBookId === bookId) {
+          library.currentBookId = Object.keys(library.books)[0];
+          state.path = [];
+          var nb = currentBook();
+          view = nb.root.view ? { x: nb.root.view.x, y: nb.root.view.y, z: nb.root.view.z } : { x:120,y:120,z:1 };
+          applyView(); render(); updatePinnedUI();
+        }
+        scheduleSave(); renderBooksModal(); return;
+      }
+      var item = e.target.closest('.book-item');
+      if (item && item.dataset.book) {
+        var targetId = item.dataset.book;
+        closeModal();
+        if (targetId !== library.currentBookId) switchBook(targetId);
+      }
+    };
+    modalContent.onchange = function(e) {
+      if (e.target.classList.contains('status-select')) {
+        var bid = e.target.dataset.book, bk = library.books[bid];
+        if (bk) { bk.status = e.target.value; scheduleSave(); updateCrumbs(); renderBooksModal(); }
+      }
+    };
+  }
+  renderBooksModal();
+}
+function createNewBook() {
+  saveView();
+  var id = genBookId();
+  library.books[id] = {
+    id: id, name: 'Раздел ' + (Object.keys(library.books).length + 1),
+    root: newGraph(), nextNum: 1, status: 'progress', pinnedEmojis: []
+  };
+  library.currentBookId = id; state.path = [];
+  view = { x: 120, y: 120, z: 1 };
+  applyView(); render(); scheduleSave(); closeModal(); updatePinnedUI();
+  toast('🗂 Раздел создан');
+}
+function switchBook(bookId) {
+  if (!library.books[bookId]) return;
+  saveView(); library.currentBookId = bookId; state.path = [];
+  var book = currentBook();
+  view = book.root.view ? { x: book.root.view.x, y: book.root.view.y, z: book.root.view.z } : { x:120,y:120,z:1 };
+  setEmojiFilter(null); applyView(); render(); scheduleSave(); updatePinnedUI();
+}
+
+// ===== Импорт / Экспорт =====
+function exportCurrentBook() {
+  var book = currentBook();
+  if (!book) return;
+  var data = {
+    format: 'plot-blueprint-book', version: 194, name: book.name, status: book.status,
+    pinnedEmojis: book.pinnedEmojis || [], nextNum: book.nextNum, root: book.root
+  };
+  var blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = book.name.replace(/[\\/:*?"<>|]/g, '_') + '.json';
+  a.click();
+  setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+  toast('📤 Экспорт раздела: ' + book.name);
+}
+fileInput.addEventListener('change', function(e) {
+  var f = e.target.files[0];
+  if (!f) return;
+  fileInput.value = '';
+  var reader = new FileReader();
+  reader.onload = function() {
+    try {
+      var data = JSON.parse(reader.result);
+      if (data.format === 'plot-blueprint-book' && data.root) {
+        var id = genBookId();
+        library.books[id] = {
+          id: id, name: data.name || f.name.replace(/\.json$/, ''),
+          root: data.root, nextNum: data.nextNum || 1,
+          status: BOOK_STATUSES[data.status] ? data.status : 'progress',
+          pinnedEmojis: Array.isArray(data.pinnedEmojis) ? data.pinnedEmojis.slice() : []
+        };
+        library.currentBookId = id; state.path = [];
+        view = { x: 120, y: 120, z: 1 }; setEmojiFilter(null);
+        applyView(); render(); scheduleSave(); updatePinnedUI(); toast('📥 Раздел импортирован');
+      } else if (data.books) {
+        var count = 0;
+        for (var bid in data.books) {
+          var nid = genBookId();
+          library.books[nid] = data.books[bid]; library.books[nid].id = nid;
+          if (!BOOK_STATUSES[library.books[nid].status]) library.books[nid].status = 'progress';
+          if (!Array.isArray(library.books[nid].pinnedEmojis)) library.books[nid].pinnedEmojis = [];
+          count++;
+        }
+        if (data.archive && Array.isArray(data.archive)) library.archive = library.archive.concat(data.archive);
+        scheduleSave(); render(); updatePinnedUI(); toast('📥 Импортировано разделов: ' + count);
+      } else if (data.nodes && data.edges) {
+        var bid2 = genBookId();
+        library.books[bid2] = {
+          id: bid2, name: f.name.replace(/\.json$/, '') || 'Импорт',
+          root: data, nextNum: 1, status: 'progress', pinnedEmojis: []
+        };
+        library.currentBookId = bid2; state.path = [];
+        view = data.view ? { x: data.view.x, y: data.view.y, z: data.view.z } : { x:120,y:120,z:1 };
+        setEmojiFilter(null); applyView(); render(); scheduleSave(); updatePinnedUI(); toast('📥 Импортировано');
+      } else throw new Error('Неизвестный формат');
+    } catch (err) { alert('Ошибка: ' + err.message); }
+  };
+  reader.readAsText(f);
+});
+
+// ===== Поиск =====
+function collectEmojiStatsFromGraph(rootGraph) {
+  var stats = {};
+  (function walk(g) {
+    for (var id in g.nodes) {
+      var n = g.nodes[id];
+      var ic = resolveIcon(n.icon);
+      if (ic) { if (!stats[ic]) stats[ic] = { emoji: ic, count: 0 }; stats[ic].count++; }
+      if (n.child) walk(n.child);
+    }
+  })(rootGraph);
+  return stats;
+}
+
+function openSearchPanel() {
+  var defaultScope = state.path.length > 0 ? 'branch' : 'book';
+  var currentScope = defaultScope;
+  var html = '<div class="modal-header"><h2>🔍 Поиск</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>' +
+    '<input type="text" class="search-input" id="searchInput" placeholder="Слово, фраза или номер блока (#42)..." autocomplete="off">' +
+    '<div class="scope-tabs" id="scopeTabs">' +
+    '<button class="scope-tab" data-scope="branch">🌿 Эта ветка</button>' +
+    '<button class="scope-tab" data-scope="book">📖 Весь раздел</button>' +
+    '<button class="scope-tab" data-scope="all">🗂 Все разделы</button>' +
+    '</div>' +
+    '<div id="emojiChips" class="emoji-chips"></div>' +
+    '<button id="btnHighlightEmoji" class="search-highlight-btn" style="display:none">✨ Подсветить на полотне</button>' +
+    '<div id="searchResults"><div class="search-empty">Введи запрос или выбери эмодзи</div></div>';
+  openModal(html);
+
+  var input = document.getElementById('searchInput');
+  var scopeTabs = document.getElementById('scopeTabs');
+  var chipsBox = document.getElementById('emojiChips');
+  var highlightBtn = document.getElementById('btnHighlightEmoji');
+  var currentEmoji = activeEmojiFilter || null;
+
+  function updateScopeTabsUI() {
+    var btns = scopeTabs.querySelectorAll('.scope-tab');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('active', btns[i].dataset.scope === currentScope);
+    if (state.path.length === 0) scopeTabs.querySelector('[data-scope="branch"]').textContent = '🌿 Это древо';
+  }
+  function getSearchTargets() {
+    if (currentScope === 'all') {
+      return Object.values(library.books).map(function(b) { return { book: b, graph: b.root, basePath: [] }; });
+    }
+    var book = currentBook();
+    if (!book) return [];
+    if (currentScope === 'branch' && state.path.length > 0) {
+      return [{ book: book, graph: currentGraph(), basePath: state.path.slice() }];
+    }
+    return [{ book: book, graph: book.root, basePath: [] }];
+  }
+  function rebuildChips() {
+    var targets = getSearchTargets();
+    var stats = {};
+    for (var i = 0; i < targets.length; i++) {
+      var st = collectEmojiStatsFromGraph(targets[i].graph);
+      for (var k in st) {
+        if (!stats[k]) stats[k] = { emoji: k, count: 0 };
+        stats[k].count += st[k].count;
+      }
+    }
+    var pinned = getBookPinned();
+    var keySet = {};
+    Object.keys(stats).forEach(function(k) { keySet[k] = true; });
+    if (currentScope !== 'all') pinned.forEach(function(k) { keySet[k] = true; });
+    var keys = Object.keys(keySet);
+    keys.sort(function(a, b) {
+      var pa = pinned.indexOf(a), pb = pinned.indexOf(b);
+      if (pa !== -1 || pb !== -1) {
+        if (pa === -1) return 1;
+        if (pb === -1) return -1;
+        return pa - pb;
+      }
+      return (stats[b] ? stats[b].count : 0) - (stats[a] ? stats[a].count : 0);
+    });
+    chipsBox.innerHTML = '';
+    if (keys.length === 0) { chipsBox.innerHTML = '<span style="font-size:12px;color:#6c7c92">Эмодзи-меток пока нет</span>'; return; }
+    keys.forEach(function(k) {
+      var count = stats[k] ? stats[k].count : 0;
+      var isPin = isPinnedEmoji(k);
+      var chip = document.createElement('div');
+      chip.className = 'emoji-chip' + (currentEmoji === k ? ' active' : '');
+      chip.innerHTML = '<span>' + escapeHtml(k) + '</span><span class="cnt">' + count + '</span>';
+      if (currentScope !== 'all') {
+        var pinBtn = document.createElement('button');
+        pinBtn.className = 'pin-btn' + (isPin ? ' pinned' : '');
+        pinBtn.textContent = isPin ? '★' : '☆';
+        pinBtn.addEventListener('click', function(e) {
+          e.stopPropagation(); togglePinEmoji(k); rebuildChips(); updateHighlightBtn();
+        });
+        chip.appendChild(pinBtn);
+      }
+      chip.addEventListener('click', function() {
+        currentEmoji = (currentEmoji === k) ? null : k;
+        rebuildChips(); updateHighlightBtn(); runSearch();
+      });
+      chipsBox.appendChild(chip);
+    });
+  }
+  function updateHighlightBtn() {
+    if (currentEmoji) { highlightBtn.style.display = 'block'; highlightBtn.textContent = '✨ Подсветить на полотне: ' + currentEmoji; }
+    else highlightBtn.style.display = 'none';
+  }
+  function runSearch() {
+    var q = input.value.trim().toLowerCase();
+    var targets = getSearchTargets();
+    var results = [];
+    if (q || currentEmoji) {
+      for (var i = 0; i < targets.length; i++) {
+        searchGraph(targets[i].graph, q, currentEmoji, targets[i].basePath.slice(), results, targets[i].book);
+      }
+    }
+    renderResults(q, currentEmoji, results);
+  }
+  iconOrSearchRefresh = function() {
+    if (modalOverlay.classList.contains('visible')) { rebuildChips(); updateHighlightBtn(); }
+  };
+  updateScopeTabsUI();
+  scopeTabs.onclick = function(e) {
+    var btn = e.target.closest('.scope-tab');
+    if (!btn) return;
+    currentScope = btn.dataset.scope;
+    updateScopeTabsUI(); rebuildChips(); updateHighlightBtn(); runSearch();
+  };
+  input.addEventListener('input', runSearch);
+  highlightBtn.onclick = function() {
+    if (!currentEmoji) return;
+    setEmojiFilter(currentEmoji); closeModal();
+    var hiddenCount = activeEmojiHiddenMatches.length;
+    if (hiddenCount > 0) toast('Подсвечено: ' + currentEmoji + '. Внутри поддеревьев: ' + hiddenCount, 2200);
+    else toast('Подсвечено: ' + currentEmoji);
+  };
+  rebuildChips(); updateHighlightBtn(); runSearch(); input.focus();
+  modalContent.onclick = function(e) {
+    if (e.target.dataset.act === 'close') { iconOrSearchRefresh = null; closeModal(); return; }
+    var r = e.target.closest('.search-result');
+    if (r && r.dataset.bookId && r.dataset.nodeId) {
+      jumpToResult(r.dataset.bookId, r.dataset.nodeId, JSON.parse(r.dataset.path || '[]'));
+    }
+  };
+}
+function searchGraph(graph, q, emoji, basePath, results, book) {
+  var numMatch = q ? /^#?(\d+)$/.exec(q) : null;
+  var numQuery = numMatch ? parseInt(numMatch[1], 10) : null;
+  var numExact = numMatch && q.charAt(0) === '#';
+  (function walk(g, relPath) {
+    for (var id in g.nodes) {
+      var n = g.nodes[id];
+      var ic = resolveIcon(n.icon);
+      var textLower = ((n.text || '') + ' ' + (n.pageTitle || '')).toLowerCase();
+      var matchText = !q;
+      if (q) {
+        if (textLower.indexOf(q) !== -1) matchText = true;
+        else if (numQuery !== null && n.num === numQuery) matchText = true;
+        else if (numExact && n.num === numQuery) matchText = true;
+      }
+      var matchEmoji = !emoji || ic === emoji;
+      if (matchText && matchEmoji) results.push({ node: n, path: basePath.concat(relPath), book: book });
+      if (n.child) walk(n.child, relPath.concat([id]));
+    }
+  })(graph, []);
+}
+function pathString(book, path) {
+  var g = book.root;
+  var parts = [book.name];
+  for (var i = 0; i < path.length; i++) {
+    var n = g.nodes[path[i]];
+    if (!n) break;
+    parts.push('§' + (n.num || '?'));
+    g = n.child;
+  }
+  return parts.join(' › ');
+}
+function highlightMatch(text, q) {
+  if (!q) return escapeHtml(text);
+  var lower = text.toLowerCase(), idx = lower.indexOf(q);
+  if (idx === -1) return escapeHtml(text);
+  var before = text.slice(0, idx), match = text.slice(idx, idx + q.length), after = text.slice(idx + q.length);
+  var pre = before.length > 30 ? '…' + before.slice(-30) : before;
+  var post = after.length > 60 ? after.slice(0, 60) + '…' : after;
+  return escapeHtml(pre) + '<mark>' + escapeHtml(match) + '</mark>' + escapeHtml(post);
+}
+function renderResults(q, emoji, results) {
+  var box = document.getElementById('searchResults');
+  if (!box) return;
+  if (!q && !emoji) { box.innerHTML = '<div class="search-empty">Введи запрос или выбери эмодзи</div>'; return; }
+  if (results.length === 0) { box.innerHTML = '<div class="search-empty">Ничего не найдено</div>'; return; }
+  var html = '';
+  for (var i = 0; i < results.length && i < 150; i++) {
+    var r = results[i], ic = resolveIcon(r.node.icon);
+    var pathJson = JSON.stringify(r.path).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+    var displayText = r.node.type === 'page' && r.node.pageTitle ?
+      (r.node.pageTitle + ' · ' + (r.node.text || '')) : (r.node.text || '');
+    html += '<div class="search-result" data-book-id="' + r.book.id + '" data-node-id="' + r.node.id +
+      '" data-path="' + pathJson + '">' +
+      '<div class="sr-text">' + (ic ? escapeHtml(ic) + ' ' : '') + (r.node.type === 'page' ? '📄 ' : '') +
+      '§' + (r.node.num || '?') + ' · ' + highlightMatch(displayText, q) + '</div>' +
+      '<div class="sr-path">' + escapeHtml(pathString(r.book, r.path)) + '</div></div>';
+  }
+  if (results.length > 150) html += '<div class="search-empty">…и ещё ' + (results.length - 150) + '</div>';
+  box.innerHTML = html;
+}
+function jumpToResult(bookId, nodeId, path) {
+  iconOrSearchRefresh = null;
+  closeModal();
+  jumpToRef({ bookId: bookId, path: path, nodeId: nodeId }, false);
+}
+
+// ===== Меню =====
+function openMenu() {
+  var html = '<div class="modal-header"><h2>🌱 Ризома</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>';
+  if (library.lastEdited) {
+    var ref = library.lastEdited, book = library.books[ref.bookId];
+    var title = book ? ('Блок #' + (ref.num || '?') + ' · ' + book.name) : 'Последний блок';
+    if (book) {
+      var sanitized = sanitizePath(book, ref.path), g = book.root;
+      for (var i = 0; i < sanitized.length; i++) g = g.nodes[sanitized[i]].child;
+      if (g.nodes[ref.nodeId]) title = 'Блок #' + (g.nodes[ref.nodeId].num || '?') + ' · ' + book.name;
+    }
+    html += '<div class="menu-item continue-item" data-act="continue">' +
+      '<span class="mi-icon">⏮</span><span class="mi-label">Продолжить: ' + escapeHtml(title) + '</span><span class="mi-arrow">›</span></div>';
+  }
+  if (library.recentBlocks && library.recentBlocks.length > 0) {
+    html += '<div class="menu-item" data-act="recent"><span class="mi-icon">🕘</span><span class="mi-label">Недавние блоки (' + library.recentBlocks.length + ')</span><span class="mi-arrow">›</span></div>';
+  }
+  html += '<div class="menu-item" data-act="books"><span class="mi-icon">🗂</span><span class="mi-label">Разделы</span><span class="mi-arrow">›</span></div>' +
+    '<div class="menu-item" data-act="archive"><span class="mi-icon">📦</span><span class="mi-label">Архив</span><span class="mi-arrow">›</span></div>' +
+    '<div class="menu-item" data-act="import"><span class="mi-icon">📥</span><span class="mi-label">Импорт раздела</span><span class="mi-arrow">›</span></div>' +
+    '<div class="menu-item" data-act="export"><span class="mi-icon">📤</span><span class="mi-label">Экспорт текущего раздела</span><span class="mi-arrow">›</span></div>' +
+    '<div class="menu-item" data-act="help"><span class="mi-icon">❓</span><span class="mi-label">Справка</span><span class="mi-arrow">›</span></div>';
+  openModal(html);
+  modalContent.onclick = function(e) {
+    var el = e.target.closest('.menu-item') || (e.target.dataset.act === 'close' ? e.target : null);
+    if (!el) return;
+    var act = el.dataset.act;
+    if (act === 'close') closeModal();
+    else if (act === 'continue') { closeModal(); var r = library.lastEdited; if (r) jumpToRef(r, true); }
+    else if (act === 'recent') { closeModal(); setTimeout(openRecentPanel, 50); }
+    else if (act === 'books') { closeModal(); setTimeout(function(){ openBooksPanel(); }, 50); }
+    else if (act === 'archive') { closeModal(); setTimeout(openArchivePanel, 50); }
+    else if (act === 'import') { closeModal(); fileInput.click(); }
+    else if (act === 'export') { closeModal(); exportCurrentBook(); }
+    else if (act === 'help') { closeModal(); setTimeout(openHelp, 50); }
+  };
+}
+
+function openHelp() {
+  var HELP_TABS = [
+    {
+      id: 'basics', label: '🧩 Основы',
+      sections: [
+        {
+          id: 'qs', icon: '🚀', title: 'Быстрый старт',
+          items: [
+            { badge: '+', text: '<b>Новый блок</b> (на ПК — двойной клик по пустому месту).' },
+            { badge: '●', text: 'Тяни круглый порт справа от блока к другому блоку — <b>связь</b>.' },
+            { badge: '↳', text: 'Войти внутрь блока — <b>вложенность</b> (матрёшка).' },
+            { badge: '📄', text: 'Сделать блок <b>заметкой/текстом</b>; <b>⤢</b> — открыть полноэкранный редактор.' },
+            { badge: '🔗', text: 'Внутри редактора выдели слово → <b>Связать</b> с нужным блоком.' },
+            { badge: '🔍', text: 'Поиск по ветке, разделу, номеру (#42) и эмодзи-меткам.' }
+          ]
+        },
+        {
+          id: 'blocks', icon: '🧱', title: 'Блоки',
+          items: [
+            { badge: '+', text: 'Создать блок; новый не накладывается на существующие.' },
+            { badge: 'полоска', text: 'Двигать блок — тяни за тёмную полоску сверху.' },
+            { badge: '◢', text: 'Размер по диагонали — тяни за треугольный уголок (у заметок размер фиксирован).' },
+            { badge: '🎨', text: 'Цвет обводки (6 цветов) и эмодзи-метка: 28 готовых + свой. На блоке один значок.' },
+            { badge: '#', text: 'Номер блока всегда виден; счётчик символов — при редактировании.' },
+            { badge: '🗑', text: 'Удалить выбранный блок (или <kbd>Delete</kbd>). Нумерация сжимается без дыр.' }
+          ]
+        },
+        {
+          id: 'nest', icon: '🪆', title: 'Вложенность',
+          items: [
+            { badge: '↳', text: 'Войти внутрь блока; внутри можно строить поддерево любой глубины.' },
+            { badge: 'синий ↳', text: 'Индикатор: внутри блока уже что-то есть.' },
+            { badge: 'крошки', text: 'Вернуться — тап по хлебным крошкам сверху.' }
+          ]
+        },
+        {
+          id: 'edges', icon: '🔗', title: 'Связи',
+          items: [
+            { badge: '● →', text: 'Тянуть от порта справа к другому блоку.' },
+            { badge: 'авто', text: 'Линии сами выбирают сторону соединения, чтобы не проходить под блоками.' },
+            { badge: 'тап', text: 'Настройка линии: толщина (1–4), вид (сплошная, пунктир, точки, штрих-пунктир, цепь).' },
+            { badge: '🗑', text: 'Удалить линию из панели или клавишей <kbd>Delete</kbd>.' }
+          ]
+        },
+        {
+          id: 'gestures', icon: '🖐', title: 'Жесты и клавиатура',
+          items: [
+            { badge: '🖐', text: 'Панорама — тяни по пустому месту.' },
+            { badge: '🤏', text: 'Зум — щипок двумя пальцами (на ПК — колесо).' },
+            { badge: '⌨', text: '<kbd>Ctrl/Cmd+C</kbd> / <kbd>V</kbd> — копировать/вставить, <kbd>Delete</kbd> — удалить, <kbd>Esc</kbd> — закрыть/снять выделение.' }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'manuscript', label: '📄 Заметки и метки',
+      sections: [
+        {
+          id: 'page', icon: '📄', title: 'Режим заметки и полноэкранный редактор',
+          items: [
+            { badge: '📄', text: 'Включить режим заметки — блок станет компактной карточкой с заголовком, строкой-выжимкой и номером.' },
+            { badge: '⤢', text: 'Открыть полноэкранный редактор. Счётчик вверху справа переключает символы/слова.' },
+            { badge: '✏️', text: 'Заголовок задаётся сверху или через меню ≡ → «Заголовок».' },
+            { badge: '≡', text: 'Меню редактора: шрифт ±, выравнивание, защита глаз (4 темы), вверх/вниз, связать, метки, страницы, переход между заметками.' },
+            { badge: '⤒ ⤓', text: 'Быстрый прыжок наверх/вниз текста.' },
+            { badge: '‹ ›', text: 'Листание между заметками; внутри можно листать экранными страницами.' },
+            { badge: '📊', text: 'Статистика: символы, слова, абзацы, время чтения.' }
+          ]
+        },
+        {
+          id: 'marks', icon: '🔗', title: 'Метки-термины и переходы',
+          items: [
+            { badge: 'выдели', text: 'В редакторе выдели слово или фразу — появится плавающая кнопка <b>🔗 Связать</b> (или через меню ≡ → «Связать»).' },
+            { badge: 'выбор', text: 'Откроется список всех блоков, где встречается это слово/фраза (с поиском и опцией «во всех разделах»). Выбери нужный блок или нажми «+ Создать новый блок».' },
+            { badge: 'вид', text: 'В тексте редактора связанные термины подсвечиваются другим тоном и получают верхний значок <b>°</b> — видно прямо при чтении и печати.' },
+            { badge: 'клик', text: 'Нажми на термин <b>°</b> — откроется карточка цели с кнопками «⤢ Перейти к блоку», «🔗 Переназначить», «🗑 Удалить метку».' },
+            { badge: '↩', text: 'После перехода к блоку вверху появляется кнопка <b>↩ К тексту</b> — возвращает обратно в редактор на то же место.' },
+            { badge: '🏷', text: 'Меню ≡ → «Метки» показывает все метки текущей заметки.' }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'nav', label: '🔍 Поиск и порядок',
+      sections: [
+        {
+          id: 'search', icon: '🔍', title: 'Поиск и эмодзи-рубрики',
+          items: [
+            { badge: '🔍', text: 'Три области: <b>Эта ветка</b> (с матрёшкой), <b>Весь раздел</b>, <b>Все разделы</b>.' },
+            { badge: '#42', text: 'Поиск по номеру блока: <kbd>#42</kbd> — точный, <kbd>42</kbd> — номер + текст.' },
+            { badge: 'эмодзи', text: 'Чипсы меток с количеством; нажми — фильтр по эмодзи, можно комбинировать с текстом.' },
+            { badge: '★', text: 'Закрепить метку внутри текущего раздела; закреплённые — в кнопке <b>🏷</b> сверху.' },
+            { badge: 'подсветка', text: 'Фильтр подсвечивает блоки зелёным; если совпадения внутри ↳ — кнопка <b>⬇ Внутри: N</b> покажет скрытые блоки и перенесёт внутрь.' }
+          ]
+        },
+        {
+          id: 'books', icon: '🗂', title: 'Разделы, статусы и «Продолжить»',
+          items: [
+            { badge: '🗂', text: 'Меню ☰ → Разделы: создать, переименовать, удалить раздел.' },
+            { badge: 'статус', text: 'Статусы разделов: 🔵 В работе, ✅ Завершено, ❄️ Заморожено, 🗑 Брошено; есть фильтры.' },
+            { badge: '⏮', text: 'Кнопка «Продолжить» в меню ☰ возвращает к последнему месту печати.' },
+            { badge: '🕘', text: 'Недавние блоки — последние 5 изменённых с путём для быстрого перехода.' }
+          ]
+        },
+        {
+          id: 'archive', icon: '📦', title: 'Мультивыделение, копирование и Архив',
+          items: [
+            { badge: '☑️', text: 'Мультивыделение: тапай блоки или обведи рамкой.' },
+            { badge: '📋', text: 'Копировать выделенное; вставка — кнопка <b>📋</b> в верхней панели (можно в другой раздел).' },
+            { badge: '📦', text: 'Архив: отправить блок или связку; сохраняются связи, размеры, внутренние миры и метка происхождения.' },
+            { badge: '⤴️', text: 'Достать из архива (с новыми номерами) или удалить навсегда.' }
+          ]
+        }
+      ]
+    },
+    {
+      id: 'data', label: '💾 Данные',
+      sections: [
+        {
+          id: 'data', icon: '💾', title: 'Автосохранение и резервные копии',
+          items: [
+            { badge: 'авто', text: 'Изменения сохраняются автоматически в браузере (localStorage) и при закрытии вкладки.' },
+            { badge: 'внимание', text: 'Автосохранение привязано к браузеру и устройству; очистка кэша удалит данные.' },
+            { badge: '📤', text: 'Экспорт текущего раздела в .json (☰ → Экспорт) — резервная копия.' },
+            { badge: '📥', text: 'Импорт раздела из .json (☰ → Импорт) — перенос на другое устройство.' },
+            { badge: 'совет', text: 'Периодически сохраняй экспорт в облако или файлы.' }
+          ]
+        }
+      ]
+    }
+  ];
+
+  var helpState = { tab: 'basics', query: '', open: new Set(['basics:qs']) };
+
+  function stripHtml(s) { return String(s).replace(/<[^>]*>/g, ''); }
+
+  openModal(
+    '<div class="modal-header"><h2>🌱 Ризома — Справка</h2>' +
+    '<button class="modal-close" data-act="close">×</button></div>' +
+    '<div class="h-toolbar">' +
+    '<input type="text" class="h-search" id="helpSearch" placeholder="Поиск по справке..." autocomplete="off">' +
+    '<button class="h-toggle-all" id="helpToggleAll">Развернуть всё</button>' +
+    '</div>' +
+    '<div class="h-tabs" id="helpTabs"></div>' +
+    '<div id="helpBody"></div>'
+  );
+
+  var tabsEl = document.getElementById('helpTabs');
+  HELP_TABS.forEach(function(t) {
+    var b = document.createElement('button');
+    b.className = 'h-tab' + (t.id === helpState.tab ? ' active' : '');
+    b.dataset.tab = t.id;
+    b.textContent = t.label;
+    tabsEl.appendChild(b);
+  });
+
+  function renderBody() {
+    var body = document.getElementById('helpBody');
+    if (!body) return;
+    var q = helpState.query.trim().toLowerCase();
+    var html = '';
+
+    if (q) {
+      var found = false;
+      HELP_TABS.forEach(function(tab) {
+        tab.sections.forEach(function(sec) {
+          var titleMatch = sec.title.toLowerCase().indexOf(q) !== -1;
+          var matchedItems = sec.items.filter(function(it) {
+            var hay = (stripHtml(it.text) + ' ' + it.badge).toLowerCase();
+            return hay.indexOf(q) !== -1;
+          });
+          if (titleMatch || matchedItems.length) {
+            found = true;
+            var itemsToShow = titleMatch ? sec.items : matchedItems;
+            html += '<div class="h-acc open">' +
+              '<div class="h-acc-head">' +
+                '<span class="h-ico">' + sec.icon + '</span>' +
+                '<span class="h-title">' + sec.title +
+                  '<span class="h-section-tab">' + tab.label + '</span>' +
+                '</span>' +
+                '<span class="h-arrow">▸</span>' +
+              '</div><div class="h-acc-body">';
+            itemsToShow.forEach(function(it) {
+              html += '<div class="h-item"><span class="h-badge">' + it.badge +
+                '</span><span class="h-text">' + it.text + '</span></div>';
+            });
+            html += '</div></div>';
+          }
+        });
+      });
+      if (!found) {
+        html = '<div class="h-empty">Ничего не найдено по запросу «' +
+          escapeHtml(helpState.query) + '»</div>';
+      }
+    } else {
+      var tab = HELP_TABS.find(function(t) { return t.id === helpState.tab; }) || HELP_TABS[0];
+      tab.sections.forEach(function(sec) {
+        var key = tab.id + ':' + sec.id;
+        var isOpen = helpState.open.has(key);
+        html += '<div class="h-acc' + (isOpen ? ' open' : '') + '">' +
+          '<div class="h-acc-head" data-key="' + key + '">' +
+            '<span class="h-ico">' + sec.icon + '</span>' +
+            '<span class="h-title">' + sec.title + '</span>' +
+            '<span class="h-arrow">▸</span>' +
+          '</div><div class="h-acc-body">';
+        sec.items.forEach(function(it) {
+          html += '<div class="h-item"><span class="h-badge">' + it.badge +
+            '</span><span class="h-text">' + it.text + '</span></div>';
+        });
+        html += '</div></div>';
+      });
+    }
+
+    body.innerHTML = html;
+
+    var tabs = document.getElementById('helpTabs');
+    if (tabs) {
+      Array.prototype.forEach.call(tabs.children, function(b) {
+        b.classList.toggle('active', b.dataset.tab === helpState.tab && !helpState.query.trim());
+      });
+    }
+
+    var toggleBtn = document.getElementById('helpToggleAll');
+    if (toggleBtn) {
+      if (helpState.query.trim()) toggleBtn.style.display = 'none';
+      else {
+        toggleBtn.style.display = '';
+        var curTab = HELP_TABS.find(function(t) { return t.id === helpState.tab; }) || HELP_TABS[0];
+        var allOpen = curTab.sections.every(function(s) {
+          return helpState.open.has(curTab.id + ':' + s.id);
+        });
+        toggleBtn.textContent = allOpen ? 'Свернуть всё' : 'Развернуть всё';
+      }
+    }
+  }
+
+  document.getElementById('helpSearch').addEventListener('input', function(e) {
+    helpState.query = e.target.value;
+    renderBody();
+  });
+
+  document.getElementById('helpToggleAll').onclick = function() {
+    var tab = HELP_TABS.find(function(t) { return t.id === helpState.tab; }) || HELP_TABS[0];
+    var allOpen = tab.sections.every(function(s) {
+      return helpState.open.has(tab.id + ':' + s.id);
+    });
+    tab.sections.forEach(function(s) {
+      var key = tab.id + ':' + s.id;
+      if (allOpen) helpState.open.delete(key);
+      else helpState.open.add(key);
+    });
+    renderBody();
+  };
+
+  modalContent.onclick = function(e) {
+    if (e.target.closest('[data-act="close"]')) { closeModal(); return; }
+    var tabBtn = e.target.closest('.h-tab');
+    if (tabBtn) {
+      helpState.tab = tabBtn.dataset.tab;
+      helpState.query = '';
+      var search = document.getElementById('helpSearch');
+      if (search) search.value = '';
+      renderBody();
+      return;
+    }
+    var head = e.target.closest('.h-acc-head');
+    if (head) {
+      if (helpState.query.trim()) return;
+      var key = head.dataset.key;
+      if (!key) return;
+      if (helpState.open.has(key)) helpState.open.delete(key);
+      else helpState.open.add(key);
+      renderBody();
+      return;
+    }
+  };
+
+  renderBody();
+}
+
+// ===== Верхние кнопки =====
+document.getElementById('btnMenu').addEventListener('click', openMenu);
+document.getElementById('btnSearch').addEventListener('click', openSearchPanel);
+btnPaste.addEventListener('click', pasteBlock);
+
+// ===== Сохранение =====
+document.addEventListener('visibilitychange', function() {
+  if (document.visibilityState === 'hidden') saveNow();
+});
+window.addEventListener('beforeunload', function() { saveNow(); });
+window.addEventListener('pagehide', function() { saveNow(); });
+
+// ===== Старт =====
+loadFromStorage();
+buildIconPicker();
+updatePasteBtn();
+updatePinnedUI();
+updateEmojiFilterPill();
+var initBook = currentBook();
+view = initBook.root.view ? { x: initBook.root.view.x, y: initBook.root.view.y, z: initBook.root.view.z } : { x:120,y:120,z:1 };
+applyView();
+render();
+scheduleSave();
+})();
+</script>
+</body>
+</html>
