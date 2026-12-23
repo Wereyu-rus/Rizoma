@@ -21,7 +21,7 @@
 - **Критерии:** `pnpm typecheck` без ошибок; приложение стартует через `pnpm dev`.
 
 ### Task 2: Базовые типы домена и `BrowserStorageAdapter`
-- **Статус:** Todo
+- **Статус:** Done
 - **Цель:** Модели данных + адаптер localStorage, совместимый со старыми сохранениями.
 - **Шаги:**
   1. `src/domain/types.ts`: `Node`, `Edge`, `Book`, `Library`, `TermMark`, `ArchiveItem`.
@@ -29,6 +29,12 @@
   3. `BrowserStorageAdapter.ts`: ключи `plot_blueprint_v194`, автомиграция v12–v193.
   4. Unit-тесты десериализации реального сохранения v1.9.4.
 - **Критерии:** корректная загрузка/сохранение; экспорт/импорт JSON идентичны legacy-структуре.
+- **Результат:**
+  - Домен: `src/domain/{types,constants,ids,library,graph,renumbering,termMarks,history}.ts`.
+  - Состояние: `src/state/store.ts` (единый Store + дебаунс-сохранение).
+  - Хранилище: `src/storage/{IStorageAdapter,BrowserStorageAdapter}.ts` с автомиграцией v12→v193 и записью обратно в v194.
+  - Тесты: `src/storage/BrowserStorageAdapter.test.ts` (Vitest, 6 кейсов) — `pnpm test`.
+  - Подключение: `src/main.ts` инициализирует `BrowserStorageAdapter` + `Store`.
 
 ### Task 3: Модульный движок Canvas, Nodes и Edges
 - **Статус:** Todo
