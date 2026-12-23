@@ -1,8 +1,55 @@
-import { createEmptyLibrary } from "../domain/library";
-import { createNode as createNodeInGraph, newGraph, resolveGraphByPath, viewOrDefault } from "../domain/graph";
+import {
+  CLIPBOARD_KEY,
+  NODE_H,
+  NODE_W,
+  PAGE_NODE_H,
+  PAGE_NODE_W,
+  resolveIcon,
+} from "../domain/constants";
+import {
+  cloneGraphFragment,
+  createNode as createNodeInGraph,
+  deleteNodeFromGraph,
+  findFreePosition,
+  getNextNum,
+  newGraph,
+  resolveGraphByPath,
+  viewOrDefault,
+} from "../domain/graph";
 import { recordEdit as recordEditHistory } from "../domain/history";
-import type { Book, Edge, Graph, Library, Node, ViewState } from "../domain/types";
+import { genArchiveId, genBookId, genId } from "../domain/ids";
+import { createEmptyLibrary } from "../domain/library";
+import { renumberAll } from "../domain/renumbering";
+import { applyTermMark as applyTermMarkDomain } from "../domain/termMarks";
+import type {
+  Book,
+  BookStatus,
+  Edge,
+  Graph,
+  Library,
+  Node,
+  NodeColor,
+  ViewState,
+} from "../domain/types";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
+
+/** Совпадение эмодзи внутри вложенных подграфов (для пилюли «⬇ Внутри: N»). */
+export interface EmojiMatch {
+  bookId: string;
+  bookName: string;
+  path: string[];
+  nodeId: string;
+  num: number | string;
+  text: string;
+}
+
+function clipboardStorage(): Storage | null {
+  try {
+    return typeof window !== "undefined" && window.localStorage ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Единый источник состояния приложения (аналог глобального состояния v1.9.4).
@@ -29,7 +76,10 @@ export class Store {
     this.path = Array.isArray(this.library.currentPath) ? this.library.currentPath.slice() : [];
     const root = this.currentBook()?.root;
     this.view = viewOrDefault(root ? root.view : undefined);
+    this.loadClipboard();
   }
+
+  // ===== Навигация =====
 
   currentBook(): Book | null {
     return this.library.books[this.library.currentBookId ?? ""] ?? null;
@@ -55,6 +105,17 @@ export class Store {
     this.navigateTo(this.path.concat([nodeId]));
   }
 
+  switchBook(bookId: string): void {
+    const book = this.library.books[bookId];
+    if (!book) return;
+    this.saveView();
+    this.library.currentBookId = bookId;
+    this.path = [];
+    this.view = viewOrDefault(book.root.view);
+  }
+
+  // ===== Узлы =====
+
   createNode(x: number, y: number, type?: "page"): Node {
     const book = this.currentBook();
     if (!book) throw new Error("Нет активного раздела");
@@ -64,12 +125,307 @@ export class Store {
     return node;
   }
 
+  createTargetNode(text: string): Node {
+    const book = this.currentBook();
+    if (!book) throw new Error("Нет активного раздела");
+    const g = this.currentGraph();
+    const pos = findFreePosition(g, 0, 0, NODE_W, NODE_H);
+    const node: Node = {
+      id: genId(),
+      num: getNextNum(book),
+      text,
+      x: pos.x,
+      y: pos.y,
+      w: NODE_W,
+      h: NODE_H,
+    };
+    g.nodes[node.id] = node;
+    this.scheduleSave();
+    return node;
+  }
+
+  deleteNode(id: string): void {
+    const g = this.currentGraph();
+    if (!g.nodes[id]) return;
+    deleteNodeFromGraph(g, id);
+    renumberAll(this.library);
+    this.scheduleSave();
+  }
+
+  togglePageType(id: string): boolean {
+    const n = this.currentGraph().nodes[id];
+    if (!n) return false;
+    if (n.type === "page") {
+      delete n.type;
+      n.w = NODE_W;
+      n.h = NODE_H;
+      delete n.customSize;
+    } else {
+      n.type = "page";
+      n.w = PAGE_NODE_W;
+      n.h = PAGE_NODE_H;
+      n.customSize = false;
+    }
+    this.scheduleSave();
+    return n.type === "page";
+  }
+
+  setNodeColor(id: string, color: NodeColor | null): void {
+    const n = this.currentGraph().nodes[id];
+    if (!n) return;
+    n.color = color;
+    this.scheduleSave();
+  }
+
+  setNodeIcon(id: string, icon: string | null): void {
+    const n = this.currentGraph().nodes[id];
+    if (!n) return;
+    n.icon = icon;
+    this.scheduleSave();
+  }
+
+  // ===== Связи =====
+
+  addEdge(from: string, to: string): Edge | null {
+    if (from === to) return null;
+    const g = this.currentGraph();
+    for (const e of g.edges) {
+      if (e.from === from && e.to === to) return null;
+    }
+    const edge: Edge = { from, to };
+    g.edges.push(edge);
+    this.scheduleSave();
+    return edge;
+  }
+
+  deleteEdge(edge: Edge): void {
+    const g = this.currentGraph();
+    g.edges = g.edges.filter((e) => e !== edge);
+    this.scheduleSave();
+  }
+
+  // ===== Копирование / Вставка =====
+
+  copySelection(): number {
+    const g = this.currentGraph();
+    const ids = this.isSelectMode
+      ? Array.from(this.selectedNodes)
+      : this.selected
+        ? [this.selected]
+        : [];
+    if (ids.length === 0) return 0;
+    const frag = cloneGraphFragment(g, ids, () => this.nextNum());
+    let minX = Infinity;
+    let minY = Infinity;
+    for (const id of Object.keys(frag.nodes)) {
+      if (frag.nodes[id].x < minX) minX = frag.nodes[id].x;
+      if (frag.nodes[id].y < minY) minY = frag.nodes[id].y;
+    }
+    for (const id of Object.keys(frag.nodes)) {
+      frag.nodes[id].x -= minX;
+      frag.nodes[id].y -= minY;
+      frag.nodes[id].num = 0;
+    }
+    this.clipboard = frag;
+    this.persistClipboard();
+    return ids.length;
+  }
+
+  paste(centerX: number, centerY: number): Node[] {
+    const clip = this.clipboard;
+    if (!clip || !clip.nodes) return [];
+    const g = this.currentGraph();
+    return this.insertGraph(g, clip, centerX, centerY, 0, 0);
+  }
+
+  // ===== Архив =====
+
+  getOriginPath(): string {
+    const book = this.currentBook();
+    if (!book) return "";
+    const parts = [book.name];
+    let g: Graph = book.root;
+    for (const id of this.path) {
+      const n = g.nodes[id];
+      if (!n) break;
+      parts.push("§" + (n.num || "?"));
+      g = n.child ?? newGraph();
+    }
+    return parts.join(" → ");
+  }
+
+  archiveSelection(): string {
+    const g = this.currentGraph();
+    const ids = this.isSelectMode
+      ? Array.from(this.selectedNodes)
+      : this.selected
+        ? [this.selected]
+        : [];
+    if (ids.length === 0) return "";
+    const frag = cloneGraphFragment(g, ids, () => this.nextNum());
+    const firstN = g.nodes[ids[0]];
+    const title = (firstN.pageTitle || firstN.text || "Без названия").trim().split("\n")[0].slice(0, 30);
+    let preview = (firstN.text || "").trim().replace(/\s+/g, " ");
+    if (preview.length > 60) preview = preview.slice(0, 60) + "...";
+    const originBase = this.getOriginPath();
+    const numList = ids.map((id) => "§" + (g.nodes[id].num || "?")).join(", ");
+    const origin = originBase + (numList ? " → " + numList : "");
+    this.library.archive.push({
+      id: genArchiveId(),
+      title: title || "Без названия",
+      preview,
+      origin,
+      fragment: frag,
+    });
+    for (const id of ids) delete g.nodes[id];
+    g.edges = g.edges.filter((e) => ids.indexOf(e.from) === -1 && ids.indexOf(e.to) === -1);
+    this.selectedNodes.clear();
+    if (this.selected !== null && ids.indexOf(this.selected) !== -1) this.selected = null;
+    this.isSelectMode = false;
+    renumberAll(this.library);
+    this.scheduleSave();
+    return title || "Без названия";
+  }
+
+  restoreArchiveItem(archId: string, centerX: number, centerY: number): void {
+    const idx = this.library.archive.findIndex((x) => x.id === archId);
+    if (idx === -1) return;
+    const archItem = this.library.archive[idx];
+    const g = this.currentGraph();
+    this.insertGraph(g, archItem.fragment, centerX, centerY, -100, -50);
+    this.library.archive.splice(idx, 1);
+    renumberAll(this.library);
+    this.scheduleSave();
+  }
+
+  deleteArchiveItem(archId: string): void {
+    this.library.archive = this.library.archive.filter((x) => x.id !== archId);
+    this.scheduleSave();
+  }
+
+  // ===== Разделы =====
+
+  createBook(): Book {
+    this.saveView();
+    const id = genBookId();
+    const book: Book = {
+      id,
+      name: "Раздел " + (Object.keys(this.library.books).length + 1),
+      root: newGraph(),
+      nextNum: 1,
+      status: "progress",
+      pinnedEmojis: [],
+    };
+    this.library.books[id] = book;
+    this.library.currentBookId = id;
+    this.path = [];
+    this.view = { x: 120, y: 120, z: 1 };
+    this.scheduleSave();
+    return book;
+  }
+
+  renameBook(bookId: string, name: string): void {
+    const book = this.library.books[bookId];
+    if (!book) return;
+    book.name = name;
+    this.scheduleSave();
+  }
+
+  deleteBook(bookId: string): void {
+    if (Object.keys(this.library.books).length <= 1) return;
+    delete this.library.books[bookId];
+    if (this.library.currentBookId === bookId) {
+      this.library.currentBookId = Object.keys(this.library.books)[0];
+      this.path = [];
+      const book = this.currentBook();
+      this.view = viewOrDefault(book ? book.root.view : undefined);
+    }
+    this.scheduleSave();
+  }
+
+  setBookStatus(bookId: string, status: BookStatus): void {
+    const book = this.library.books[bookId];
+    if (!book) return;
+    book.status = status;
+    this.scheduleSave();
+  }
+
+  // ===== Эмодзи и фильтры =====
+
+  getBookPinned(): string[] {
+    const book = this.currentBook();
+    if (!book) return [];
+    if (!Array.isArray(book.pinnedEmojis)) book.pinnedEmojis = [];
+    return book.pinnedEmojis;
+  }
+
+  isPinnedEmoji(emoji: string): boolean {
+    return this.getBookPinned().indexOf(emoji) !== -1;
+  }
+
+  togglePinEmoji(emoji: string): void {
+    if (!emoji) return;
+    const book = this.currentBook();
+    if (!book) return;
+    if (!Array.isArray(book.pinnedEmojis)) book.pinnedEmojis = [];
+    const idx = book.pinnedEmojis.indexOf(emoji);
+    if (idx === -1) book.pinnedEmojis.push(emoji);
+    else book.pinnedEmojis.splice(idx, 1);
+    this.scheduleSave();
+  }
+
+  setEmojiFilter(emoji: string | null): void {
+    this.activeEmojiFilter = emoji;
+  }
+
+  findHiddenEmojiMatches(emoji: string | null): EmojiMatch[] {
+    const book = this.currentBook();
+    if (!book || !emoji) return [];
+    const res: EmojiMatch[] = [];
+    const walk = (g: Graph, path: string[]): void => {
+      for (const id of Object.keys(g.nodes)) {
+        const n = g.nodes[id];
+        if (resolveIcon(n.icon) === emoji && !this.pathsEqual(path, this.path)) {
+          res.push({
+            bookId: book.id,
+            bookName: book.name,
+            path: path.slice(),
+            nodeId: n.id,
+            num: n.num || "?",
+            text: n.pageTitle || n.text || "",
+          });
+        }
+        if (n.child) walk(n.child, path.concat([id]));
+      }
+    };
+    walk(book.root, []);
+    return res;
+  }
+
+  // ===== Метки-термины =====
+
+  applyTermMark(
+    node: Node,
+    term: string,
+    targetBookId: string,
+    targetPath: string[],
+    targetNodeId: string,
+    existingIdx?: number | null,
+  ): void {
+    applyTermMarkDomain(node, term, targetBookId, targetPath, targetNodeId, existingIdx ?? null);
+    this.scheduleSave();
+  }
+
+  // ===== История =====
+
   recordEdit(node: Node): void {
     const book = this.currentBook();
     if (!book) return;
     recordEditHistory(this.library, book, this.path, node);
     this.scheduleSave();
   }
+
+  // ===== Сохранение =====
 
   saveView(): void {
     const g = this.currentGraph();
@@ -96,5 +452,90 @@ export class Store {
     if (!this.adapter) return;
     this.library.currentPath = this.path.slice();
     void this.adapter.saveLibrary(this.library);
+  }
+
+  private nextNum(): number {
+    const book = this.currentBook();
+    if (!book) return 1;
+    return getNextNum(book);
+  }
+
+  private pathsEqual(a: string[], b: string[]): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  private insertGraph(
+    g: Graph,
+    src: Graph,
+    baseX: number,
+    baseY: number,
+    offsetX: number,
+    offsetY: number,
+  ): Node[] {
+    const idMap: Record<string, string> = {};
+    const newNodes: Node[] = [];
+    for (const oldId of Object.keys(src.nodes)) {
+      const oldN = src.nodes[oldId];
+      const newId = genId();
+      idMap[oldId] = newId;
+      const w = oldN.type === "page" ? PAGE_NODE_W : oldN.w || NODE_W;
+      const h = oldN.type === "page" ? PAGE_NODE_H : oldN.h || NODE_H;
+      const pos = findFreePosition(g, baseX + oldN.x + offsetX, baseY + oldN.y + offsetY, w, h);
+      const newNode: Node = {
+        id: newId,
+        num: this.nextNum(),
+        text: oldN.text || "",
+        x: pos.x,
+        y: pos.y,
+        w,
+        h,
+        customSize: oldN.type === "page" ? false : !!oldN.customSize,
+        color: oldN.color || null,
+        icon: oldN.icon || null,
+        type: oldN.type || null,
+        pageTitle: oldN.pageTitle || null,
+        pageTheme: oldN.pageTheme || null,
+        pageFontSize: oldN.pageFontSize || null,
+        pageAlign: oldN.pageAlign || null,
+        termMarks: oldN.termMarks ? JSON.parse(JSON.stringify(oldN.termMarks)) : null,
+      };
+      if (oldN.child) {
+        newNode.child = cloneGraphFragment(oldN.child, Object.keys(oldN.child.nodes), () => this.nextNum());
+      }
+      g.nodes[newId] = newNode;
+      newNodes.push(newNode);
+    }
+    for (const e of src.edges) {
+      if (idMap[e.from] && idMap[e.to]) {
+        const ne: Edge = { from: idMap[e.from], to: idMap[e.to] };
+        if (e.style) ne.style = JSON.parse(JSON.stringify(e.style));
+        g.edges.push(ne);
+      }
+    }
+    this.scheduleSave();
+    return newNodes;
+  }
+
+  private persistClipboard(): void {
+    const storage = clipboardStorage();
+    if (!storage) return;
+    try {
+      storage.setItem(CLIPBOARD_KEY, JSON.stringify(this.clipboard));
+    } catch {
+      // ignore
+    }
+  }
+
+  private loadClipboard(): void {
+    const storage = clipboardStorage();
+    if (!storage) return;
+    try {
+      const raw = storage.getItem(CLIPBOARD_KEY) || storage.getItem("plot_blueprint_clip_v15");
+      if (raw) this.clipboard = JSON.parse(raw) as Graph;
+    } catch {
+      // ignore
+    }
   }
 }

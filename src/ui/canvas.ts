@@ -1,0 +1,616 @@
+import {
+  BOOK_STATUSES,
+  DASH_STYLES,
+  PAGE_NODE_H,
+  PAGE_NODE_W,
+  resolveIcon,
+  statusOf,
+} from "../domain/constants";
+import {
+  computeEdgePath,
+  getPortPoint,
+  sanitizePath,
+  viewOrDefault,
+} from "../domain/graph";
+import type { Edge, Graph, Node } from "../domain/types";
+import type { UiContext } from "./context";
+import { $, el, escapeHtml, svgEl, toast } from "./dom";
+import { getPageTitleText } from "./richtext";
+
+/**
+ * Рендер графа: DOM-узлы (.node), SVG-рёбра, перетаскивание, ресайз, линковка,
+ * выделение, хлебные крошки и классы эмодзи-фильтра.
+ */
+export class CanvasView {
+  elMap: Record<string, HTMLElement> = {};
+  edgeEls: Map<Edge, { hit: SVGPathElement; vis: SVGPathElement }> = new Map();
+
+  private readonly ctx: UiContext;
+  private readonly worldEl: HTMLElement;
+  private readonly crumbs: HTMLElement;
+
+  constructor(ctx: UiContext) {
+    this.ctx = ctx;
+    this.worldEl = $("world");
+    this.crumbs = $("crumbs");
+  }
+
+  // ===== Полный рендер =====
+
+  render(): void {
+    const store = this.ctx.store;
+    this.worldEl.innerHTML = "";
+    while (this.ctx.viewport.gEdges.firstChild) {
+      this.ctx.viewport.gEdges.removeChild(this.ctx.viewport.gEdges.firstChild);
+    }
+    this.elMap = {};
+    this.edgeEls = new Map();
+    store.selected = null;
+    store.selectedEdge = null;
+    store.selectedNodes.clear();
+    this.ctx.panels.hideBlockTools();
+    this.ctx.panels.hideEdgePopup();
+    this.ctx.panels.updateMultiTools();
+    const g = store.currentGraph();
+    for (const id of Object.keys(g.nodes)) this.addNodeEl(g.nodes[id]);
+    for (const e of g.edges) this.addEdgeEl(e);
+    if (store.activeEmojiFilter) {
+      this.applyEmojiFilterClasses();
+      this.ctx.panels.updateEmojiFilterPill();
+    }
+    this.updateCrumbs();
+    this.updateEmptyHint();
+  }
+
+  updateEmptyHint(): void {
+    const g = this.ctx.store.currentGraph();
+    const empty = !g.nodes || Object.keys(g.nodes).length === 0;
+    document.body.classList.toggle("empty-graph", empty);
+  }
+
+  updateCrumbs(): void {
+    const store = this.ctx.store;
+    this.crumbs.innerHTML = "";
+    const book = store.currentBook();
+    if (!book) return;
+    const st = BOOK_STATUSES[statusOf(book)];
+    const bookBtn = el<HTMLButtonElement>("button");
+    bookBtn.textContent = st.icon + " " + book.name;
+    bookBtn.style.maxWidth = "150px";
+    bookBtn.title = book.name + " (" + st.label + ")";
+    bookBtn.onclick = () => this.navigateTo([]);
+    this.crumbs.appendChild(bookBtn);
+    let g: Graph = book.root;
+    for (let i = 0; i < store.path.length; i++) {
+      const id = store.path[i];
+      const n = g.nodes[id];
+      if (!n) break;
+      const sep = el<HTMLSpanElement>("span", "sep", "›");
+      this.crumbs.appendChild(sep);
+      const t = (n.pageTitle || n.text || "").trim().replace(/\s+/g, " ");
+      const b = el<HTMLButtonElement>("button");
+      b.textContent = t ? (t.length > 16 ? t.slice(0, 16) + "…" : t) : "§" + (n.num || "?");
+      if (i === store.path.length - 1) b.style.color = "#d7dce2";
+      const idx = i;
+      b.onclick = () => this.navigateTo(store.path.slice(0, idx + 1));
+      this.crumbs.appendChild(b);
+      g = n.child ?? { nodes: {}, edges: [] };
+    }
+    this.crumbs.scrollLeft = this.crumbs.scrollWidth;
+  }
+
+  // ===== Узлы =====
+
+  createNodeAt(x: number, y: number, type?: "page"): Node {
+    const node = this.ctx.store.createNode(x, y, type);
+    this.addNodeEl(node);
+    this.selectNode(node.id);
+    if (type !== "page") {
+      const elNode = this.elMap[node.id];
+      const ta = elNode?.querySelector("textarea");
+      if (ta) ta.focus();
+    }
+    this.updateEmptyHint();
+    return node;
+  }
+
+  private addNodeEl(n: Node): void {
+    const store = this.ctx.store;
+    const elNode = el<HTMLDivElement>("div", "node" + (n.type === "page" ? " type-page" : ""));
+    elNode.dataset.id = n.id;
+    elNode.style.left = n.x + "px";
+    elNode.style.top = n.y + "px";
+    if (n.type !== "page") {
+      if (n.w) elNode.style.width = n.w + "px";
+      if (n.customSize && n.h) elNode.style.height = n.h + "px";
+    }
+    if (n.color) elNode.dataset.color = n.color;
+    if (store.selectedNodes.has(n.id)) elNode.classList.add("multi-sel");
+
+    const grip = el<HTMLDivElement>("div", "grip");
+    if (n.type === "page") {
+      const pl = el<HTMLSpanElement>("span", "page-label", "📄 Заметка / текст");
+      grip.appendChild(pl);
+    }
+    grip.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (store.isSelectMode) {
+        this.toggleNodeSelection(n.id);
+        return;
+      }
+      this.startDrag(n, elNode, e);
+    });
+    elNode.appendChild(grip);
+
+    const ta = el<HTMLTextAreaElement>("textarea");
+    ta.value = n.text || "";
+    ta.addEventListener("input", () => {
+      n.text = ta.value;
+      if (n.type === "page") this.updatePagePreview(n, elNode);
+      else this.sizeNode(n, elNode, ta);
+      this.updateNodeStats(n, elNode);
+      store.recordEdit(n);
+      if (store.selected === n.id) this.ctx.panels.updateToolsBar();
+    });
+    ta.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      if (store.isSelectMode) {
+        this.toggleNodeSelection(n.id);
+        return;
+      }
+      this.selectNode(n.id);
+    });
+    elNode.appendChild(ta);
+
+    if (n.type === "page") {
+      const prev = el<HTMLDivElement>("div", "page-preview");
+      prev.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.selectNode(n.id);
+        this.ctx.page.openPageMode(n);
+      });
+      elNode.appendChild(prev);
+    }
+
+    const num = el<HTMLDivElement>("div", "num-badge", "#" + (n.num || "?"));
+    elNode.appendChild(num);
+
+    const cc = el<HTMLDivElement>("div", "char-count", String((n.text || "").length));
+    elNode.appendChild(cc);
+
+    const badge = el<HTMLDivElement>("div", "badge", n.type === "page" ? "⤢" : "↳");
+    badge.title = n.type === "page" ? "Открыть текст" : "Войти внутрь";
+    badge.addEventListener("pointerdown", (e) => e.stopPropagation());
+    badge.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (store.isSelectMode) return;
+      if (n.type === "page") this.ctx.page.openPageMode(n);
+      else this.enterNode(n.id);
+    });
+    elNode.appendChild(badge);
+
+    const port = el<HTMLDivElement>("div", "port");
+    port.title = "Тянуть связь";
+    port.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (store.isSelectMode) return;
+      this.startLink(n, e);
+    });
+    elNode.appendChild(port);
+
+    const icChar = resolveIcon(n.icon);
+    if (icChar) {
+      elNode.appendChild(el<HTMLDivElement>("div", "icon-badge", icChar));
+    }
+
+    const resizeHandle = el<HTMLDivElement>("div", "resize-handle");
+    resizeHandle.title = "Тянуть для изменения размера";
+    resizeHandle.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (store.isSelectMode) return;
+      this.startResize(n, elNode, ta, e);
+    });
+    elNode.appendChild(resizeHandle);
+
+    this.worldEl.appendChild(elNode);
+    this.elMap[n.id] = elNode;
+    if (n.child && Object.keys(n.child.nodes).length) elNode.classList.add("has-child");
+    if (n.type === "page") this.updatePagePreview(n, elNode);
+    else this.sizeNode(n, elNode, ta);
+  }
+
+  private updatePagePreview(n: Node, elNode: HTMLElement): void {
+    const prev = elNode.querySelector(".page-preview");
+    if (!prev) return;
+    const title = getPageTitleText(n);
+    let snippet = (n.text || "").replace(/\s+/g, " ").trim();
+    if (!snippet) snippet = "Нажми, чтобы открыть и писать...";
+    if (snippet.length > 52) snippet = snippet.slice(0, 52) + "…";
+    const marksCount = n.termMarks && n.termMarks.length ? " · 🏷" + n.termMarks.length : "";
+    const meta = "#" + (n.num || "?") + " · " + (n.text || "").length + " симв." + marksCount;
+    prev.innerHTML =
+      '<div class="page-title">📄 ' +
+      escapeHtml(title) +
+      "</div>" +
+      '<div class="page-snippet">' +
+      escapeHtml(snippet) +
+      "</div>" +
+      '<div class="page-meta">' +
+      meta +
+      "</div>";
+    n.w = PAGE_NODE_W;
+    n.h = PAGE_NODE_H;
+    elNode.style.width = "252px";
+    elNode.style.height = "84px";
+    this.updateEdges();
+  }
+
+  private sizeNode(n: Node, elNode: HTMLElement, ta: HTMLTextAreaElement): void {
+    if (n.customSize) {
+      const availH = Math.max(36, (n.h || 56) - 22);
+      ta.style.height = availH + "px";
+      ta.style.overflowY = "auto";
+    } else {
+      ta.style.height = "auto";
+      ta.style.overflowY = "hidden";
+      ta.style.height = ta.scrollHeight + "px";
+      n.w = elNode.offsetWidth;
+      n.h = elNode.offsetHeight;
+    }
+    this.updateEdges();
+  }
+
+  private updateNodeStats(n: Node, elNode: HTMLElement): void {
+    const cc = elNode.querySelector(".char-count");
+    if (cc) cc.textContent = String((n.text || "").length);
+  }
+
+  // ===== Рёбра =====
+
+  private addEdgeEl(edge: Edge): void {
+    const store = this.ctx.store;
+    const g = store.currentGraph();
+    const a = g.nodes[edge.from];
+    const b = g.nodes[edge.to];
+    if (!a || !b) return;
+    const d = computeEdgePath(a, b);
+
+    const hit = svgEl("path", {
+      class: "edge-hit",
+      d,
+      fill: "none",
+      stroke: "transparent",
+      "stroke-width": "28",
+      "pointer-events": "stroke",
+    }) as SVGPathElement;
+    hit.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (store.isSelectMode) return;
+      this.selectEdge(edge, e.clientX, e.clientY);
+    });
+    this.ctx.viewport.gEdges.appendChild(hit);
+
+    const vis = svgEl("path", { class: "edge", d }) as SVGPathElement;
+    applyEdgeStyle(vis, edge.style);
+    this.ctx.viewport.gEdges.appendChild(vis);
+    this.edgeEls.set(edge, { hit, vis });
+  }
+
+  updateEdges(): void {
+    const g = this.ctx.store.currentGraph();
+    for (const edge of g.edges) {
+      const els = this.edgeEls.get(edge);
+      if (!els) continue;
+      const a = g.nodes[edge.from];
+      const b = g.nodes[edge.to];
+      if (!a || !b) continue;
+      const d = computeEdgePath(a, b);
+      els.hit.setAttribute("d", d);
+      els.vis.setAttribute("d", d);
+    }
+  }
+
+  // ===== Жесты над узлами =====
+
+  private startDrag(n: Node, elNode: HTMLElement, e: PointerEvent): void {
+    e.preventDefault();
+    e.stopPropagation();
+    this.selectNode(n.id);
+    const grip = e.currentTarget as HTMLElement;
+    try {
+      grip.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const s = { x: e.clientX, y: e.clientY, nx: n.x, ny: n.y };
+    const store = this.ctx.store;
+    const move = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      n.x = s.nx + (ev.clientX - s.x) / store.view.z;
+      n.y = s.ny + (ev.clientY - s.y) / store.view.z;
+      elNode.style.left = n.x + "px";
+      elNode.style.top = n.y + "px";
+      this.updateEdges();
+    };
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      store.scheduleSave();
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  }
+
+  private startResize(n: Node, elNode: HTMLElement, ta: HTMLTextAreaElement, e: PointerEvent): void {
+    if (n.type === "page") return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.selectNode(n.id);
+    const handle = e.currentTarget as HTMLElement;
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startW = n.w || elNode.offsetWidth;
+    const startH = n.h || elNode.offsetHeight;
+    const store = this.ctx.store;
+    const move = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      const dx = (ev.clientX - startX) / store.view.z;
+      const dy = (ev.clientY - startY) / store.view.z;
+      const newW = Math.max(150, startW + dx);
+      const newH = Math.max(56, startH + dy);
+      n.w = newW;
+      n.h = newH;
+      n.customSize = true;
+      elNode.style.width = newW + "px";
+      elNode.style.height = newH + "px";
+      ta.style.height = Math.max(36, newH - 22) + "px";
+      ta.style.overflowY = "auto";
+      this.updateEdges();
+    };
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      store.scheduleSave();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  }
+
+  private startLink(from: Node, e: PointerEvent): void {
+    e.preventDefault();
+    e.stopPropagation();
+    const store = this.ctx.store;
+    const tmp = svgEl("path", { class: "edge tmp" });
+    this.ctx.viewport.gEdges.appendChild(tmp);
+    const start = getPortPoint(from, "right");
+    const sourceEl = e.currentTarget as HTMLElement;
+    try {
+      sourceEl.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const move = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      const m = this.ctx.viewport.toWorld(ev.clientX, ev.clientY);
+      const d =
+        "M" +
+        start.x +
+        "," +
+        start.y +
+        " C" +
+        (start.x + 60) +
+        "," +
+        start.y +
+        " " +
+        (m.x - 60) +
+        "," +
+        m.y +
+        " " +
+        m.x +
+        "," +
+        m.y;
+      tmp.setAttribute("d", d);
+    };
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      sourceEl.removeEventListener("pointermove", move);
+      sourceEl.removeEventListener("pointerup", up);
+      sourceEl.removeEventListener("pointercancel", up);
+      tmp.remove();
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+      const target = hit && hit.closest ? (hit.closest(".node") as HTMLElement | null) : null;
+      if (!target) return;
+      const id = target.dataset.id;
+      if (!id || id === from.id) return;
+      const edge = store.addEdge(from.id, id);
+      if (edge) this.addEdgeEl(edge);
+    };
+    sourceEl.addEventListener("pointermove", move);
+    sourceEl.addEventListener("pointerup", up);
+    sourceEl.addEventListener("pointercancel", up);
+  }
+
+  // ===== Выделение =====
+
+  selectNode(id: string | null): void {
+    const store = this.ctx.store;
+    if (store.isSelectMode) return;
+    store.selected = id;
+    if (id) this.deselectEdge();
+    for (const k of Object.keys(this.elMap)) this.elMap[k].classList.toggle("sel", k === id);
+    if (id) {
+      this.ctx.panels.showBlockTools();
+      this.ctx.panels.updateToolsBar();
+    } else {
+      this.ctx.panels.hideBlockTools();
+    }
+  }
+
+  deselectEdge(): void {
+    const store = this.ctx.store;
+    if (!store.selectedEdge) return;
+    store.selectedEdge = null;
+    for (const els of this.edgeEls.values()) els.vis.classList.remove("sel");
+    this.ctx.panels.hideEdgePopup();
+  }
+
+  selectEdge(edge: Edge, clientX: number, clientY: number): void {
+    const store = this.ctx.store;
+    if (store.selected) {
+      store.selected = null;
+      for (const k of Object.keys(this.elMap)) this.elMap[k].classList.remove("sel");
+      this.ctx.panels.hideBlockTools();
+    }
+    store.selectedEdge = edge;
+    for (const [e2, els] of this.edgeEls.entries()) {
+      if (e2 === edge) els.vis.classList.add("sel");
+      else els.vis.classList.remove("sel");
+    }
+    this.ctx.panels.showEdgePopup(edge, clientX, clientY);
+  }
+
+  // ===== Мультивыделение =====
+
+  toggleSelectMode(): void {
+    const store = this.ctx.store;
+    store.isSelectMode = !store.isSelectMode;
+    $("btnSelectMode").classList.toggle("active", store.isSelectMode);
+    if (store.isSelectMode) {
+      this.selectNode(null);
+      this.deselectEdge();
+      toast("Режим выделения: тапай блоки или рисуй рамку");
+    } else {
+      store.selectedNodes.clear();
+      this.applyMultiSelectionClasses();
+      this.ctx.panels.updateMultiTools();
+    }
+  }
+
+  toggleNodeSelection(id: string): void {
+    const store = this.ctx.store;
+    if (store.selectedNodes.has(id)) store.selectedNodes.delete(id);
+    else store.selectedNodes.add(id);
+    this.applyMultiSelectionClasses();
+    this.ctx.panels.updateMultiTools();
+  }
+
+  applyMultiSelectionClasses(): void {
+    const store = this.ctx.store;
+    for (const id of Object.keys(this.elMap)) {
+      this.elMap[id].classList.toggle("multi-sel", store.selectedNodes.has(id));
+    }
+  }
+
+  // ===== Эмодзи-фильтр =====
+
+  applyEmojiFilterClasses(): void {
+    const emoji = this.ctx.store.activeEmojiFilter;
+    if (!emoji) return;
+    const g = this.ctx.store.currentGraph();
+    for (const id of Object.keys(this.elMap)) {
+      const elNode = this.elMap[id];
+      const n = g.nodes[id];
+      if (!n) continue;
+      const ic = resolveIcon(n.icon);
+      if (ic === emoji) {
+        elNode.classList.add("emoji-match");
+        elNode.classList.remove("emoji-dim");
+      } else {
+        elNode.classList.remove("emoji-match");
+        elNode.classList.add("emoji-dim");
+      }
+    }
+  }
+
+  clearEmojiFilterClasses(): void {
+    for (const id of Object.keys(this.elMap)) {
+      this.elMap[id].classList.remove("emoji-match", "emoji-dim");
+    }
+  }
+
+  // ===== Навигация =====
+
+  navigateTo(path: string[]): void {
+    this.ctx.store.navigateTo(path);
+    this.ctx.viewport.applyView();
+    this.render();
+  }
+
+  enterNode(id: string): void {
+    this.ctx.store.enterNode(id);
+    this.ctx.viewport.applyView();
+    this.render();
+  }
+
+  switchBook(bookId: string): void {
+    const store = this.ctx.store;
+    store.switchBook(bookId);
+    store.setEmojiFilter(null);
+    this.ctx.viewport.applyView();
+    this.render();
+    this.ctx.panels.updatePinnedUI();
+  }
+
+  jumpToRef(ref: { bookId: string; path: string[]; nodeId: string }, focusField: boolean): void {
+    const store = this.ctx.store;
+    if (!ref || !ref.bookId || !store.library.books[ref.bookId]) {
+      toast("Блок не найден");
+      return;
+    }
+    store.saveView();
+    if (store.library.currentBookId !== ref.bookId) {
+      store.library.currentBookId = ref.bookId;
+      store.path = [];
+    }
+    const book = store.currentBook();
+    store.path = sanitizePath(book, ref.path);
+    const g = store.currentGraph();
+    store.view = viewOrDefault(g.view);
+    this.ctx.viewport.applyView();
+    this.render();
+    const target = g.nodes[ref.nodeId];
+    if (target) {
+      this.selectNode(ref.nodeId);
+      this.ctx.viewport.centerOnNode(ref.nodeId);
+      if (focusField && target.type !== "page") {
+        window.setTimeout(() => {
+          try {
+            const elNode = this.elMap[ref.nodeId];
+            if (elNode) {
+              const ta = elNode.querySelector("textarea");
+              if (ta) ta.focus();
+            }
+          } catch {
+            // ignore
+          }
+        }, 50);
+      }
+    } else {
+      toast("Блок был удалён — открыта ветка");
+    }
+    store.scheduleSave();
+  }
+}
+
+export function applyEdgeStyle(path: SVGPathElement, style: Edge["style"]): void {
+  const s = style || {};
+  const thickness = s.thickness || 1.5;
+  path.setAttribute("stroke-width", String(thickness));
+  const dashKey = s.dash || "solid";
+  const dash = DASH_STYLES[dashKey];
+  if (dash) path.setAttribute("stroke-dasharray", dash);
+  else path.removeAttribute("stroke-dasharray");
+  if (dashKey === "chain" || dashKey === "dotted") path.setAttribute("stroke-linecap", "round");
+  else path.removeAttribute("stroke-linecap");
+}

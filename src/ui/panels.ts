@@ -1,0 +1,363 @@
+import { ICONS, ICON_KEYS, resolveIcon } from "../domain/constants";
+import type { Edge, NodeColor } from "../domain/types";
+import { applyEdgeStyle } from "./canvas";
+import type { UiContext } from "./context";
+import { $, countWords, el, toast } from "./dom";
+import { getPageTitleText, stylePreviewSvg } from "./richtext";
+
+/**
+ * Панели: тулбар выделенного блока (#blockTools), мультивыделение (#multiTools),
+ * пикер эмодзи (#iconPicker), попап настройки линии (#edgePopup), закреплённые
+ * эмодзи (#pinnedPopup) и пилюля эмодзи-фильтра (#emojiFilterPill).
+ */
+export class PanelsView {
+  private readonly ctx: UiContext;
+
+  constructor(ctx: UiContext) {
+    this.ctx = ctx;
+  }
+
+  // ===== Тулбар блока =====
+
+  showBlockTools(): void {
+    $("blockTools").classList.add("visible");
+    document.body.classList.add("tools-visible");
+  }
+
+  hideBlockTools(): void {
+    $("blockTools").classList.remove("visible");
+    if (!$("multiTools").classList.contains("visible")) document.body.classList.remove("tools-visible");
+    $("iconPicker").classList.remove("visible");
+  }
+
+  updateToolsBar(): void {
+    const store = this.ctx.store;
+    const g = store.currentGraph();
+    const n = g.nodes[store.selected ?? ""];
+    if (!n) return;
+    const dots = $("blockTools").querySelectorAll(".color-dot");
+    for (const dot of Array.from(dots)) {
+      (dot as HTMLElement).classList.toggle("active", (dot as HTMLElement).dataset.color === n.color);
+    }
+    const ic = resolveIcon(n.icon);
+    $("btnIcon").textContent = ic || "🎨";
+    $("btnPageToggle").classList.toggle("active", n.type === "page");
+    $("btnPageOpen").style.display = n.type === "page" ? "flex" : "none";
+    const text = n.text || "";
+    const sz = n.customSize && n.type !== "page" ? " · " + Math.round(n.w) + "×" + Math.round(n.h) : "";
+    const stats = $("blockStats");
+    if (n.type === "page") {
+      const marksCount = n.termMarks && n.termMarks.length ? " · 🏷" + n.termMarks.length : "";
+      stats.textContent =
+        "📄 " +
+        getPageTitleText(n) +
+        " · Блок #" +
+        (n.num || "?") +
+        " · " +
+        text.length +
+        " симв. · " +
+        countWords(text) +
+        " слов" +
+        marksCount;
+    } else {
+      stats.textContent =
+        "Блок #" +
+        (n.num || "?") +
+        " · " +
+        text.length +
+        " симв. · " +
+        countWords(text) +
+        " слов" +
+        sz;
+    }
+  }
+
+  // ===== Мультивыделение =====
+
+  updateMultiTools(): void {
+    const store = this.ctx.store;
+    const count = store.selectedNodes.size;
+    if (count > 0 && store.isSelectMode) {
+      $("multiTools").classList.add("visible");
+      document.body.classList.add("tools-visible");
+      $("multiLabel").textContent = "Выбрано: " + count;
+    } else {
+      $("multiTools").classList.remove("visible");
+      if (!store.selected) document.body.classList.remove("tools-visible");
+    }
+  }
+
+  // ===== Попап линии =====
+
+  showEdgePopup(edge: Edge, clientX: number, clientY: number): void {
+    const store = this.ctx.store;
+    const style = edge.style || {};
+    const thickness = style.thickness || 1.5;
+    const dash = style.dash || "solid";
+    const tr = $("thicknessRow");
+    tr.innerHTML = "";
+    [1, 2, 3, 4].forEach((t) => {
+      const b = el<HTMLButtonElement>("button", "", String(t));
+      if (Math.abs(t - thickness) < 0.3) b.classList.add("active");
+      b.addEventListener("click", () => {
+        if (!edge.style) edge.style = {};
+        edge.style.thickness = t;
+        const els = this.ctx.canvas.edgeEls.get(edge);
+        if (els) applyEdgeStyle(els.vis, edge.style);
+        store.scheduleSave();
+        this.showEdgePopup(edge, clientX, clientY);
+      });
+      tr.appendChild(b);
+    });
+    const sr = $("styleRow");
+    sr.innerHTML = "";
+    const styles = [
+      { k: "solid", title: "Сплошная" },
+      { k: "dashed", title: "Пунктир" },
+      { k: "dotted", title: "Точки" },
+      { k: "dashdot", title: "Штрих-пунктир" },
+      { k: "chain", title: "Цепь" },
+    ];
+    styles.forEach((s) => {
+      const b = el<HTMLButtonElement>("button", "style-btn");
+      b.title = s.title;
+      b.innerHTML = stylePreviewSvg(s.k);
+      if (dash === s.k) b.classList.add("active");
+      b.addEventListener("click", () => {
+        if (!edge.style) edge.style = {};
+        edge.style.dash = s.k;
+        const els = this.ctx.canvas.edgeEls.get(edge);
+        if (els) applyEdgeStyle(els.vis, edge.style);
+        store.scheduleSave();
+        this.showEdgePopup(edge, clientX, clientY);
+      });
+      sr.appendChild(b);
+    });
+    $("btnDeleteEdge").onclick = () => {
+      store.deleteEdge(edge);
+      const els = this.ctx.canvas.edgeEls.get(edge);
+      if (els) {
+        els.hit.remove();
+        els.vis.remove();
+      }
+      this.ctx.canvas.edgeEls.delete(edge);
+      this.ctx.canvas.deselectEdge();
+      toast("Линия удалена");
+    };
+    const edgePopup = $("edgePopup");
+    edgePopup.classList.add("visible");
+    const w = edgePopup.offsetWidth;
+    const h = edgePopup.offsetHeight;
+    let x = clientX - w / 2;
+    let y = clientY - h - 20;
+    if (y < 60) y = clientY + 30;
+    x = Math.max(10, Math.min(window.innerWidth - w - 10, x));
+    y = Math.max(60, Math.min(window.innerHeight - h - 10, y));
+    edgePopup.style.left = x + "px";
+    edgePopup.style.top = y + "px";
+  }
+
+  hideEdgePopup(): void {
+    $("edgePopup").classList.remove("visible");
+  }
+
+  // ===== Закреплённые эмодзи =====
+
+  updatePinnedUI(): void {
+    const store = this.ctx.store;
+    const pinned = store.getBookPinned();
+    if (pinned.length > 0) {
+      $("btnPinned").style.display = "flex";
+      $("btnPinned").textContent = "🏷" + pinned.length;
+    } else {
+      $("btnPinned").style.display = "none";
+      $("pinnedPopup").classList.remove("visible");
+    }
+    const chipsBox = $("pinnedPopupChips");
+    chipsBox.innerHTML = "";
+    pinned.forEach((em) => {
+      const b = el<HTMLButtonElement>("button", "pp-chip" + (store.activeEmojiFilter === em ? " active" : ""), em);
+      b.onclick = (e) => {
+        e.stopPropagation();
+        if (store.activeEmojiFilter === em) this.setEmojiFilter(null);
+        else this.setEmojiFilter(em);
+        this.updatePinnedUI();
+        $("pinnedPopup").classList.remove("visible");
+      };
+      chipsBox.appendChild(b);
+    });
+  }
+
+  // ===== Эмодзи-фильтр =====
+
+  setEmojiFilter(emoji: string | null): void {
+    const store = this.ctx.store;
+    store.setEmojiFilter(emoji);
+    if (!store.activeEmojiFilter) this.ctx.canvas.clearEmojiFilterClasses();
+    else this.ctx.canvas.applyEmojiFilterClasses();
+    this.updateEmojiFilterPill();
+    this.updatePinnedUI();
+  }
+
+  updateEmojiFilterPill(): void {
+    const store = this.ctx.store;
+    const emoji = store.activeEmojiFilter;
+    if (emoji) {
+      $("emojiFilterPillText").textContent = "🏷 Фильтр: " + emoji;
+      const matches = store.findHiddenEmojiMatches(emoji);
+      const count = matches.length;
+      if (count > 0) {
+        $("emojiFilterNestedBtn").style.display = "inline-block";
+        $("emojiFilterNestedBtn").textContent = "⬇ Внутри: " + count;
+        let visibleMatchCount = 0;
+        const g = store.currentGraph();
+        for (const id of Object.keys(g.nodes)) {
+          if (resolveIcon(g.nodes[id].icon) === emoji) visibleMatchCount++;
+        }
+        $("emojiFilterNestedBtn").classList.toggle("pulse", visibleMatchCount === 0);
+      } else {
+        $("emojiFilterNestedBtn").style.display = "none";
+        $("emojiFilterNestedBtn").classList.remove("pulse");
+      }
+      $("emojiFilterPill").classList.add("visible");
+    } else {
+      $("emojiFilterNestedBtn").style.display = "none";
+      $("emojiFilterNestedBtn").classList.remove("pulse");
+      $("emojiFilterPill").classList.remove("visible");
+    }
+  }
+
+  updatePasteBtn(): void {
+    const store = this.ctx.store;
+    $("btnPaste").style.display = store.clipboard && store.clipboard.nodes ? "flex" : "none";
+  }
+
+  // ===== Локальная разводка панелей =====
+
+  buildIconPicker(): void {
+    const grid = $("iconGrid");
+    grid.innerHTML = "";
+    for (const key of ICON_KEYS) {
+      const b = el<HTMLButtonElement>("button", "icon-opt", ICONS[key]);
+      b.dataset.icon = key;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const store = this.ctx.store;
+        if (!store.selected) return;
+        const n = store.currentGraph().nodes[store.selected];
+        if (!n) return;
+        const k = b.dataset.icon ?? "";
+        n.icon = n.icon === k ? null : k;
+        store.scheduleSave();
+        this.ctx.canvas.render();
+        this.ctx.canvas.selectNode(store.selected);
+        $("iconPicker").classList.remove("visible");
+      });
+      grid.appendChild(b);
+    }
+  }
+
+  wire(): void {
+    const store = this.ctx.store;
+
+    this.buildIconPicker();
+
+    const dots = $("blockTools").querySelectorAll(".color-dot");
+    for (const dot of Array.from(dots)) {
+      (dot as HTMLElement).addEventListener("click", () => {
+        if (!store.selected) return;
+        const n = store.currentGraph().nodes[store.selected];
+        if (!n) return;
+        const c = (dot as HTMLElement).dataset.color as NodeColor;
+        const newColor: NodeColor | null = n.color === c ? null : c;
+        store.setNodeColor(store.selected, newColor);
+        const elNode = this.ctx.canvas.elMap[store.selected];
+        if (elNode) {
+          if (newColor) elNode.dataset.color = newColor;
+          else delete elNode.dataset.color;
+        }
+        this.updateToolsBar();
+      });
+    }
+
+    $("btnIcon").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const iconPicker = $("iconPicker");
+      const willOpen = !iconPicker.classList.contains("visible");
+      iconPicker.classList.toggle("visible");
+      if (willOpen) {
+        ($("customEmojiInput") as HTMLInputElement).value = "";
+        if (store.selected) {
+          const n = store.currentGraph().nodes[store.selected];
+          if (n) {
+            const cur = resolveIcon(n.icon);
+            const opts = iconPicker.querySelectorAll(".icon-opt");
+            for (const opt of Array.from(opts)) {
+              (opt as HTMLElement).classList.toggle("active", ICONS[(opt as HTMLElement).dataset.icon ?? ""] === cur);
+            }
+          }
+        }
+      }
+    });
+
+    $("customEmojiApply").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!store.selected) return;
+      const raw = ($("customEmojiInput") as HTMLInputElement).value.trim();
+      if (!raw) return;
+      const arr = Array.from ? Array.from(raw) : raw.split("");
+      const emoji = arr[0] || raw;
+      store.setNodeIcon(store.selected, emoji);
+      this.ctx.canvas.render();
+      this.ctx.canvas.selectNode(store.selected);
+      $("iconPicker").classList.remove("visible");
+    });
+
+    $("customEmojiInput").addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        $("customEmojiApply").click();
+      }
+    });
+
+    $("iconClearBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!store.selected) return;
+      store.setNodeIcon(store.selected, null);
+      this.ctx.canvas.render();
+      this.ctx.canvas.selectNode(store.selected);
+      $("iconPicker").classList.remove("visible");
+    });
+
+    $("btnPageToggle").addEventListener("click", () => {
+      if (!store.selected) return;
+      const isPage = store.togglePageType(store.selected);
+      this.ctx.canvas.render();
+      this.ctx.canvas.selectNode(store.selected);
+      toast(isPage ? "📄 Режим текста / заметки включён" : "Обычный блок");
+    });
+
+    $("btnPageOpen").addEventListener("click", () => {
+      if (!store.selected) return;
+      const n = store.currentGraph().nodes[store.selected];
+      if (n && n.type === "page") this.ctx.page.openPageMode(n);
+    });
+
+    $("edgePopupClose").addEventListener("click", () => this.ctx.canvas.deselectEdge());
+
+    document.addEventListener("click", (e) => {
+      if (e.target instanceof Element) {
+        if (!e.target.closest("#iconPicker") && !e.target.closest("#btnIcon")) {
+          $("iconPicker").classList.remove("visible");
+        }
+        if (!e.target.closest("#pinnedPopup") && !e.target.closest("#btnPinned")) {
+          $("pinnedPopup").classList.remove("visible");
+        }
+        if (!e.target.closest("#edgePopup") && !e.target.closest(".edge-hit")) {
+          if (store.selectedEdge) this.ctx.canvas.deselectEdge();
+        }
+      }
+    });
+  }
+}

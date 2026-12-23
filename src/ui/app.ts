@@ -1,0 +1,197 @@
+import { Store } from "../state/store";
+import type { IStorageAdapter } from "../storage/IStorageAdapter";
+import { CanvasView } from "./canvas";
+import type { UiContext } from "./context";
+import { $, toast } from "./dom";
+import { ModalsView } from "./modals";
+import { PageEditorView } from "./page";
+import { PanelsView } from "./panels";
+import { Viewport } from "./viewport";
+
+/**
+ * Корневой контроллер UI: собирает Store + все вью, связывает верхнюю панель,
+ * горячие клавиши, FAB и хуки автосохранения.
+ */
+export class App {
+  readonly store: Store;
+  readonly viewport: Viewport;
+  readonly canvas: CanvasView;
+  readonly panels: PanelsView;
+  readonly page: PageEditorView;
+  readonly modals: ModalsView;
+
+  constructor() {
+    this.store = new Store();
+    const ctx = {} as UiContext;
+    ctx.store = this.store;
+    this.viewport = new Viewport(ctx);
+    this.canvas = new CanvasView(ctx);
+    this.panels = new PanelsView(ctx);
+    this.page = new PageEditorView(ctx);
+    this.modals = new ModalsView(ctx);
+    ctx.viewport = this.viewport;
+    ctx.canvas = this.canvas;
+    ctx.panels = this.panels;
+    ctx.page = this.page;
+    ctx.modals = this.modals;
+  }
+
+  async init(adapter: IStorageAdapter): Promise<void> {
+    await this.store.init(adapter);
+    this.viewport.wireGestures();
+    this.panels.wire();
+    this.page.wire();
+    this.modals.wire();
+    this.wireTopBar();
+    this.viewport.applyView();
+    this.canvas.render();
+    this.panels.updatePasteBtn();
+    this.panels.updatePinnedUI();
+    this.panels.updateEmojiFilterPill();
+    this.store.scheduleSave();
+  }
+
+  // ===== Действия уровня приложения =====
+
+  copySelection(): void {
+    const count = this.store.copySelection();
+    if (count > 0) {
+      this.panels.updatePasteBtn();
+      toast("📋 Скопировано блоков: " + count);
+    }
+  }
+
+  pasteBlock(): void {
+    const store = this.store;
+    if (!store.clipboard || !store.clipboard.nodes) return;
+    const c = this.viewport.worldCenter();
+    const newNodes = store.paste(c.x, c.y);
+    this.canvas.render();
+    if (newNodes.length === 1) this.canvas.selectNode(newNodes[0].id);
+    else if (newNodes.length > 1) {
+      store.isSelectMode = true;
+      $("btnSelectMode").classList.add("active");
+      store.selectedNodes.clear();
+      newNodes.forEach((n) => store.selectedNodes.add(n.id));
+      this.panels.updateMultiTools();
+      this.canvas.render();
+    }
+    this.canvas.updateEmptyHint();
+    this.panels.updatePasteBtn();
+    toast("📋 Вставлено");
+  }
+
+  archiveSelection(): void {
+    const title = this.store.archiveSelection();
+    if (!title) return;
+    this.canvas.render();
+    this.panels.updateMultiTools();
+    $("btnSelectMode").classList.remove("active");
+    toast("📦 Отправлено в архив: " + title);
+  }
+
+  private deleteSelectedNode(): void {
+    const store = this.store;
+    if (!store.selected) return;
+    store.deleteNode(store.selected);
+    this.canvas.render();
+    toast("Удалено");
+  }
+
+  // ===== Разводка верхней панели и глобальных событий =====
+
+  private wireTopBar(): void {
+    const store = this.store;
+
+    $("btnMenu").addEventListener("click", () => this.modals.openMenu());
+    $("btnSearch").addEventListener("click", () => this.modals.openSearchPanel());
+    $("btnPaste").addEventListener("click", () => this.pasteBlock());
+    $("btnSelectMode").addEventListener("click", () => this.canvas.toggleSelectMode());
+    $("btnCopy").addEventListener("click", () => {
+      if (store.selected) this.copySelection();
+    });
+    $("btnDelete").addEventListener("click", () => {
+      if (store.selected) this.deleteSelectedNode();
+    });
+    $("btnMultiArchive").addEventListener("click", () => this.archiveSelection());
+    $("btnMultiCopy").addEventListener("click", () => this.copySelection());
+    $("btnMultiCancel").addEventListener("click", () => this.canvas.toggleSelectMode());
+    $("btnReturnPage").addEventListener("click", () => this.page.returnToPage());
+
+    $("btnPinned").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const popup = $("pinnedPopup");
+      popup.classList.toggle("visible");
+      if (popup.classList.contains("visible")) this.panels.updatePinnedUI();
+    });
+    $("pinnedPopupClear").addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.panels.setEmojiFilter(null);
+      $("pinnedPopup").classList.remove("visible");
+      toast("Фильтр сброшен");
+    });
+    $("pinnedPopup").addEventListener("click", (e) => e.stopPropagation());
+
+    $("emojiFilterPillClose").addEventListener("click", () => {
+      this.panels.setEmojiFilter(null);
+      toast("Фильтр сброшен");
+    });
+    $("emojiFilterNestedBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const emoji = store.activeEmojiFilter;
+      if (!emoji) return;
+      this.modals.openEmojiMatchesModal(emoji, store.findHiddenEmojiMatches(emoji));
+    });
+
+    $("fab").addEventListener("click", () => {
+      const r = $("viewport").getBoundingClientRect();
+      const p = this.viewport.toWorld(r.left + r.width / 2, r.top + r.height * 0.32);
+      this.canvas.createNodeAt(p.x - 110, p.y - 28);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      const target = e.target as HTMLElement;
+      if (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable) return;
+      if ((e.ctrlKey || e.metaKey) && e.key === "c") {
+        e.preventDefault();
+        this.copySelection();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "v" && store.clipboard) {
+        e.preventDefault();
+        this.pasteBlock();
+      } else if (e.key === "Delete") {
+        if (store.selectedEdge) {
+          e.preventDefault();
+          const edge = store.selectedEdge;
+          store.deleteEdge(edge);
+          const els = this.canvas.edgeEls.get(edge);
+          if (els) {
+            els.hit.remove();
+            els.vis.remove();
+          }
+          this.canvas.edgeEls.delete(edge);
+          this.canvas.deselectEdge();
+          toast("Линия удалена");
+        } else if (store.selected) {
+          e.preventDefault();
+          this.deleteSelectedNode();
+        }
+      } else if (e.key === "Escape") {
+        if (this.page.isVisible()) {
+          if (this.modals.isOpen()) this.modals.closeModal();
+          else if ($("pageSheet").classList.contains("visible")) $("pageSheet").classList.remove("visible");
+          else this.page.closePageMode();
+        } else if (this.modals.isOpen()) this.modals.closeModal();
+        else if (store.selectedEdge) this.canvas.deselectEdge();
+        else if (store.isSelectMode) this.canvas.toggleSelectMode();
+        else if ($("pinnedPopup").classList.contains("visible")) $("pinnedPopup").classList.remove("visible");
+        else this.canvas.selectNode(null);
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") store.saveNow();
+    });
+    window.addEventListener("beforeunload", () => store.saveNow());
+    window.addEventListener("pagehide", () => store.saveNow());
+  }
+}

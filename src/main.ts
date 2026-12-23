@@ -1,5 +1,5 @@
 import { BrowserStorageAdapter } from "./storage/BrowserStorageAdapter";
-import { Store } from "./state/store";
+import { App } from "./ui/app";
 import "./ui/styles/base.css";
 import "./ui/styles/nodes.css";
 import "./ui/styles/tools.css";
@@ -12,14 +12,14 @@ async function bootstrap(): Promise<void> {
     world.setAttribute("data-rizoma", "2.0");
   }
 
+  const app = new App();
   const adapter = new BrowserStorageAdapter();
-  const store = new Store();
-  await store.init(adapter);
+  await app.init(adapter);
 
-  const book = store.currentBook();
+  const book = app.store.currentBook();
   if (world && book) {
     world.setAttribute("data-book", book.name);
-    world.setAttribute("data-nodes", String(Object.keys(store.currentGraph().nodes).length));
+    world.setAttribute("data-nodes", String(Object.keys(app.store.currentGraph().nodes).length));
   }
   if (book) {
     console.log(`Ризома 2.0: загружен раздел «${book.name}»`);

@@ -37,7 +37,7 @@
   - Подключение: `src/main.ts` инициализирует `BrowserStorageAdapter` + `Store`.
 
 ### Task 3: Модульный движок Canvas, Nodes и Edges
-- **Статус:** Todo
+- **Статус:** Done
 - **Цель:** Визуализация полотна, узлов и связей на модульном TypeScript без фреймворков.
 - **Шаги:**
   1. `ViewportCanvas` (pan, zoom, wheel, pinch-to-zoom).
@@ -45,9 +45,14 @@
   3. `EdgesRenderer` (SVG Bezier, `chooseSides`, стили линий).
   4. `renumberBook` и бесколлизионный спавн `findFreePosition`.
 - **Критерии:** соответствие пунктам 1, 2, 4 из `docs/PARITY_CHECKLIST.md`.
+- **Результат:**
+  - `src/ui/viewport.ts` — `Viewport` (translate/scale, pan, wheel-zoom с центром под курсором, pinch-to-zoom, рамка `#selBox`, `dblclick`-спавн).
+  - `src/ui/canvas.ts` — `CanvasView` (рендер `.node`/SVG-рёбер, `elMap`/`edgeEls`, drag, resize, линковка через `.port`, выбор/мультивыбор, крошки, эмодзи-фильтр).
+  - `src/ui/panels.ts` — `PanelsView` (тулбар блока, мультивыделение, пикер эмодзи, попап линии).
+  - Геометрия рёбер уже в домене: `src/domain/graph.ts` (`chooseSides`, `getPortPoint`, `computeEdgePath`).
 
 ### Task 4: Режим заметок (Page Mode) и механика меток (`°` и возврат `↩`)
-- **Статус:** Todo
+- **Статус:** Done
 - **Цель:** Полноэкранный редактор и интерактивные термины.
 - **Шаги:**
   1. `PageEditor` с 4 темами и регулировкой шрифта.
@@ -55,9 +60,13 @@
   3. Инъекция `.term-mark` со значком `°`.
   4. Контекстный возврат `↩` с восстановлением позиции скролла.
 - **Критерии:** прохождение разделов 5 и 6 `docs/PARITY_CHECKLIST.md`.
+- **Результат:**
+  - `src/ui/page.ts` — `PageEditorView` (полноэкранный `contenteditable`, 4 темы, шрифт 13–28, выравнивание, счётчик симв/слов, режим страниц `---`/~1200 симв, листание заметок, `↩`-возврат).
+  - `src/ui/richtext.ts` — `buildRichHtml`/`extractPlainText` (подсветка `.term-mark`, `contenteditable="false"`, `°` через CSS).
+  - Метки-термины: `src/domain/termMarks.ts` (`applyTermMark`, `resolveTermTarget`); линковка и карточка метки в `src/ui/modals.ts`.
 
 ### Task 5: Мультивыделение, Поиск, Архив и Разделы
-- **Статус:** Todo
+- **Статус:** Done
 - **Цель:** Завершить UI-слой версии 1.9.4 перед переходом на SQLite.
 - **Шаги:**
   1. Мультивыделение (`☑️`) и рамка выделения.
@@ -65,3 +74,25 @@
   3. Поиск с тремя областями видимости и фильтрами по эмодзи.
   4. Менеджер разделов (книг) со статусами.
 - **Критерии:** 100% покрытие `docs/PARITY_CHECKLIST.md` на `BrowserStorageAdapter`.
+- **Результат:**
+  - `src/ui/modals.ts` — `ModalsView` (меню, поиск, разделы, архив, недавние, справка, линковка, метки, статистика, импорт/экспорт).
+  - `src/ui/app.ts` — `App` (связка Store+вью, верхняя панель, горячие клавиши, FAB, хуки автосохранения).
+  - Store расширен операциями: `src/state/store.ts` (delete/toggle/color/icon/edges/clipboard/archive/books/emoji/term-marks).
+  - Мультивыделение (`☑️` + рамка), копирование/вставка (`Ctrl+C/V`, буфер `plot_blueprint_clip_v16`), архив, поиск (#42/текст/эмодзи), разделы со статусами.
+
+---
+
+## Следующие задачи (SQLite/FTS5 — Фаза 3)
+
+### Task 6: `TauriStorageAdapter` (SQLite + FTS5)
+- **Статус:** Todo
+- **Цель:** Персистентное хранилище в Rust через Tauri IPC.
+- **Шаги:**
+  1. Схема SQLite: `books`, `nodes`, `edges`, `term_marks`, `archive` + FTS5 `nodes_fts`.
+  2. `TauriStorageAdapter` с контрактом `IStorageAdapter`.
+  3. Миграция данных из `BrowserStorageAdapter` (v194 JSON).
+- **Критерии:** `search()` использует FTS5; бенчмарк поиска быстрее full-scan.
+
+### Task 7: Vault (файловая система и бэкапы)
+- **Статус:** Todo
+- **Цель:** Авто-бэкапы `.json`/`.sqlite` через Tauri FS.

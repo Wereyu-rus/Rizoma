@@ -1,0 +1,225 @@
+import type { Point } from "../domain/graph";
+import type { UiContext } from "./context";
+import { $, svgEl } from "./dom";
+
+/**
+ * Полотно: матрица трансформации translate(x,y) scale(z), панорамирование,
+ * зум колесом и pinch-to-zoom, рамка мультивыделения (#selBox), двойной клик.
+ */
+export class Viewport {
+  private readonly ctx: UiContext;
+  private readonly viewportEl: HTMLElement;
+  private readonly worldEl: HTMLElement;
+  readonly gEdges: SVGGElement;
+  private readonly selBox: HTMLElement;
+
+  private canvasPointers: Record<string, { x: number; y: number }> = {};
+  private panState: { x: number; y: number; ox: number; oy: number } | null = null;
+  private pinchState: {
+    dist: number;
+    cx: number;
+    cy: number;
+    ox: number;
+    oy: number;
+    oz: number;
+  } | null = null;
+  private selBoxStart: { x: number; y: number } | null = null;
+
+  constructor(ctx: UiContext) {
+    this.ctx = ctx;
+    this.viewportEl = $("viewport");
+    this.worldEl = $("world");
+    this.selBox = $("selBox");
+    this.gEdges = svgEl("g") as SVGGElement;
+    const svgEdges = $("edges") as unknown as SVGSVGElement;
+    svgEdges.appendChild(this.gEdges);
+  }
+
+  /** Применить текущий view (translate/scale) к миру и рёбрам, сохранить в граф. */
+  applyView(): void {
+    const v = this.ctx.store.view;
+    this.worldEl.style.transform = "translate(" + v.x + "px," + v.y + "px) scale(" + v.z + ")";
+    this.gEdges.setAttribute("transform", "translate(" + v.x + "," + v.y + ") scale(" + v.z + ")");
+    const g = this.ctx.store.currentGraph();
+    if (g) {
+      g.view = { x: v.x, y: v.y, z: v.z };
+      this.ctx.store.scheduleSave();
+    }
+  }
+
+  /** Экранные координаты -> мировые. */
+  toWorld(cx: number, cy: number): Point {
+    const r = this.viewportEl.getBoundingClientRect();
+    const v = this.ctx.store.view;
+    return { x: (cx - r.left - v.x) / v.z, y: (cy - r.top - v.y) / v.z };
+  }
+
+  /** Мировой центр текущей видимой области. */
+  worldCenter(): Point {
+    const r = this.viewportEl.getBoundingClientRect();
+    return this.toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  }
+
+  centerOnNode(id: string): void {
+    const g = this.ctx.store.currentGraph();
+    const n = g.nodes[id];
+    if (!n) return;
+    const r = this.viewportEl.getBoundingClientRect();
+    const barH = $("bar").offsetHeight;
+    const visH = r.height - barH;
+    const v = this.ctx.store.view;
+    v.x = r.width / 2 - (n.x + n.w / 2) * v.z;
+    v.y = barH + visH / 2 - (n.y + n.h / 2) * v.z;
+    this.applyView();
+  }
+
+  wireGestures(): void {
+    const store = this.ctx.store;
+
+    this.viewportEl.addEventListener("pointerdown", (e) => {
+      if (e.target instanceof Element && (e.target.closest(".node") || e.target.closest(".edge-hit"))) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      try {
+        this.viewportEl.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      this.canvasPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      const keys = Object.keys(this.canvasPointers);
+      if (keys.length === 1) {
+        if (store.isSelectMode) {
+          this.selBoxStart = { x: e.clientX, y: e.clientY };
+          this.selBox.style.display = "block";
+          this.selBox.style.left = e.clientX + "px";
+          this.selBox.style.top = e.clientY + "px";
+          this.selBox.style.width = "0px";
+          this.selBox.style.height = "0px";
+          this.panState = null;
+        } else {
+          this.panState = { x: e.clientX, y: e.clientY, ox: store.view.x, oy: store.view.y };
+          this.ctx.canvas.selectNode(null);
+          this.ctx.canvas.deselectEdge();
+        }
+        this.pinchState = null;
+      } else if (keys.length === 2) {
+        const p1 = this.canvasPointers[keys[0]];
+        const p2 = this.canvasPointers[keys[1]];
+        this.pinchState = {
+          dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
+          cx: (p1.x + p2.x) / 2,
+          cy: (p1.y + p2.y) / 2,
+          ox: store.view.x,
+          oy: store.view.y,
+          oz: store.view.z,
+        };
+        this.panState = null;
+        this.selBoxStart = null;
+        this.selBox.style.display = "none";
+      }
+    });
+
+    this.viewportEl.addEventListener("pointermove", (e) => {
+      if (!this.canvasPointers[e.pointerId]) return;
+      this.canvasPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      const keys = Object.keys(this.canvasPointers);
+      const v = store.view;
+      if (keys.length === 1 && this.panState) {
+        v.x = this.panState.ox + e.clientX - this.panState.x;
+        v.y = this.panState.oy + e.clientY - this.panState.y;
+        this.applyView();
+      } else if (keys.length === 1 && this.selBoxStart) {
+        const x1 = Math.min(this.selBoxStart.x, e.clientX);
+        const y1 = Math.min(this.selBoxStart.y, e.clientY);
+        const w = Math.abs(e.clientX - this.selBoxStart.x);
+        const h = Math.abs(e.clientY - this.selBoxStart.y);
+        this.selBox.style.left = x1 + "px";
+        this.selBox.style.top = y1 + "px";
+        this.selBox.style.width = w + "px";
+        this.selBox.style.height = h + "px";
+        const g = store.currentGraph();
+        const p1 = this.toWorld(x1, y1);
+        const p2 = this.toWorld(x1 + w, y1 + h);
+        for (const id of Object.keys(g.nodes)) {
+          const n = g.nodes[id];
+          if (!(p1.x > n.x + n.w || p2.x < n.x || p1.y > n.y + n.h || p2.y < n.y)) {
+            if (!store.selectedNodes.has(id)) store.selectedNodes.add(id);
+          }
+        }
+        this.ctx.canvas.applyMultiSelectionClasses();
+        this.ctx.panels.updateMultiTools();
+      } else if (keys.length === 2 && this.pinchState) {
+        const p1 = this.canvasPointers[keys[0]];
+        const p2 = this.canvasPointers[keys[1]];
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const cx = (p1.x + p2.x) / 2;
+        const cy = (p1.y + p2.y) / 2;
+        const k = dist / this.pinchState.dist;
+        const nz = Math.min(3, Math.max(0.25, this.pinchState.oz * k));
+        const r = this.viewportEl.getBoundingClientRect();
+        const sx = this.pinchState.cx - r.left;
+        const sy = this.pinchState.cy - r.top;
+        const wx = (sx - this.pinchState.ox) / this.pinchState.oz;
+        const wy = (sy - this.pinchState.oy) / this.pinchState.oz;
+        const mx = cx - r.left;
+        const my = cy - r.top;
+        v.z = nz;
+        v.x = mx - wx * nz;
+        v.y = my - wy * nz;
+        this.applyView();
+      }
+    });
+
+    const endCanvasPointer = (e: PointerEvent): void => {
+      if (!this.canvasPointers[e.pointerId]) return;
+      delete this.canvasPointers[e.pointerId];
+      const keys = Object.keys(this.canvasPointers);
+      if (keys.length === 0) {
+        this.panState = null;
+        this.pinchState = null;
+        if (this.selBoxStart) {
+          this.selBox.style.display = "none";
+          this.selBoxStart = null;
+        }
+      } else if (keys.length === 1) {
+        const p = this.canvasPointers[keys[0]];
+        this.panState = { x: p.x, y: p.y, ox: store.view.x, oy: store.view.y };
+        this.pinchState = null;
+      }
+    };
+    this.viewportEl.addEventListener("pointerup", endCanvasPointer);
+    this.viewportEl.addEventListener("pointercancel", endCanvasPointer);
+
+    if (!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) {
+      this.viewportEl.addEventListener("dblclick", (e) => {
+        if (store.isSelectMode) return;
+        if (e.target instanceof Element && (e.target.closest(".node") || e.target.closest(".edge-hit"))) return;
+        const p = this.toWorld(e.clientX, e.clientY);
+        this.ctx.canvas.createNodeAt(p.x - 110, p.y - 28);
+      });
+    }
+
+    this.viewportEl.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const r = this.viewportEl.getBoundingClientRect();
+        const mx = e.clientX - r.left;
+        const my = e.clientY - r.top;
+        const k = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+        const v = store.view;
+        const nz = Math.min(3, Math.max(0.25, v.z * k));
+        const f = nz / v.z;
+        v.x = mx - (mx - v.x) * f;
+        v.y = my - (my - v.y) * f;
+        v.z = nz;
+        this.applyView();
+      },
+      { passive: false },
+    );
+
+    this.viewportEl.addEventListener("contextmenu", (e) => {
+      if (e.target instanceof Element && e.target.closest("textarea")) return;
+      e.preventDefault();
+    });
+  }
+}

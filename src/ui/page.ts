@@ -1,0 +1,591 @@
+import {
+  findNodeInBook,
+  sanitizePath,
+  traverseGraph,
+  viewOrDefault,
+} from "../domain/graph";
+import type { Node as DomainNode, PageAlign, PageTheme, TermMark } from "../domain/types";
+import type { UiContext } from "./context";
+import { $, countWords, escapeHtml, getEl, toast } from "./dom";
+import { buildRichHtml, extractPlainText } from "./richtext";
+
+interface PageBlock {
+  node: DomainNode;
+  path: string[];
+}
+
+interface PageReturnCtx {
+  bookId: string;
+  path: string[];
+  nodeId: string;
+  scrollTop: number;
+}
+
+/**
+ * Полноэкранный редактор заметки (#pageMode): рич-текст с метками-терминами,
+ * шторка инструментов, режим страниц, листание между заметками и возврат ↩.
+ */
+export class PageEditorView {
+  private readonly ctx: UiContext;
+
+  private readonly pageMode: HTMLElement;
+  private readonly pageTitleBox: HTMLElement;
+  private readonly pageCounter: HTMLElement;
+  private readonly pageScrollWrap: HTMLElement;
+  private readonly pageEditor: HTMLElement;
+  private readonly pageMarkedView: HTMLElement;
+  private readonly pageMenuBtn: HTMLElement;
+  private readonly pageSheet: HTMLElement;
+  private readonly pageSheetGrid: HTMLElement;
+  private readonly pageSelectionBar: HTMLElement;
+  private readonly pageSelectionText: HTMLElement;
+
+  private node: DomainNode | null = null;
+  private bookId: string | null = null;
+  private path: string[] = [];
+  private counterMode: "chars" | "words" = "chars";
+  private theme: PageTheme = "dark";
+  private fontSize = 18;
+  private align: PageAlign = "left";
+  private pagesMode = false;
+  private screenPage = 0;
+  private screenPages: string[] = [];
+  private returnCtx: PageReturnCtx | null = null;
+  private lastSelectedTerm = "";
+
+  constructor(ctx: UiContext) {
+    this.ctx = ctx;
+    this.pageMode = $("pageMode");
+    this.pageTitleBox = $("pageTitleBox");
+    this.pageCounter = $("pageCounter");
+    this.pageScrollWrap = $("pageScrollWrap");
+    this.pageEditor = $("pageEditor");
+    this.pageMarkedView = $("pageMarkedView");
+    this.pageMenuBtn = $("pageMenuBtn");
+    this.pageSheet = $("pageSheet");
+    this.pageSheetGrid = $("pageSheetGrid");
+    this.pageSelectionBar = $("pageSelectionBar");
+    this.pageSelectionText = $("pageSelectionText");
+  }
+
+  get currentNode(): DomainNode | null {
+    return this.node;
+  }
+
+  get currentBookId(): string | null {
+    return this.bookId;
+  }
+
+  isVisible(): boolean {
+    return this.pageMode.classList.contains("visible");
+  }
+
+  // ===== Открытие / закрытие =====
+
+  openPageMode(n: DomainNode): void {
+    if (!n) return;
+    if (this.node && this.node !== n) this.syncEditorToNode();
+    const book = this.ctx.store.currentBook();
+    if (!book) return;
+    this.node = n;
+    this.bookId = book.id;
+    this.path = this.ctx.store.path.slice();
+    this.pagesMode = false;
+    this.theme = n.pageTheme || "dark";
+    this.fontSize = n.pageFontSize || 18;
+    this.align = n.pageAlign || "left";
+    if (!Array.isArray(n.termMarks)) n.termMarks = [];
+
+    this.pageMode.className = "visible theme-" + this.theme;
+    this.setTitleInput(n.pageTitle || "");
+    this.pageEditor.style.fontSize = this.fontSize + "px";
+    this.pageEditor.style.textAlign = this.align;
+    this.pageMarkedView.style.fontSize = this.fontSize + "px";
+    this.pageMarkedView.style.textAlign = this.align;
+    this.pageScrollWrap.classList.remove("pages-mode");
+    this.pageSheet.classList.remove("visible");
+    this.hideSelectionBar();
+    this.renderEditorContent();
+    this.buildPageSheet();
+    this.pageScrollWrap.scrollTop = 0;
+  }
+
+  closePageMode(): void {
+    if (!this.node) return;
+    this.syncEditorToNode();
+    this.ctx.store.scheduleSave();
+    this.pageMode.classList.remove("visible");
+    this.pageSheet.classList.remove("visible");
+    this.hideSelectionBar();
+    this.node = null;
+    this.ctx.canvas.render();
+  }
+
+  syncEditorToNode(): void {
+    if (this.node && this.pageMode.classList.contains("visible") && !this.pagesMode) {
+      this.node.text = extractPlainText(this.pageEditor);
+      const titleInp = getEl<HTMLInputElement>("pageTitleInput");
+      if (titleInp) this.node.pageTitle = titleInp.value;
+    }
+  }
+
+  // ===== Контент =====
+
+  getPagePlainText(): string {
+    if (this.pageMode.classList.contains("visible") && !this.pagesMode && this.node) {
+      return extractPlainText(this.pageEditor);
+    }
+    return (this.node && this.node.text) || "";
+  }
+
+  renderEditorContent(): void {
+    if (!this.node) return;
+    const n = this.node;
+    const scrollTop = this.pageScrollWrap.scrollTop;
+    const html = buildRichHtml(n.text || "", n);
+    this.pageEditor.innerHTML = html;
+    if (this.pagesMode) this.buildScreenPages();
+    else this.updatePageCounter();
+    this.pageScrollWrap.scrollTop = scrollTop;
+    this.hideSelectionBar();
+  }
+
+  updatePageCounter(): void {
+    const text = this.getPagePlainText();
+    this.pageCounter.textContent =
+      this.counterMode === "words" ? countWords(text) + " сл." : text.length + " симв.";
+  }
+
+  // ===== Метки-термины =====
+
+  applyTermMark(
+    term: string,
+    targetBookId: string,
+    targetPath: string[],
+    targetNodeId: string,
+    existingIdx?: number | null,
+  ): void {
+    const n = this.node;
+    if (!n) return;
+    this.ctx.store.applyTermMark(n, term, targetBookId, targetPath, targetNodeId, existingIdx);
+    this.renderEditorContent();
+    const tb = this.ctx.store.library.books[targetBookId];
+    const tFound = findNodeInBook(tb, targetNodeId);
+    const targetNum = tFound ? tFound.node.num || "?" : "?";
+    toast("🔗 Метка «" + term + "» → §" + targetNum);
+  }
+
+  removeTermMark(idx: number): void {
+    const n = this.node;
+    if (!n || !n.termMarks) return;
+    n.termMarks.splice(idx, 1);
+    this.ctx.store.scheduleSave();
+    this.renderEditorContent();
+    toast("Метка удалена");
+  }
+
+  goToMarkTarget(mark: TermMark): void {
+    const store = this.ctx.store;
+    const tb = store.library.books[mark.targetBookId];
+    if (!tb) {
+      toast("Раздел не найден");
+      return;
+    }
+    const found = findNodeInBook(tb, mark.targetNodeId);
+    if (!found) {
+      toast("Блок-цель не найден");
+      return;
+    }
+    this.syncEditorToNode();
+    if (this.node) {
+      this.returnCtx = {
+        bookId: this.bookId ?? "",
+        path: this.path.slice(),
+        nodeId: this.node.id,
+        scrollTop: this.pageScrollWrap.scrollTop,
+      };
+      $("btnReturnPage").style.display = "flex";
+    }
+    this.pageMode.classList.remove("visible");
+    this.pageSheet.classList.remove("visible");
+    this.hideSelectionBar();
+    store.saveView();
+    store.library.currentBookId = mark.targetBookId;
+    store.path = sanitizePath(tb, mark.targetPath);
+    const g = store.currentGraph();
+    store.view = viewOrDefault(g.view);
+    this.ctx.viewport.applyView();
+    this.ctx.canvas.render();
+    const target = g.nodes[mark.targetNodeId];
+    if (target) {
+      if (target.type === "page") {
+        this.openPageMode(target);
+      } else {
+        this.ctx.canvas.selectNode(target.id);
+        this.ctx.viewport.centerOnNode(target.id);
+      }
+    }
+    store.scheduleSave();
+    toast("Переход к §" + (found.node.num || "?"));
+  }
+
+  returnToPage(): void {
+    if (!this.returnCtx) return;
+    const store = this.ctx.store;
+    const tb = store.library.books[this.returnCtx.bookId];
+    if (!tb) {
+      toast("Раздел не найден");
+      return;
+    }
+    const found = findNodeInBook(tb, this.returnCtx.nodeId);
+    if (!found) {
+      toast("Исходный блок не найден");
+      this.returnCtx = null;
+      $("btnReturnPage").style.display = "none";
+      return;
+    }
+    store.saveView();
+    store.library.currentBookId = this.returnCtx.bookId;
+    store.path = sanitizePath(tb, this.returnCtx.path);
+    const g = store.currentGraph();
+    store.view = viewOrDefault(g.view);
+    this.ctx.viewport.applyView();
+    this.ctx.canvas.render();
+    const scroll = this.returnCtx.scrollTop;
+    this.returnCtx = null;
+    $("btnReturnPage").style.display = "none";
+    this.openPageMode(found.node);
+    window.setTimeout(() => {
+      this.pageScrollWrap.scrollTop = scroll;
+    }, 30);
+  }
+
+  // ===== Выделение и линковка =====
+
+  getEditorSelectionText(): string {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return "";
+    const range = sel.getRangeAt(0);
+    if (!this.pageEditor.contains(range.commonAncestorContainer)) return "";
+    return sel.toString().trim();
+  }
+
+  hideSelectionBar(): void {
+    this.pageSelectionBar.classList.remove("visible");
+  }
+
+  updateSelectionBar(): void {
+    if (!this.pageMode.classList.contains("visible") || this.pagesMode) {
+      this.hideSelectionBar();
+      return;
+    }
+    const txt = this.getEditorSelectionText();
+    if (txt && txt.length <= 80) {
+      this.lastSelectedTerm = txt;
+      this.pageSelectionText.textContent = "«" + (txt.length > 24 ? txt.slice(0, 24) + "…" : txt) + "»";
+      this.pageSelectionBar.classList.add("visible");
+    } else {
+      this.hideSelectionBar();
+    }
+  }
+
+  openLinkTermFromSelection(): void {
+    const txt = this.getEditorSelectionText() || this.lastSelectedTerm;
+    if (!txt || !txt.trim()) {
+      toast("Сначала выдели слово или фразу в тексте");
+      return;
+    }
+    this.syncEditorToNode();
+    this.ctx.modals.openLinkTargetModal(txt.trim(), null);
+  }
+
+  // ===== Шторка и страницы =====
+
+  buildPageSheet(): void {
+    this.pageSheetGrid.innerHTML = "";
+    const items = [
+      { icon: "Aa", label: "Шрифт+", act: "fontUp" },
+      { icon: "Aa", label: "Шрифт−", act: "fontDown" },
+      { icon: "✏️", label: "Заголовок", act: "rename" },
+      { icon: "≡", label: "Выравн.", act: "align" },
+      { icon: "◐", label: "Защита глаз", act: "theme" },
+      { icon: this.counterMode === "words" ? "123" : "🔤", label: "Симв/Слова", act: "counter" },
+      { icon: "⤒", label: "Наверх", act: "up" },
+      { icon: "⤓", label: "Вниз", act: "down" },
+      { icon: "🔗", label: "Связать", act: "linkTerm" },
+      { icon: "🏷", label: "Метки", act: "marksList" },
+      { icon: "📄", label: "Страницы", act: "pages" },
+      { icon: "‹", label: "Пред. текст", act: "prevPage" },
+      { icon: "›", label: "След. текст", act: "nextPage" },
+      { icon: "📊", label: "Статистика", act: "stats" },
+    ];
+    items.forEach((it) => {
+      const b = document.createElement("button");
+      b.className = "page-sheet-btn" + (it.act === "pages" && this.pagesMode ? " active" : "");
+      b.innerHTML = '<span class="ps-icon">' + it.icon + "</span><span>" + it.label + "</span>";
+      b.onclick = () => this.handlePageSheetAction(it.act);
+      this.pageSheetGrid.appendChild(b);
+    });
+  }
+
+  private handlePageSheetAction(act: string): void {
+    if (act === "fontUp") {
+      this.fontSize = Math.min(28, this.fontSize + 2);
+      this.pageEditor.style.fontSize = this.fontSize + "px";
+      this.pageMarkedView.style.fontSize = this.fontSize + "px";
+      if (this.node) this.node.pageFontSize = this.fontSize;
+      this.ctx.store.scheduleSave();
+    } else if (act === "fontDown") {
+      this.fontSize = Math.max(13, this.fontSize - 2);
+      this.pageEditor.style.fontSize = this.fontSize + "px";
+      this.pageMarkedView.style.fontSize = this.fontSize + "px";
+      if (this.node) this.node.pageFontSize = this.fontSize;
+      this.ctx.store.scheduleSave();
+    } else if (act === "rename") {
+      this.pageSheet.classList.remove("visible");
+      const ti = getEl<HTMLInputElement>("pageTitleInput");
+      if (ti) {
+        ti.focus();
+        ti.select();
+      }
+    } else if (act === "align") {
+      const order: PageAlign[] = ["left", "justify", "center"];
+      const idx = order.indexOf(this.align);
+      this.align = order[(idx + 1) % order.length];
+      this.pageEditor.style.textAlign = this.align;
+      this.pageMarkedView.style.textAlign = this.align;
+      if (this.node) this.node.pageAlign = this.align;
+      this.ctx.store.scheduleSave();
+      toast("Выравнивание: " + this.align);
+    } else if (act === "theme") {
+      const themes: PageTheme[] = ["dark", "sepia", "green", "night"];
+      const ti = themes.indexOf(this.theme);
+      this.theme = themes[(ti + 1) % themes.length];
+      this.pageMode.className = "visible theme-" + this.theme;
+      if (this.node) this.node.pageTheme = this.theme;
+      this.ctx.store.scheduleSave();
+    } else if (act === "counter") {
+      this.counterMode = this.counterMode === "chars" ? "words" : "chars";
+      this.updatePageCounter();
+    } else if (act === "up") {
+      this.pageScrollWrap.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (act === "down") {
+      this.pageScrollWrap.scrollTo({ top: this.pageScrollWrap.scrollHeight, behavior: "smooth" });
+    } else if (act === "linkTerm") {
+      this.pageSheet.classList.remove("visible");
+      this.openLinkTermFromSelection();
+    } else if (act === "marksList") {
+      this.pageSheet.classList.remove("visible");
+      this.ctx.modals.openMarksListModal();
+    } else if (act === "pages") {
+      this.pagesMode = !this.pagesMode;
+      this.pageScrollWrap.classList.toggle("pages-mode", this.pagesMode);
+      if (this.pagesMode) {
+        this.syncEditorToNode();
+        this.buildScreenPages();
+        this.hideSelectionBar();
+      } else {
+        this.renderEditorContent();
+      }
+    } else if (act === "prevPage") {
+      this.navigatePageBlock(-1);
+    } else if (act === "nextPage") {
+      this.navigatePageBlock(1);
+    } else if (act === "stats") {
+      const text = this.getPagePlainText();
+      this.ctx.modals.openStatsModal(text);
+    }
+    this.buildPageSheet();
+  }
+
+  private getPageList(): PageBlock[] {
+    const book = this.ctx.store.library.books[this.bookId ?? ""];
+    if (!book) return [];
+    const list: PageBlock[] = [];
+    traverseGraph(
+      book.root,
+      (node, path) => {
+        if (node.type === "page") list.push({ node, path: path.slice() });
+      },
+      [],
+    );
+    return list;
+  }
+
+  navigatePageBlock(delta: number): void {
+    const list = this.getPageList();
+    if (list.length === 0 || !this.node) return;
+    let idx = -1;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].node.id === this.node.id) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) return;
+    this.syncEditorToNode();
+    const nextIdx = (idx + delta + list.length) % list.length;
+    const target = list[nextIdx];
+    this.node = target.node;
+    this.path = target.path;
+    this.setTitleInput(target.node.pageTitle || "");
+    this.renderEditorContent();
+    this.pageScrollWrap.scrollTop = 0;
+    toast("Заметка #" + (target.node.num || "?"));
+  }
+
+  private buildScreenPages(): void {
+    const text = this.getPagePlainText();
+    let chunks = text.split(/\n---\n/);
+    if (chunks.length <= 1) {
+      chunks = [];
+      const paras = text.split(/\n+/);
+      let cur = "";
+      for (const para of paras) {
+        if ((cur + para).length > 1200 && cur) {
+          chunks.push(cur);
+          cur = para;
+        } else cur += (cur ? "\n\n" : "") + para;
+      }
+      if (cur) chunks.push(cur);
+    }
+    this.screenPages = chunks.length ? chunks : [""];
+    if (this.screenPage >= this.screenPages.length) this.screenPage = 0;
+    this.showScreenPage();
+  }
+
+  private showScreenPage(): void {
+    const txt = this.screenPages[this.screenPage] || "";
+    this.pageMarkedView.innerHTML = buildRichHtml(txt, this.node);
+    $("screenPageIndicator").textContent = this.screenPage + 1 + " / " + this.screenPages.length;
+  }
+
+  private setTitleInput(value: string): void {
+    this.pageTitleBox.innerHTML =
+      '<input id="pageTitleInput" type="text" placeholder="Название заметки..." value="' +
+      escapeHtml(value) +
+      '">';
+    const titleInp = getEl<HTMLInputElement>("pageTitleInput");
+    if (titleInp) {
+      titleInp.addEventListener("input", () => {
+        if (this.node) {
+          this.node.pageTitle = titleInp.value;
+          this.ctx.store.scheduleSave();
+        }
+      });
+      titleInp.addEventListener("keydown", (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          titleInp.blur();
+        }
+      });
+    }
+  }
+
+  // ===== События редактора =====
+
+  private insertTextAtCursor(text: string): void {
+    if (document.queryCommandSupported && document.queryCommandSupported("insertText")) {
+      document.execCommand("insertText", false, text);
+    } else {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        const tn = document.createTextNode(text);
+        range.insertNode(tn);
+        range.setStartAfter(tn);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
+  }
+
+  wire(): void {
+    $("prevScreenPage").addEventListener("click", () => {
+      if (this.screenPage > 0) {
+        this.screenPage--;
+        this.showScreenPage();
+      }
+    });
+    $("nextScreenPage").addEventListener("click", () => {
+      if (this.screenPage < this.screenPages.length - 1) {
+        this.screenPage++;
+        this.showScreenPage();
+      }
+    });
+    $("pageScrollUp").addEventListener("click", () => {
+      this.pageScrollWrap.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    $("pageScrollDown").addEventListener("click", () => {
+      this.pageScrollWrap.scrollTo({ top: this.pageScrollWrap.scrollHeight, behavior: "smooth" });
+    });
+
+    this.pageEditor.addEventListener("input", () => {
+      if (this.node) {
+        this.node.text = extractPlainText(this.pageEditor);
+        this.ctx.store.recordEdit(this.node);
+      }
+      this.updatePageCounter();
+    });
+    this.pageEditor.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        this.insertTextAtCursor("\n");
+        this.syncEditorToNode();
+        this.updatePageCounter();
+        this.ctx.store.scheduleSave();
+      }
+    });
+    this.pageEditor.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const text = (e.clipboardData || (window as unknown as { clipboardData: DataTransfer }).clipboardData).getData(
+        "text/plain",
+      );
+      this.insertTextAtCursor(text);
+      this.syncEditorToNode();
+      this.updatePageCounter();
+      this.ctx.store.scheduleSave();
+    });
+
+    const onTermMarkClick = (e: MouseEvent): void => {
+      if (!(e.target instanceof Element)) return;
+      const markEl = e.target.closest(".term-mark");
+      if (!markEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const idx = parseInt((markEl as HTMLElement).dataset.markIdx ?? "0", 10);
+      this.ctx.modals.openMarkDetailsModal(idx);
+    };
+    this.pageEditor.addEventListener("click", onTermMarkClick);
+    this.pageMarkedView.addEventListener("click", onTermMarkClick);
+
+    this.pageCounter.addEventListener("click", () => {
+      this.counterMode = this.counterMode === "chars" ? "words" : "chars";
+      this.updatePageCounter();
+    });
+    $("pageBack").addEventListener("click", () => this.closePageMode());
+    this.pageMenuBtn.addEventListener("click", () => {
+      this.pageSheet.classList.toggle("visible");
+      this.buildPageSheet();
+    });
+    $("pageSheetClose").addEventListener("click", () => this.pageSheet.classList.remove("visible"));
+    $("pageLinkSelectionBtn").addEventListener("pointerdown", (e) => e.preventDefault());
+    $("pageLinkSelectionBtn").addEventListener("mousedown", (e) => e.preventDefault());
+    $("pageLinkSelectionBtn").addEventListener("click", (e) => {
+      e.preventDefault();
+      this.openLinkTermFromSelection();
+    });
+
+    document.addEventListener("selectionchange", () => {
+      if (this.pageMode.classList.contains("visible") && !this.pagesMode) {
+        this.updateSelectionBar();
+      }
+    });
+    this.pageEditor.addEventListener("mouseup", () => window.setTimeout(() => this.updateSelectionBar(), 10));
+    this.pageEditor.addEventListener("touchend", () => window.setTimeout(() => this.updateSelectionBar(), 10));
+    this.pageEditor.addEventListener("keyup", () => this.updateSelectionBar());
+  }
+}
