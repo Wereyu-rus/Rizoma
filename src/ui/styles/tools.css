@@ -163,7 +163,7 @@
   display:flex; align-items:center; justify-content:center;
   transition:bottom .2s;
 }
-body.tools-visible #fab { bottom:calc(76px + env(safe-area-inset-bottom)); }
+body.tools-visible #fab { bottom:calc(96px + env(safe-area-inset-bottom)); }
 #fab:active { background:#4a7ade; }
 #toast {
   position:fixed; left:50%; top:60px; transform:translateX(-50%);

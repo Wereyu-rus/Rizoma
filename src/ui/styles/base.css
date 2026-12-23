@@ -43,8 +43,8 @@ html, body {
   position:fixed; top:0; right:0; bottom:0; left:0;
   overflow:hidden; touch-action:none; z-index:1;
 }
-#world { position:absolute; top:0; left:0; transform-origin:0 0; }
-#edges { position:absolute; top:0; left:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+#world { position:absolute; top:0; left:0; transform-origin:0 0; z-index:2; }
+#edges { position:absolute; top:0; left:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:1; }
 #edges path { pointer-events:none; }
 #edges path.edge-hit { pointer-events:stroke; cursor:pointer; }
 .edge { fill:none; stroke:#4a5a70; }
