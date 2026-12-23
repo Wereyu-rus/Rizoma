@@ -129,7 +129,7 @@ pub fn get_vault_path(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn choose_vault_folder(app: AppHandle) -> Result<Option<String>, String> {
+pub async fn choose_vault_folder(app: AppHandle) -> Result<Option<String>, String> {
     let Some(picked) = app
         .dialog()
         .file()
@@ -277,7 +277,7 @@ fn extract_library(value: Value) -> Value {
 }
 
 #[tauri::command]
-pub fn export_full_library(app: AppHandle) -> Result<Option<String>, String> {
+pub async fn export_full_library(app: AppHandle) -> Result<Option<String>, String> {
     let vault = ensure_vault(&app)?;
     let lib_json = crate::db::load_library_json(&app)?;
     if lib_json.is_empty() {
@@ -313,7 +313,7 @@ pub fn export_full_library(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-pub fn import_full_library(app: AppHandle) -> Result<Option<String>, String> {
+pub async fn import_full_library(app: AppHandle) -> Result<Option<String>, String> {
     let Some(picked) = app
         .dialog()
         .file()
@@ -496,7 +496,7 @@ fn gen_book_id() -> String {
 // ===== Экспорт раздела / заметки в .txt / .md =====
 
 #[tauri::command]
-pub fn save_text_file(
+pub async fn save_text_file(
     app: AppHandle,
     default_name: String,
     content: String,

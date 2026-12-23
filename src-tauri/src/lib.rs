@@ -1,7 +1,23 @@
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tauri::{Emitter, Manager};
 
 mod db;
 mod vault;
+
+/// Флаг «закрытие уже инициировано» — защита от повторной обработки CloseRequested.
+static CLOSING: AtomicBool = AtomicBool::new(false);
+
+/// Финализировать закрытие: сделать автобэкап по актуальному снимку и уничтожить окно.
+/// Вызывается фронтендом после того, как `save_library` (flush) реально завершился.
+#[tauri::command]
+fn finish_close(app: tauri::AppHandle) -> Result<(), String> {
+    crate::vault::auto_backup(&app);
+    if let Some(window) = app.get_webview_window("main") {
+        window.destroy().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -24,7 +40,8 @@ pub fn run() {
             vault::restore_backup,
             vault::export_full_library,
             vault::import_full_library,
-            vault::save_text_file
+            vault::save_text_file,
+            finish_close
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -35,8 +52,24 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
-                crate::vault::auto_backup(window.app_handle());
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Не закрываем сразу: сначала даём фронтенду сбросить последние правки
+                // (debounce 400 мс) в SQLite, и только потом делаем бэкап и закрываем.
+                if CLOSING.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                api.prevent_close();
+                let app = window.app_handle().clone();
+                let _ = app.emit_to("main", "flush-and-close", ());
+                // Фолбэк на случай, если фронтенд не ответит (например, ошибка JS).
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    crate::vault::auto_backup(&app);
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.destroy();
+                    }
+                });
             }
         })
         .run(tauri::generate_context!())

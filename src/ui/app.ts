@@ -1,3 +1,5 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Store } from "../state/store";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
 import { CanvasView } from "./canvas";
@@ -42,6 +44,10 @@ export class App {
 
   async init(adapter: IStorageAdapter): Promise<void> {
     await this.store.init(adapter);
+    this.store.onSaveError = (message) => {
+      toast("⚠️ Не удалось сохранить: " + message, 4200);
+    };
+    await this.wireCloseFlush();
     this.viewport.wireGestures();
     this.panels.wire();
     this.page.wire();
@@ -54,6 +60,20 @@ export class App {
     this.panels.updateEmojiFilterPill();
     this.store.scheduleSave();
     await this.onboarding.maybeShow();
+  }
+
+  /** При CloseRequested Rust блокирует закрытие и шлёт `flush-and-close`;
+   * ждём фактического сохранения и затем даём Rust закрыть окно. */
+  private async wireCloseFlush(): Promise<void> {
+    if (!isTauri()) return;
+    await listen("flush-and-close", async () => {
+      try {
+        await this.store.saveNow();
+      } catch {
+        // Игнорируем: finish_close всё равно закроет окно.
+      }
+      await invoke("finish_close");
+    });
   }
 
   // ===== Действия уровня приложения =====

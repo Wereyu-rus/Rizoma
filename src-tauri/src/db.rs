@@ -34,7 +34,77 @@ fn now_ms() -> i64 {
 #[tauri::command]
 pub fn migrate(app: AppHandle) -> Result<(), String> {
     let conn = open(&app)?;
-    conn.execute_batch(MIGRATIONS).map_err(|e| e.to_string())
+    conn.execute_batch(MIGRATIONS).map_err(|e| e.to_string())?;
+    migrate_soft_links(&conn)
+}
+
+/// Ссылки на удалённые узлы/разделы легальны в JSON-домене (карточка
+/// «Блок-цель не найден»), поэтому у `term_marks.target_*` и `edges.*_node_id`
+/// не должно быть жёстких FK. Для уже существующих баз из беты пересоздаём
+/// эти таблицы без мягких FK (это проекция, она пересобирается при сохранении).
+fn migrate_soft_links(conn: &Connection) -> Result<(), String> {
+    let term_fks = foreign_key_columns(conn, "term_marks")?;
+    if term_fks
+        .iter()
+        .any(|c| c == "target_book_id" || c == "target_node_id")
+    {
+        conn.execute_batch(
+            "DROP TABLE term_marks; \
+             CREATE TABLE term_marks ( \
+               id TEXT PRIMARY KEY NOT NULL, \
+               source_node_id TEXT NOT NULL, \
+               term TEXT NOT NULL, \
+               target_book_id TEXT NOT NULL, \
+               target_node_id TEXT NOT NULL, \
+               target_path TEXT NOT NULL DEFAULT '[]', \
+               order_idx INTEGER NOT NULL DEFAULT 0, \
+               FOREIGN KEY (source_node_id) REFERENCES nodes(id) ON DELETE CASCADE \
+             ); \
+             CREATE INDEX IF NOT EXISTS idx_term_marks_source ON term_marks(source_node_id); \
+             CREATE INDEX IF NOT EXISTS idx_term_marks_term ON term_marks(term COLLATE NOCASE);",
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    let edge_fks = foreign_key_columns(conn, "edges")?;
+    if edge_fks
+        .iter()
+        .any(|c| c == "from_node_id" || c == "to_node_id")
+    {
+        conn.execute_batch(
+            "DROP TABLE edges; \
+             CREATE TABLE edges ( \
+               id TEXT PRIMARY KEY NOT NULL, \
+               book_id TEXT NOT NULL, \
+               parent_id TEXT DEFAULT NULL, \
+               from_node_id TEXT NOT NULL, \
+               to_node_id TEXT NOT NULL, \
+               thickness REAL NOT NULL DEFAULT 1.5, \
+               dash TEXT NOT NULL DEFAULT 'solid' \
+                 CHECK (dash IN ('solid', 'dashed', 'dotted', 'dashdot', 'chain')), \
+               FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE, \
+               FOREIGN KEY (parent_id) REFERENCES nodes(id) ON DELETE CASCADE \
+             ); \
+             CREATE INDEX IF NOT EXISTS idx_edges_nodes ON edges(from_node_id, to_node_id);",
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    Ok(())
+}
+
+fn foreign_key_columns(conn: &Connection, table: &str) -> Result<Vec<String>, String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA foreign_key_list(\"{table}\")"))
+        .map_err(|e| e.to_string())?;
+    let mut cols = Vec::new();
+    let rows = stmt
+        .query_map([], |row| row.get::<_, String>(3))
+        .map_err(|e| e.to_string())?;
+    for r in rows {
+        cols.push(r.map_err(|e| e.to_string())?);
+    }
+    Ok(cols)
 }
 
 /// Прочитать авторитетный снимок библиотеки (`app_state.library_json`).
@@ -196,6 +266,7 @@ fn write_library(conn: &mut Connection, lib: &Value) -> rusqlite::Result<()> {
 
     let now = now_ms();
 
+    // Проход 1: разделы (только метаданные).
     if let Some(books) = lib.get("books").and_then(Value::as_object) {
         for (book_id, book) in books {
             let name = book.get("name").and_then(Value::as_str).unwrap_or("");
@@ -213,8 +284,35 @@ fn write_library(conn: &mut Connection, lib: &Value) -> rusqlite::Result<()> {
                  VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![book_id, name, status, next_num, pinned.to_string(), now, now],
             )?;
+        }
+    }
+
+    // Проход 2: узлы (рекурсивно) — раньше любых ссылающихся на них строк,
+    // чтобы жёсткие FK (book_id, parent_id, source_node_id) не нарушались
+    // при любом порядке обхода ключей JSON (serde_json хранит объекты в BTreeMap).
+    if let Some(books) = lib.get("books").and_then(Value::as_object) {
+        for (book_id, book) in books {
             if let Some(root) = book.get("root") {
-                insert_graph(&tx, book_id, None, root, now)?;
+                insert_nodes(&tx, book_id, None, root, now)?;
+            }
+        }
+    }
+
+    // Проход 3: метки-термины. Ссылки target_book_id/target_node_id — мягкие
+    // (как в JSON-домене): цель могла быть удалена.
+    if let Some(books) = lib.get("books").and_then(Value::as_object) {
+        for (_, book) in books {
+            if let Some(root) = book.get("root") {
+                insert_term_marks(&tx, root)?;
+            }
+        }
+    }
+
+    // Проход 4: рёбра. Ссылки from_node_id/to_node_id — мягкие.
+    if let Some(books) = lib.get("books").and_then(Value::as_object) {
+        for (book_id, book) in books {
+            if let Some(root) = book.get("root") {
+                insert_edges(&tx, book_id, None, root)?;
             }
         }
     }
@@ -246,7 +344,7 @@ fn upsert_state(tx: &Transaction, key: &str, value: &str) -> rusqlite::Result<()
     Ok(())
 }
 
-fn insert_graph(
+fn insert_nodes(
     tx: &Transaction,
     book_id: &str,
     parent_id: Option<&str>,
@@ -305,6 +403,18 @@ fn insert_graph(
                 ],
             )?;
 
+            if let Some(child) = node.get("child") {
+                insert_nodes(tx, book_id, Some(node_id.as_str()), child, now)?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn insert_term_marks(tx: &Transaction, graph: &Value) -> rusqlite::Result<()> {
+    if let Some(nodes) = graph.get("nodes").and_then(Value::as_object) {
+        for (node_id, node) in nodes {
             if let Some(marks) = node.get("termMarks").and_then(Value::as_array) {
                 for (idx, mark) in marks.iter().enumerate() {
                     let term = mark.get("term").and_then(Value::as_str).unwrap_or("");
@@ -335,7 +445,24 @@ fn insert_graph(
             }
 
             if let Some(child) = node.get("child") {
-                insert_graph(tx, book_id, Some(node_id.as_str()), child, now)?;
+                insert_term_marks(tx, child)?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn insert_edges(
+    tx: &Transaction,
+    book_id: &str,
+    parent_id: Option<&str>,
+    graph: &Value,
+) -> rusqlite::Result<()> {
+    if let Some(nodes) = graph.get("nodes").and_then(Value::as_object) {
+        for (node_id, node) in nodes {
+            if let Some(child) = node.get("child") {
+                insert_edges(tx, book_id, Some(node_id.as_str()), child)?;
             }
         }
     }
@@ -457,5 +584,141 @@ mod tests {
         assert_eq!(parse_num_query("42"), Some(42));
         assert_eq!(parse_num_query("слово"), None);
         assert_eq!(to_fts_query("красная шапочка"), "красная* шапочка*");
+    }
+
+    fn count(conn: &Connection, table: &str) -> i64 {
+        conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+            .unwrap()
+    }
+
+    /// Библиотека с меткой, чья цель (`nz`) в алфавитном порядке идёт ПОСЛЕ
+    /// источника (`na`): без упорядоченных проходов метка вставлялась раньше цели.
+    fn story_like_library() -> Value {
+        json!({
+            "version": 194,
+            "currentBookId": "b1",
+            "books": {
+                "b1": {
+                    "id": "b1",
+                    "name": "Сюжет",
+                    "status": "progress",
+                    "nextNum": 5,
+                    "pinnedEmojis": [],
+                    "root": {
+                        "nodes": {
+                            "na": {
+                                "id": "na", "num": 1, "text": "заметка", "x": 0.0, "y": 0.0,
+                                "w": 252.0, "h": 84.0, "type": "page", "pageTitle": "Заметки",
+                                "termMarks": [
+                                    { "term": "Цель", "targetBookId": "b1", "targetPath": [], "targetNodeId": "nz" },
+                                    { "term": "Середина", "targetBookId": "b1", "targetPath": [], "targetNodeId": "nm" }
+                                ]
+                            },
+                            "nm": {
+                                "id": "nm", "num": 2, "text": "середина", "x": 0.0, "y": 100.0,
+                                "w": 240.0, "h": 56.0,
+                                "child": {
+                                    "nodes": {
+                                        "nc": { "id": "nc", "num": 1, "text": "вложенный", "x": 0.0, "y": 0.0, "w": 240.0, "h": 56.0 }
+                                    },
+                                    "edges": []
+                                }
+                            },
+                            "nz": {
+                                "id": "nz", "num": 3, "text": "цель", "x": 0.0, "y": 200.0,
+                                "w": 240.0, "h": 56.0
+                            }
+                        },
+                        "edges": [
+                            { "from": "na", "to": "nz" },
+                            { "from": "nm", "to": "nz" }
+                        ]
+                    }
+                }
+            },
+            "archive": [],
+            "currentPath": [],
+            "recentBlocks": [],
+            "lastEdited": null
+        })
+    }
+
+    #[test]
+    fn write_library_inserts_nodes_before_term_marks_and_edges() {
+        let mut conn = mem_conn();
+        write_library(&mut conn, &story_like_library()).unwrap();
+        assert_eq!(count(&conn, "nodes"), 4);
+        assert_eq!(count(&conn, "term_marks"), 2);
+        assert_eq!(count(&conn, "edges"), 2);
+    }
+
+    #[test]
+    fn write_library_allows_dangling_term_mark_target_node() {
+        let mut lib = sample_library();
+        lib["books"]["b1"]["root"]["nodes"]["n1"]["termMarks"] = json!([
+            { "term": "Цель", "targetBookId": "b1", "targetPath": [], "targetNodeId": "nmissing" }
+        ]);
+        let mut conn = mem_conn();
+        write_library(&mut conn, &lib).unwrap();
+        assert_eq!(count(&conn, "nodes"), 1);
+        assert_eq!(count(&conn, "term_marks"), 1);
+    }
+
+    #[test]
+    fn write_library_allows_dangling_term_mark_target_book() {
+        let mut lib = sample_library();
+        lib["books"]["b1"]["root"]["nodes"]["n1"]["termMarks"] = json!([
+            { "term": "Цель", "targetBookId": "bmissing", "targetPath": [], "targetNodeId": "n1" }
+        ]);
+        let mut conn = mem_conn();
+        write_library(&mut conn, &lib).unwrap();
+        assert_eq!(count(&conn, "term_marks"), 1);
+    }
+
+    #[test]
+    fn write_library_allows_dangling_edge() {
+        let mut lib = sample_library();
+        lib["books"]["b1"]["root"]["edges"] = json!([
+            { "from": "n1", "to": "nmissing" }
+        ]);
+        let mut conn = mem_conn();
+        write_library(&mut conn, &lib).unwrap();
+        assert_eq!(count(&conn, "edges"), 1);
+    }
+
+    #[test]
+    fn migrate_soft_links_rebuilds_legacy_foreign_keys() {
+        // Эмулируем базу из беты с жёсткими FK на мягкие ссылки.
+        let mut conn = mem_conn();
+        let has_hard_term_fk = foreign_key_columns(&conn, "term_marks")
+            .unwrap()
+            .iter()
+            .any(|c| c == "target_node_id");
+        // Свежая схема уже без мягких FK.
+        assert!(!has_hard_term_fk);
+        let has_hard_edge_fk = foreign_key_columns(&conn, "edges")
+            .unwrap()
+            .iter()
+            .any(|c| c == "from_node_id");
+        assert!(!has_hard_edge_fk);
+
+        // Пересоздаём таблицы по старой схеме и прогоняем миграцию.
+        conn.execute_batch(
+            "DROP TABLE term_marks; \
+             CREATE TABLE term_marks ( \
+               id TEXT PRIMARY KEY NOT NULL, \
+               source_node_id TEXT NOT NULL, \
+               term TEXT NOT NULL, \
+               target_book_id TEXT NOT NULL REFERENCES books(id), \
+               target_node_id TEXT NOT NULL REFERENCES nodes(id), \
+               target_path TEXT NOT NULL DEFAULT '[]', \
+               order_idx INTEGER NOT NULL DEFAULT 0 \
+             );",
+        )
+        .unwrap();
+        migrate_soft_links(&conn).unwrap();
+        let fixed = foreign_key_columns(&conn, "term_marks").unwrap();
+        assert!(!fixed.iter().any(|c| c == "target_node_id"));
+        assert!(!fixed.iter().any(|c| c == "target_book_id"));
     }
 }

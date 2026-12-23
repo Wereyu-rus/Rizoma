@@ -9,6 +9,7 @@ import {
 import { findNodeInBook, pathStringFromIds, traverseGraph } from "../domain/graph";
 import { genBookId } from "../domain/ids";
 import type { Book, BookStatus, Graph, Node as DomainNode } from "../domain/types";
+import { confirmDialog } from "../storage/dialog";
 import * as vault from "../storage/vault";
 import type { UiContext } from "./context";
 import { $, countWords, el, escapeHtml, getEl, toast } from "./dom";
@@ -388,7 +389,7 @@ export class ModalsView {
       }
     }
     this.openModal(html);
-    this.modalContent.onclick = (e) => {
+    this.modalContent.onclick = async (e) => {
       const t = e.target as HTMLElement;
       if (t.dataset.act === "close") {
         this.closeModal();
@@ -397,7 +398,7 @@ export class ModalsView {
       const archId = t.dataset.archId;
       if (!archId) return;
       if (t.dataset.act === "delete-arch") {
-        if (!window.confirm("Удалить этот элемент из архива навсегда?")) return;
+        if (!(await confirmDialog("Удалить этот элемент из архива навсегда?"))) return;
         store.deleteArchiveItem(archId);
         this.closeModal();
         this.openArchivePanel();
@@ -494,7 +495,7 @@ export class ModalsView {
       }
       if (shown === 0) html += '<div class="search-empty">Разделов с таким статусом нет</div>';
       this.openModal(html);
-      this.modalContent.onclick = (e) => {
+      this.modalContent.onclick = async (e) => {
         const t = e.target as HTMLElement;
         const filterBtn = t.closest(".status-tab") as HTMLElement | null;
         if (filterBtn) {
@@ -526,7 +527,7 @@ export class ModalsView {
         if (act === "delete" && bookId) {
           if (Object.keys(store.library.books).length <= 1) return;
           const bb = store.library.books[bookId];
-          if (!window.confirm("Удалить раздел «" + bb.name + "»?")) return;
+          if (!(await confirmDialog("Удалить раздел «" + bb.name + "»?"))) return;
           store.deleteBook(bookId);
           this.ctx.viewport.applyView();
           this.ctx.canvas.render();
@@ -1519,7 +1520,7 @@ export class ModalsView {
     if (act === "restore-backup") {
       const path = el.dataset.path;
       if (!path) return;
-      if (!window.confirm("Восстановить библиотеку из этой копии? Текущие данные будут заменены.")) return;
+      if (!(await confirmDialog("Восстановить библиотеку из этой копии? Текущие данные будут заменены."))) return;
       try {
         await vault.restoreBackup(path);
         await this.ctx.store.reloadFromDisk();

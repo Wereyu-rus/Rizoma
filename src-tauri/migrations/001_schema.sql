@@ -68,9 +68,8 @@ CREATE TABLE IF NOT EXISTS edges (
         CHECK (dash IN ('solid', 'dashed', 'dotted', 'dashdot', 'chain')),
 
     FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
-    FOREIGN KEY (parent_id) REFERENCES nodes(id) ON DELETE CASCADE,
-    FOREIGN KEY (from_node_id) REFERENCES nodes(id) ON DELETE CASCADE,
-    FOREIGN KEY (to_node_id) REFERENCES nodes(id) ON DELETE CASCADE
+    FOREIGN KEY (parent_id) REFERENCES nodes(id) ON DELETE CASCADE
+    -- from_node_id/to_node_id — мягкие ссылки (цель может быть удалена / висячее ребро)
 );
 
 CREATE INDEX IF NOT EXISTS idx_edges_nodes ON edges(from_node_id, to_node_id);
@@ -87,9 +86,8 @@ CREATE TABLE IF NOT EXISTS term_marks (
     target_path TEXT NOT NULL DEFAULT '[]',    -- JSON-массив ID пути к цели
     order_idx INTEGER NOT NULL DEFAULT 0,
 
-    FOREIGN KEY (source_node_id) REFERENCES nodes(id) ON DELETE CASCADE,
-    FOREIGN KEY (target_book_id) REFERENCES books(id) ON DELETE CASCADE,
-    FOREIGN KEY (target_node_id) REFERENCES nodes(id) ON DELETE CASCADE
+    FOREIGN KEY (source_node_id) REFERENCES nodes(id) ON DELETE CASCADE
+    -- target_book_id/target_node_id — мягкие ссылки (цель может быть удалена)
 );
 
 CREATE INDEX IF NOT EXISTS idx_term_marks_source ON term_marks(source_node_id);

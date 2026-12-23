@@ -60,6 +60,7 @@ function clipboardStorage(): Storage | null {
 export class Store {
   private adapter: IStorageAdapter | null = null;
   private saveTimer: number | null = null;
+  private saveRetries = 0;
 
   library: Library = createEmptyLibrary();
   path: string[] = [];
@@ -70,6 +71,9 @@ export class Store {
   selectedNodes: Set<string> = new Set();
   isSelectMode = false;
   activeEmojiFilter: string | null = null;
+
+  /** Колбэк ошибки сохранения: UI показывает заметный тост/баннер. */
+  onSaveError: ((message: string) => void) | null = null;
 
   async init(adapter: IStorageAdapter): Promise<void> {
     this.adapter = adapter;
@@ -485,26 +489,41 @@ export class Store {
     g.view = { x: this.view.x, y: this.view.y, z: this.view.z };
   }
 
-  saveNow(): void {
+  async saveNow(): Promise<void> {
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    this.doSave();
+    await this.doSave();
   }
 
   scheduleSave(): void {
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
       this.saveTimer = null;
-      this.doSave();
+      void this.doSave();
     }, 400);
   }
 
-  private doSave(): void {
+  private async doSave(): Promise<void> {
     if (!this.adapter) return;
     this.library.currentPath = this.path.slice();
-    void this.adapter.saveLibrary(this.library);
+    try {
+      await this.adapter.saveLibrary(this.library);
+      this.saveRetries = 0;
+    } catch (err) {
+      this.saveRetries += 1;
+      const message = err instanceof Error ? err.message : String(err);
+      console.error("[save] Не удалось сохранить библиотеку:", err);
+      this.onSaveError?.(message);
+      // Ретрай с нарастающей паузой, но не бесконечно.
+      if (this.saveRetries < 5) {
+        this.saveTimer = window.setTimeout(() => {
+          this.saveTimer = null;
+          void this.doSave();
+        }, Math.min(500 * this.saveRetries, 4000));
+      }
+    }
   }
 
   private nextNum(): number {
