@@ -1,18 +1,30 @@
 import type { Node as DomainNode } from "../domain/types";
 import { escapeHtml } from "./dom";
 
-/** Достать плоский текст из contenteditable (BR -> '\n', NBSP -> пробел). */
+/**
+ * Достать плоский текст из contenteditable.
+ * Переносы строки кодируются как `\n` вне зависимости от того, как браузер
+ * представил их в DOM: текстовый `\n`, `<br>` или блочный разделитель абзацев
+ * `<div>`/`<p>` (дефолтный `defaultParagraphSeparator` contenteditable).
+ * NBSP превращается в обычный пробел.
+ */
 export function extractPlainText(root: Node): string {
   let out = "";
   const walk = (node: Node): void => {
     if (node.nodeType === 3) {
       out += node.nodeValue || "";
-    } else if (node.nodeType === 1) {
+      return;
+    }
+    if (node.nodeType === 1) {
       const elNode = node as HTMLElement;
-      if (elNode.tagName === "BR") {
+      const tag = elNode.tagName;
+      if (tag === "BR") {
         out += "\n";
         return;
       }
+      // Блочный разделитель абзацев (DIV/P) — как перенос строки между строками.
+      const isBlock = tag === "DIV" || tag === "P";
+      if (isBlock && out.length > 0 && !out.endsWith("\n")) out += "\n";
       for (let i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i]);
     }
   };
@@ -20,11 +32,16 @@ export function extractPlainText(root: Node): string {
   return out.replace(/\u00a0/g, " ");
 }
 
+/** Экранировать текст, превращая переносы строки (\n) в явные <br>. */
+function escapeWithBreaks(text: string): string {
+  return escapeHtml(text).replace(/\n/g, "<br>");
+}
+
 /** Собрать HTML с подсветкой меток-терминов (.term-mark) без перекрытий. */
 export function buildRichHtml(text: string, node: DomainNode | null | undefined): string {
   if (!text) return "";
   const marks = node && node.termMarks ? node.termMarks : [];
-  if (!marks.length) return escapeHtml(text);
+  if (!marks.length) return escapeWithBreaks(text);
 
   const lower = text.toLowerCase();
   interface Candidate {
@@ -58,7 +75,7 @@ export function buildRichHtml(text: string, node: DomainNode | null | undefined)
   let html = "";
   let cur = 0;
   for (const ch of chosen) {
-    if (ch.start > cur) html += escapeHtml(text.slice(cur, ch.start));
+    if (ch.start > cur) html += escapeWithBreaks(text.slice(cur, ch.start));
     html +=
       '<span class="term-mark" data-mark-idx="' +
       ch.markIdx +
@@ -67,7 +84,7 @@ export function buildRichHtml(text: string, node: DomainNode | null | undefined)
       "</span>";
     cur = ch.end;
   }
-  if (cur < text.length) html += escapeHtml(text.slice(cur));
+  if (cur < text.length) html += escapeWithBreaks(text.slice(cur));
   return html;
 }
 
