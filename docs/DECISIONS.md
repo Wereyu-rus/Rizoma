@@ -102,3 +102,40 @@ T-002 требует перенести модель данных и логик�
 - [x] Не нарушает запрет на JS/CSS-фреймворки (Vitest — только тесты, не рантайм UI).
 - [x] Не нарушает 100% паритет с версией 1.9.4 (структуры JSON идентичны legacy).
 - [x] Не требует внешних серверных зависимостей (строго Offline-First).
+
+---
+
+### ADR-0003: SQLite/FTS5-слой через кастомный Rust-мост (rusqlite) + плагины Tauri 2.0 (Task 6 / T-006)
+- **Дата:** 2026-12-23
+- **Статус:** Принято
+- **Автор:** Агент
+
+#### 1. Контекст и проблема
+Фаза 3 требует персистентное хранилище через Tauri IPC: `TauriStorageAdapter` с FTS5-поиском и миграцией v194 JSON из `localStorage`. `docs/DATA_SCHEMA.md` прямо требует, чтобы Rust-бэкенд выполнял `PRAGMA foreign_keys = ON` при **каждом** соединении, а `nodes_fts` была внешней (external-content) FTS5-таблицей с триггерами синхронизации. Формулировка задачи также упоминала имена таблиц (`sections`, `graphs`, `recent_blocks`), отличающиеся от `DATA_SCHEMA.md` (`books`, `term_marks`, `archive_items` и т.д.).
+
+#### 2. Рассмотренные альтернативы
+- **Вариант 1 (выбран):** кастомный Rust-мост на `rusqlite` (`bundled` → компилирует SQLite с FTS5) + регистрация плагинов `tauri-plugin-sql/fs/dialog/store`.
+  - Плюсы: полный контроль над PRAGMA per-connection, над миграциями (DDL + FTS5 + триггеры) и над пересборкой проекции; FTS5 гарантированно доступен.
+  - Минусы: дополнительная зависимость `rusqlite`; дублирование SQLite-движка с `tauri-plugin-sql` (sqlx).
+- **Вариант 2:** только `tauri-plugin-sql` (sqlx) без кастомного моста.
+  - Плюсы: единый стек, меньше кода.
+  - Минусы: нет гарантии `foreign_keys` на каждом соединении пула; нет прямого контроля триггеров/миграций; FTS5 в bundled sqlx требует отдельной проверки.
+
+#### 3. Принятое решение
+- Зарегистрировать плагины: `tauri-plugin-sql` (feature `sqlite`), `tauri-plugin-fs`, `tauri-plugin-dialog`, `tauri-plugin-store`; в `capabilities/default.json` добавить минимальные наборы `fs:default`, `dialog:default`, `store:default`, `sql:default`.
+- Миграции вынесены в `src-tauri/migrations/001_schema.sql` и выполняются через `rusqlite::execute_batch` (идемпотентно, `IF NOT EXISTS`).
+- Кастомные команды IPC (`src-tauri/src/db.rs`): `migrate`, `load_library`, `save_library`, `search_nodes`.
+- Авторитетное хранение: полный снимок `Library` как JSON в `app_state.library_json` (100% паритет структуры v1.9.4, без потерь вложенных графов/вьюпортов/стилей рёбер). Нормализованная проекция (`books`/`nodes`/`edges`/`term_marks`/`archive_items`) и индекс `nodes_fts` пересобираются в одной транзакции при каждом `save_library`.
+- `search()` во фронтенде: FTS5-поиск по тексту в Rust (`MATCH`, `bm25`, префикс `*`), точный поиск `#42` по номеру; обогащение результатов (path, эмодзи-фильтр) выполняется в памяти через доменные хелперы.
+- Миграция v194 → SQLite: при первом запуске (`load_library` вернул пустой снимок) `TauriStorageAdapter` читает `localStorage` через `BrowserStorageAdapter` и пишет результат в SQLite.
+- Автовыбор среды: `createStorageAdapter()` использует `isTauri()` (`@tauri-apps/api/core`); в браузере — `BrowserStorageAdapter`.
+- Имена таблиц приведены к `docs/DATA_SCHEMA.md` как к авторитетному источнику (`books`/`nodes`/`edges`/`term_marks`/`archive_items`/`app_state`), а не к именам из формулировки задачи (`sections`/`graphs`/`recent_blocks`).
+
+#### 4. Последствия
+- **Положительные:** гарантированный FTS5 и `foreign_keys`; прозрачная миграция со старого localStorage; 100% паритет данных за счёт авторитетного JSON-снимка; тесты Rust подтверждают работоспособность FTS5 на русском тексте.
+- **Отрицательные / Риски:** пересборка всей проекции на каждом `save_library` — O(N) и потенциально затратна на очень больших графах (оптимизация через инкрементальные upsert — кандидат на доработку); дублирование SQLite-движка между `rusqlite` и sqlx-плагином увеличивает размер сборки.
+
+#### 5. Соответствие правилам AGENTS.md
+- [x] Не нарушает запрет на JS/CSS-фреймворки.
+- [x] Не нарушает 100% паритет с версией 1.9.4 (авторитетный JSON-снимок идентичен legacy).
+- [x] Не требует внешних серверных зависимостей (строго Offline-First, локальный SQLite).

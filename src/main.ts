@@ -1,4 +1,4 @@
-import { BrowserStorageAdapter } from "./storage/BrowserStorageAdapter";
+import { createStorageAdapter } from "./storage/createStorageAdapter";
 import { App } from "./ui/app";
 import "./ui/styles/base.css";
 import "./ui/styles/nodes.css";
@@ -13,7 +13,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const app = new App();
-  const adapter = new BrowserStorageAdapter();
+  const adapter = await createStorageAdapter();
   await app.init(adapter);
 
   const book = app.store.currentBook();

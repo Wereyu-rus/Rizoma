@@ -85,13 +85,20 @@
 ## Следующие задачи (SQLite/FTS5 — Фаза 3)
 
 ### Task 6: `TauriStorageAdapter` (SQLite + FTS5)
-- **Статус:** Todo
+- **Статус:** Done
 - **Цель:** Персистентное хранилище в Rust через Tauri IPC.
 - **Шаги:**
   1. Схема SQLite: `books`, `nodes`, `edges`, `term_marks`, `archive` + FTS5 `nodes_fts`.
   2. `TauriStorageAdapter` с контрактом `IStorageAdapter`.
   3. Миграция данных из `BrowserStorageAdapter` (v194 JSON).
 - **Критерии:** `search()` использует FTS5; бенчмарк поиска быстрее full-scan.
+- **Результат:**
+  - Зависимости `src-tauri/Cargo.toml`: `tauri-plugin-sql` (sqlite), `tauri-plugin-fs`, `tauri-plugin-dialog`, `tauri-plugin-store`, `rusqlite` (bundled → FTS5).
+  - Миграции: `src-tauri/migrations/001_schema.sql` — DDL из `docs/DATA_SCHEMA.md` (`books`/`nodes`/`edges`/`term_marks`/`archive_items`/`app_state`) + `nodes_fts` (external-content FTS5, `unicode61 remove_diacritics 2`) + триггеры `trg_nodes_ai/ad/au`.
+  - Rust-мост: `src-tauri/src/db.rs` — команды `migrate`, `load_library`, `save_library`, `search_nodes`; `PRAGMA foreign_keys=ON` per-connection; авторитетный снимок `app_state.library_json` + нормализованная проекция (пересборка на каждом `save_library`).
+  - Фронтенд: `src/storage/TauriStorageAdapter.ts` (FTS5-поиск + миграция v194 JSON из localStorage при первом запуске), `src/storage/createStorageAdapter.ts` (автовыбор среды через `isTauri()`), `src/main.ts` переведён на фабрику.
+  - Capabilities: `src-tauri/capabilities/default.json` — `fs:default`, `dialog:default`, `store:default`, `sql:default`.
+  - Тесты Rust (`db.rs`): 4 кейса — схема+FTS5, поиск по русскому тексту, поиск по номеру `#1`, хелперы запросов.
 
 ### Task 7: Vault (файловая система и бэкапы)
 - **Статус:** Todo
