@@ -15,6 +15,8 @@ pub fn run() {
             db::load_library,
             db::save_library,
             db::search_nodes,
+            db::get_app_state,
+            db::set_app_state,
             vault::get_vault_path,
             vault::choose_vault_folder,
             vault::backup_vault,

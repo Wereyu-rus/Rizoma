@@ -82,6 +82,34 @@ pub fn search_nodes(app: AppHandle, text: String) -> Result<String, String> {
     serde_json::to_string(&rows).map_err(|e| e.to_string())
 }
 
+/// Прочитать UI-флаг из `app_state` (онбординг, выбор шаблона и т.п.).
+#[tauri::command]
+pub fn get_app_state(app: AppHandle, key: String) -> Result<String, String> {
+    let conn = open(&app)?;
+    let value: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_state WHERE key = ?1",
+            [&key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    Ok(value.unwrap_or_default())
+}
+
+/// Записать UI-флаг в `app_state` (не трогает авторитетный снимок библиотеки).
+#[tauri::command]
+pub fn set_app_state(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    let conn = open(&app)?;
+    conn.execute(
+        "INSERT INTO app_state(key, value) VALUES(?1, ?2) \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn run_search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<Value>> {
     let mut rows: Vec<Value> = Vec::new();
     if text.is_empty() {

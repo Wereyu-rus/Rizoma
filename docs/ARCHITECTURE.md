@@ -76,3 +76,4 @@ export interface IStorageAdapter {
 2. **Фаза 2:** Domain + Canvas UI, полная проверка по `docs/PARITY_CHECKLIST.md`.
 3. **Фаза 3:** SQLite + FTS5 в Rust, `TauriStorageAdapter`, бенчмарк поиска.
 4. **Фаза 4:** Vault: папка `RizomaVault/` (по умолчанию `Documents/RizomaVault`) с `rizoma.db`, `backups/` и `exports/`; авто-бэкапы `rizoma-YYYY-MM-DD-HHmm.riz.json` с ротацией (25 шт.) при закрытии окна и раз в 10 минут; полный экспорт/импорт `.riz` и экспорт раздела/заметки в `.txt`/`.md` через нативные диалоги (`src-tauri/src/vault.rs`).
+5. **Фаза 5 (бета):** стартовые шаблоны первого запуска (`src/domain/templates.ts`) и онбординг (`src/ui/onboarding.ts`) с UI-флагами в `app_state`/`localStorage` (`src/storage/uiPrefs.ts`); кроссплатформенная сборка релизов через `.github/workflows/build-release.yml`.

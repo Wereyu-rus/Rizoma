@@ -5,5 +5,6 @@ export * from "./canvas";
 export * from "./panels";
 export * from "./page";
 export * from "./modals";
+export * from "./onboarding";
 export * from "./app";
 export type { UiContext } from "./context";

@@ -5,6 +5,7 @@ import "./ui/styles/nodes.css";
 import "./ui/styles/tools.css";
 import "./ui/styles/modals.css";
 import "./ui/styles/page.css";
+import "./ui/styles/onboarding.css";
 
 async function bootstrap(): Promise<void> {
   const world = document.getElementById("world");

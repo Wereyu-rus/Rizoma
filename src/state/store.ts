@@ -20,6 +20,8 @@ import { recordEdit as recordEditHistory } from "../domain/history";
 import { genArchiveId, genBookId, genId } from "../domain/ids";
 import { createEmptyLibrary } from "../domain/library";
 import { renumberAll } from "../domain/renumbering";
+import { buildStartTemplate } from "../domain/templates";
+import type { StartTemplateId } from "../domain/templates";
 import { applyTermMark as applyTermMarkDomain } from "../domain/termMarks";
 import type {
   Book,
@@ -365,6 +367,40 @@ export class Store {
     if (!book) return;
     book.status = status;
     this.scheduleSave();
+  }
+
+  // ===== Стартовые шаблоны =====
+
+  /** Библиотека «пустая» (первый запуск без импортированных данных). */
+  isLibraryEmpty(): boolean {
+    if (this.library.archive.length > 0) return false;
+    if ((this.library.recentBlocks || []).length > 0) return false;
+    if (this.library.lastEdited) return false;
+    for (const id of Object.keys(this.library.books)) {
+      const book = this.library.books[id];
+      const root = book && book.root;
+      if (root && root.nodes && Object.keys(root.nodes).length > 0) return false;
+    }
+    return true;
+  }
+
+  /** Заменить библиотеку стартовым разделом из шаблона. */
+  applyTemplate(templateId: StartTemplateId): Book {
+    const book = buildStartTemplate(templateId);
+    this.library.books = { [book.id]: book };
+    this.library.currentBookId = book.id;
+    this.path = [];
+    this.library.currentPath = [];
+    this.library.archive = [];
+    this.library.recentBlocks = [];
+    this.library.lastEdited = null;
+    this.selected = null;
+    this.selectedEdge = null;
+    this.selectedNodes.clear();
+    this.isSelectMode = false;
+    this.view = viewOrDefault(book.root.view);
+    this.scheduleSave();
+    return book;
   }
 
   // ===== Эмодзи и фильтры =====

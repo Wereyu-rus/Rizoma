@@ -1,0 +1,63 @@
+/* ===== ОНБОРДИНГ: стартовые шаблоны + быстрый старт ===== */
+
+#templateOverlay {
+  display:none; position:fixed; inset:0; z-index:600;
+  background:rgba(0,0,0,.72);
+  align-items:flex-start; justify-content:center;
+  padding:calc(72px + env(safe-area-inset-top)) 20px 20px;
+  overflow-y:auto;
+}
+#templateOverlay.visible { display:flex; }
+#templateBox {
+  background:#1b1f26; border:1px solid #2a303a; border-radius:14px;
+  padding:20px; max-width:560px; width:100%;
+  box-shadow:0 12px 48px rgba(0,0,0,.6);
+  -webkit-user-select:text; user-select:text;
+}
+.tm-header h2 { margin:0 0 6px; font-size:19px; }
+.tm-header p { margin:0 0 16px; font-size:13px; color:#8fa3bb; line-height:1.5; }
+#templateGrid {
+  display:grid; grid-template-columns:repeat(2, 1fr); gap:10px;
+}
+@media (max-width:420px) {
+  #templateGrid { grid-template-columns:1fr; }
+}
+.tm-card {
+  display:flex; flex-direction:column; align-items:flex-start; gap:4px;
+  background:#232a34; border:1px solid #333b47; border-radius:10px;
+  padding:12px; cursor:pointer; text-align:left; color:#d7dce2;
+}
+.tm-card:hover { border-color:#4caf50; background:#26303c; }
+.tm-card:active { background:#2e3642; }
+.tm-card .tm-icon { font-size:22px; line-height:1; }
+.tm-card .tm-name { font-size:14px; font-weight:600; }
+.tm-card .tm-desc { font-size:11.5px; color:#8fa3bb; line-height:1.4; }
+
+#quickStart {
+  display:none; position:fixed; left:16px;
+  bottom:calc(18px + env(safe-area-inset-bottom));
+  z-index:85; background:#1b1f26; border:1px solid #2a303a;
+  border-radius:12px; padding:12px 14px; width:min(280px, calc(100vw - 32px));
+  box-shadow:0 8px 28px rgba(0,0,0,.5);
+}
+#quickStart.visible { display:block; }
+#quickStart .qs-title { font-size:13px; font-weight:600; margin-bottom:8px; }
+#quickStart .qs-steps {
+  list-style:none; margin:0 0 10px; padding:0;
+}
+#quickStart .qs-steps li {
+  display:flex; align-items:center; gap:8px;
+  font-size:12.5px; color:#b8c4d0; padding:4px 0; line-height:1.35;
+}
+#quickStart .qs-steps li b { color:#d7dce2; font-weight:600; }
+#quickStart .qs-badge {
+  flex:0 0 auto; width:20px; height:20px; border-radius:50%;
+  background:#1e3320; border:1px solid #4caf50; color:#a5e8ad;
+  display:inline-flex; align-items:center; justify-content:center;
+  font-size:11px; font-weight:600;
+}
+#quickStartHide {
+  width:100%; padding:7px; border-radius:8px; cursor:pointer;
+  background:#252b34; border:1px solid #333b47; color:#d7dce2; font-size:12px;
+}
+#quickStartHide:active { background:#2e3642; }

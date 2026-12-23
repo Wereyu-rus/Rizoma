@@ -4,6 +4,7 @@ import { CanvasView } from "./canvas";
 import type { UiContext } from "./context";
 import { $, toast } from "./dom";
 import { ModalsView } from "./modals";
+import { OnboardingView } from "./onboarding";
 import { PageEditorView } from "./page";
 import { PanelsView } from "./panels";
 import { Viewport } from "./viewport";
@@ -19,6 +20,7 @@ export class App {
   readonly panels: PanelsView;
   readonly page: PageEditorView;
   readonly modals: ModalsView;
+  readonly onboarding: OnboardingView;
 
   constructor() {
     this.store = new Store();
@@ -29,11 +31,13 @@ export class App {
     this.panels = new PanelsView(ctx);
     this.page = new PageEditorView(ctx);
     this.modals = new ModalsView(ctx);
+    this.onboarding = new OnboardingView(ctx);
     ctx.viewport = this.viewport;
     ctx.canvas = this.canvas;
     ctx.panels = this.panels;
     ctx.page = this.page;
     ctx.modals = this.modals;
+    ctx.onboarding = this.onboarding;
   }
 
   async init(adapter: IStorageAdapter): Promise<void> {
@@ -49,6 +53,7 @@ export class App {
     this.panels.updatePinnedUI();
     this.panels.updateEmojiFilterPill();
     this.store.scheduleSave();
+    await this.onboarding.maybeShow();
   }
 
   // ===== Действия уровня приложения =====

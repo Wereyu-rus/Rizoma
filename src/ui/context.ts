@@ -1,6 +1,7 @@
 import type { Store } from "../state/store";
 import type { CanvasView } from "./canvas";
 import type { ModalsView } from "./modals";
+import type { OnboardingView } from "./onboarding";
 import type { PageEditorView } from "./page";
 import type { PanelsView } from "./panels";
 import type { Viewport } from "./viewport";
@@ -16,4 +17,5 @@ export interface UiContext {
   panels: PanelsView;
   page: PageEditorView;
   modals: ModalsView;
+  onboarding: OnboardingView;
 }

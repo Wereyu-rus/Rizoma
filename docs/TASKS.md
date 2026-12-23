@@ -117,4 +117,24 @@
   - Rust: `src-tauri/src/db.rs` — `load_library_json`/`apply_library_json` (общие хелперы), флаг `DIRTY` на `save_library`, путь БД через `vault::db_path`.
   - Зависимость `time` (feature `local-offset`) для локальной метки времени в именах файлов.
   - Frontend: `src/domain/exportText.ts` (`buildBookText`/`buildBookMarkdown`/`buildNoteText`/`buildNoteMarkdown`/`sanitizeFileName`), `src/storage/vault.ts` (инвокеры), `reload()` в `IStorageAdapter`/адаптерах + `Store.reloadFromDisk`, панель «Vault и бэкапы» в `src/ui/modals.ts` (меню, смена папки, создание бэкапа, список восстановления, экспорт/импорт `.riz`, экспорт раздела/заметки в `.txt`/`.md`).
-  - Тесты: Rust `vault::tests` (ротация по имени, распаковка `.riz`, фильтр бэкапов) + `exportText.test.ts` (txt/md/заметка/санитайзер).
+   - Тесты: Rust `vault::tests` (ротация по имени, распаковка `.riz`, фильтр бэкапов) + `exportText.test.ts` (txt/md/заметка/санитайзер).
+
+---
+
+## Финальный этап перед бета-тестом
+
+### Task 8: Стартовые шаблоны, онбординг и кроссплатформенная сборка
+- **Статус:** Done
+- **Цель:** Подготовить первый запуск для новых пользователей и автоматизировать сборку релизов под Windows и Linux.
+- **Шаги:**
+  1. Стартовые шаблоны при пустой библиотеке: «Сюжет книги», «База знаний», «Проект», «Конспект», «Пустой граф» (3–5 связанных блоков, вложенный уровень `↳`, пример метки-термина `°`, короткие подсказки внутри).
+  2. Короткий онбординг из 3 шагов (`+`/`↳`/`°`) с кнопкой «Понятно, скрыть»; состояние скрытия — в `app_state`/`localStorage`.
+  3. Конфигурация сборки: `bundle.targets: "all"` (Windows: `nsis`+`msi`; Linux: `deb`+`appimage`); проверка отсутствия жёстких разделителей `\` в Rust (`PathBuf::join` везде).
+  4. `.github/workflows/build-release.yml` на `tauri-apps/tauri-action@v0` (Windows + `ubuntu-22.04` с зависимостями WebKitGTK/SQLite) при пуше тега `v*` и `workflow_dispatch`.
+- **Критерии:** `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test` — зелёные.
+- **Результат:**
+   - Домен: `src/domain/templates.ts` — `buildStartTemplate(id)` + метаданные `START_TEMPLATES` (5 шаблонов с вложенностью и метками-терминами).
+   - Состояние: `Store.isLibraryEmpty()` / `Store.applyTemplate(id)`.
+   - UI: `src/ui/onboarding.ts` (`OnboardingView` — баннер выбора шаблона + карточка «Быстрый старт»), разметка в `index.html`, стили `src/ui/styles/onboarding.css`.
+   - Предпочтения: `src/storage/uiPrefs.ts` (флаг онбординга/шаблона через `app_state` в десктопе и `localStorage` в браузере) + Rust-команды `get_app_state`/`set_app_state` (`src-tauri/src/db.rs`).
+   - CI: `.github/workflows/build-release.yml` (`tauri-action@v0`, матрица `windows-latest` + `ubuntu-22.04`).
