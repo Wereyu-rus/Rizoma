@@ -1,9 +1,14 @@
 #modalOverlay {
-  display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+  display:none; position:fixed; top:var(--viz-top, 0px); left:0; right:0;
+  height:var(--viz-h, 100%); bottom:auto;
   background:rgba(0,0,0,.65); z-index:400;
   align-items:flex-start; justify-content:center;
-  padding:calc(60px + env(safe-area-inset-top)) 20px 20px;
+  padding:calc(60px + env(safe-area-inset-top))
+    calc(20px + env(safe-area-inset-right))
+    calc(20px + env(safe-area-inset-bottom))
+    calc(20px + env(safe-area-inset-left));
   overflow-y:auto;
+  overscroll-behavior:contain;
 }
 #modalOverlay.visible { display:flex; }
 #modalContent {
@@ -11,6 +16,9 @@
   padding:16px; max-width:520px; width:100%;
   box-shadow:0 10px 40px rgba(0,0,0,.5);
   -webkit-user-select:text; user-select:text;
+  max-height:calc(var(--viz-h, 100%) - 80px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
 }
 #modalContent h2 { margin:0; font-size:16px; }
 .modal-header {
@@ -141,6 +149,11 @@ mark { background:#4caf50; color:#14161a; padding:0 2px; border-radius:2px; font
   background:#14161a; border:1px solid #333b47; border-radius:8px;
   padding:8px 10px; margin-bottom:8px;
 }
+.vault-hint {
+  font-size:12px; color:#8fa3bb; line-height:1.4;
+  background:#14161a; border:1px solid #333b47; border-radius:8px;
+  padding:8px 10px; margin-bottom:8px;
+}
 
 /* ===== HELP 1.9.2 ===== */
 .h-toolbar { display:flex; gap:6px; margin-bottom:10px; align-items:center; }
@@ -195,3 +208,29 @@ mark { background:#4caf50; color:#14161a; padding:0 2px; border-radius:2px; font
 .h-item .h-text { flex:1; }
 .h-section-tab { display:inline-block; font-size:10px; color:#6c7c92; margin-left:6px; }
 .h-empty { text-align:center; color:#6c7c92; padding:20px; font-size:13px; }
+
+@media (max-width:480px) {
+  #modalOverlay {
+    padding:calc(8px + env(safe-area-inset-top))
+      calc(8px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom))
+      calc(8px + env(safe-area-inset-left));
+  }
+  #modalContent {
+    max-width:none; width:100%; border-radius:14px; padding:14px;
+    max-height:calc(var(--viz-h, 100%) - 16px);
+    overflow-y:auto;
+  }
+}
+
+@media (pointer: coarse) {
+  #modalContent input,
+  #modalContent select,
+  #modalContent textarea,
+  .h-search,
+  .search-input {
+    font-size:16px;
+  }
+  #modalContent button { min-height:40px; }
+  .status-tab, .scope-tab, .h-tab { min-height:36px; }
+}

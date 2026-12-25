@@ -24,6 +24,7 @@ export class Viewport {
     oz: number;
   } | null = null;
   private selBoxStart: { x: number; y: number } | null = null;
+  private suppressPanAfterPinch = false;
 
   constructor(ctx: UiContext) {
     this.ctx = ctx;
@@ -73,8 +74,50 @@ export class Viewport {
     this.applyView();
   }
 
+  private computePinch(k1: string, k2: string): {
+    dist: number;
+    cx: number;
+    cy: number;
+    ox: number;
+    oy: number;
+    oz: number;
+  } {
+    const p1 = this.canvasPointers[k1];
+    const p2 = this.canvasPointers[k2];
+    return {
+      dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
+      cx: (p1.x + p2.x) / 2,
+      cy: (p1.y + p2.y) / 2,
+      ox: this.ctx.store.view.x,
+      oy: this.ctx.store.view.y,
+      oz: this.ctx.store.view.z,
+    };
+  }
+
   wireGestures(): void {
     const store = this.ctx.store;
+
+    // Все активные touch-указатели (capture-фаза, видит и узлы): нужны для pinch,
+    // даже если один палец начал на узле и не попадает в canvas-жесты.
+    this.viewportEl.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.pointerType !== "touch") return;
+        this.canvasPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        const keys = Object.keys(this.canvasPointers);
+        if (keys.length >= 2) {
+          this.suppressPanAfterPinch = true;
+          this.ctx.canvas.cancelActiveGesture();
+          if (keys.length === 2) this.pinchState = this.computePinch(keys[0], keys[1]);
+          this.panState = null;
+          this.selBoxStart = null;
+          this.selBox.style.display = "none";
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      { capture: true },
+    );
 
     this.viewportEl.addEventListener("pointerdown", (e) => {
       if (e.target instanceof Element && (e.target.closest(".node") || e.target.closest(".edge-hit"))) return;
@@ -87,6 +130,7 @@ export class Viewport {
       this.canvasPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
       const keys = Object.keys(this.canvasPointers);
       if (keys.length === 1) {
+        if (e.pointerType === "touch") e.preventDefault();
         if (store.isSelectMode) {
           this.selBoxStart = { x: e.clientX, y: e.clientY };
           this.selBox.style.display = "block";
@@ -102,16 +146,7 @@ export class Viewport {
         }
         this.pinchState = null;
       } else if (keys.length === 2) {
-        const p1 = this.canvasPointers[keys[0]];
-        const p2 = this.canvasPointers[keys[1]];
-        this.pinchState = {
-          dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
-          cx: (p1.x + p2.x) / 2,
-          cy: (p1.y + p2.y) / 2,
-          ox: store.view.x,
-          oy: store.view.y,
-          oz: store.view.z,
-        };
+        this.pinchState = this.computePinch(keys[0], keys[1]);
         this.panState = null;
         this.selBoxStart = null;
         this.selBox.style.display = "none";
@@ -153,7 +188,7 @@ export class Viewport {
         const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
         const cx = (p1.x + p2.x) / 2;
         const cy = (p1.y + p2.y) / 2;
-        const k = dist / this.pinchState.dist;
+        const k = this.pinchState.dist > 0 ? dist / this.pinchState.dist : 1;
         const nz = Math.min(3, Math.max(0.25, this.pinchState.oz * k));
         const r = this.viewportEl.getBoundingClientRect();
         const sx = this.pinchState.cx - r.left;
@@ -176,18 +211,38 @@ export class Viewport {
       if (keys.length === 0) {
         this.panState = null;
         this.pinchState = null;
+        this.suppressPanAfterPinch = false;
         if (this.selBoxStart) {
           this.selBox.style.display = "none";
           this.selBoxStart = null;
         }
       } else if (keys.length === 1) {
-        const p = this.canvasPointers[keys[0]];
-        this.panState = { x: p.x, y: p.y, ox: store.view.x, oy: store.view.y };
         this.pinchState = null;
+        if (this.suppressPanAfterPinch) {
+          // После pinch оставшийся палец не должен внезапно начинать pan/drag.
+          this.panState = null;
+        } else {
+          const p = this.canvasPointers[keys[0]];
+          this.panState = { x: p.x, y: p.y, ox: store.view.x, oy: store.view.y };
+        }
       }
     };
     this.viewportEl.addEventListener("pointerup", endCanvasPointer);
     this.viewportEl.addEventListener("pointercancel", endCanvasPointer);
+
+    // iOS Safari/WKWebView: не даём системному pinch перехватывать зум канваса.
+    const preventSystemGesture = (e: Event): void => {
+      const target = e.target;
+      if (
+        target instanceof Element &&
+        target.closest("textarea, input, [contenteditable]")
+      ) {
+        return;
+      }
+      e.preventDefault();
+    };
+    this.viewportEl.addEventListener("gesturestart", preventSystemGesture, { passive: false });
+    this.viewportEl.addEventListener("gesturechange", preventSystemGesture, { passive: false });
 
     if (!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) {
       this.viewportEl.addEventListener("dblclick", (e) => {

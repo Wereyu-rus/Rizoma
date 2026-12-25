@@ -13,9 +13,19 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 #[tauri::command]
 async fn finish_close(app: tauri::AppHandle) -> Result<(), String> {
     let backup_app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || crate::vault::auto_backup(&backup_app))
-        .await
-        .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        match crate::vault::db_path(&backup_app) {
+            Ok(path) => {
+                if let Err(e) = crate::db::checkpoint_db_file(&path) {
+                    eprintln!("[rizoma] checkpoint before close failed: {e}");
+                }
+            }
+            Err(e) => eprintln!("[rizoma] db path before close failed: {e}"),
+        }
+        crate::vault::auto_backup(&backup_app);
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     if let Some(window) = app.get_webview_window("main") {
         window.destroy().map_err(|e| e.to_string())?;
     }
@@ -37,8 +47,10 @@ pub fn run() {
             db::get_app_state,
             db::set_app_state,
             vault::get_vault_path,
+            vault::is_mobile_platform,
             vault::choose_vault_folder,
             vault::backup_vault,
+            vault::flush_vault,
             vault::list_backups,
             vault::restore_backup,
             vault::export_full_library,

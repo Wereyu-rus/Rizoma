@@ -1,6 +1,7 @@
 import { createStorageAdapter } from "./storage/createStorageAdapter";
 import { App } from "./ui/app";
 import { toast } from "./ui/dom";
+import { wireViewportMetrics } from "./ui/viewportMetrics";
 import "./ui/styles/base.css";
 import "./ui/styles/nodes.css";
 import "./ui/styles/tools.css";
@@ -16,6 +17,8 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 async function bootstrap(): Promise<void> {
+  wireViewportMetrics();
+
   const world = document.getElementById("world");
   if (world) {
     world.setAttribute("data-rizoma", "2.0");

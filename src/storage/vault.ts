@@ -21,6 +21,25 @@ export async function getVaultPath(): Promise<string> {
   return invoke<string>("get_vault_path");
 }
 
+/** Сбросить WAL и сделать автобэкап при уходе приложения в фон (процесс не закрывается). */
+export async function flushVault(): Promise<void> {
+  return invoke<void>("flush_vault");
+}
+
+let mobilePlatformPromise: Promise<boolean> | null = null;
+
+/** Мобильная цель (Android/iOS): узнаём у Rust, с fallback на User-Agent. */
+export async function isMobilePlatform(): Promise<boolean> {
+  if (!isTauri()) return false;
+  if (!mobilePlatformPromise) {
+    mobilePlatformPromise = invoke<boolean>("is_mobile_platform").catch(() => {
+      const ua = typeof window !== "undefined" ? window.navigator.userAgent : "";
+      return /Android|iPhone|iPad|iPod/i.test(ua);
+    });
+  }
+  return mobilePlatformPromise;
+}
+
 export async function chooseVaultFolder(): Promise<string | null> {
   return invoke<string | null>("choose_vault_folder");
 }

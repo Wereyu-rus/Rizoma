@@ -138,3 +138,23 @@
    - UI: `src/ui/onboarding.ts` (`OnboardingView` — баннер выбора шаблона + карточка «Быстрый старт»), разметка в `index.html`, стили `src/ui/styles/onboarding.css`.
    - Предпочтения: `src/storage/uiPrefs.ts` (флаг онбординга/шаблона через `app_state` в десктопе и `localStorage` в браузере) + Rust-команды `get_app_state`/`set_app_state` (`src-tauri/src/db.rs`).
    - CI: `.github/workflows/build-release.yml` (`tauri-action@v0`, матрица `windows-latest` + `ubuntu-22.04`).
+
+---
+
+## Мобильная подготовка (Android / iOS)
+
+### Task 9: Мобильный Vault, сохранение при сворачивании, тач-жесты и адаптивный UI
+- **Статус:** Done
+- **Цель:** Подготовить Rizoma 2.0 к сборке под Android/iOS без регрессии desktop: Vault в sandbox приложения, сброс WAL и автобэкап при уходе в фон, нативные файловые пикеры для content/file URI, тач-жесты и адаптация интерфейса под узкие экраны, safe-area и экранную клавиатуру.
+- **Шаги:**
+  1. Rust: мобильный Vault в `<app_data_dir>/RizomaVault`, `resolve_default_vault_dir`, `is_mobile_platform`, `flush_vault` (WAL-checkpoint + `auto_backup`), `cfg`-гейт `choose_vault_folder` и нативные пикеры через `tauri-plugin-fs` (`read_picked_text`/`write_picked_text`, iOS security-scoped cleanup); checkpoint в `finish_close`.
+  2. Frontend: `flushVault`/`isMobilePlatform` в `src/storage/vault.ts`, lifecycle-flush при `visibilitychange`/`pagehide`/`freeze` в `App` с дедупликацией параллельных вызовов.
+  3. UI: `wireViewportMetrics` (`--viz-h`, `--viz-top`, `--kb-inset`), `interactive-widget=resizes-content`, touch-карта указателей и pinch поверх узлов, отмена активного жеста узла, iOS gesture-guard; нижний лист `#edgePopup`, `--tools-h`, 16px в полях на coarse-pointer, скрытие клавиатуры при закрытии модалок/редактора.
+  4. CSS: safe-area со всех сторон, `max(var(--kb-inset), env(safe-area-inset-bottom))` для нижних fixed-элементов, ограничение оверлеев по visual viewport, медиа-запросы для 360–430px и `(pointer: coarse)`.
+  5. Конфигурация: `tauri.android.conf.json`/`tauri.ios.conf.json` с identifier `com.wereyu.rizoma` (desktop остаётся `app.rizoma.desktop`), цель сборки Vite `["es2020", "safari14", "chrome105"]`.
+- **Критерии:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` — зелёные; desktop-пути Vault и закрытие окна не изменены.
+- **Результат:**
+  - Rust: `src-tauri/src/vault.rs` — `is_mobile_target`, `resolve_default_vault_dir`, `vault_dir`/`db_path` (mobile sandbox), команды `is_mobile_platform`, `flush_vault`, `choose_vault_folder` (mobile — ошибка), `read_picked_text`/`write_picked_text` для `export_full_library`/`import_full_library`/`save_text_file`; `src-tauri/src/lib.rs` — регистрация команд и WAL-checkpoint в `finish_close`; тесты resolver'а.
+  - Frontend: `src/storage/vault.ts` (`flushVault`, `isMobilePlatform` с fallback на UA), `src/ui/app.ts` (`flushForSuspend`, `wireLifecycleFlush`), `src/ui/viewportMetrics.ts` + `src/main.ts`, `src/ui/viewport.ts` (touch-карта/pinch/IOS gesture guard), `src/ui/canvas.ts` (`cancelActiveGesture`, единый реестр жеста), `src/ui/panels.ts` (bottom-sheet `#edgePopup`, `--tools-h`), `src/ui/page.ts` (эффективный шрифт ≥16px на coarse, blur, selection на visualViewport), `src/ui/modals.ts` (мобильное пояснение вместо смены папки, blur модалок).
+  - CSS: `base.css`, `nodes.css`, `tools.css`, `modals.css`, `page.css`, `onboarding.css` — safe-area, клавиатура, узкие экраны, touch-цели.
+  - Конфиг/доки: `src-tauri/tauri.android.conf.json`, `src-tauri/tauri.ios.conf.json`, `vite.config.ts`, ADR-0009, тест `tests/mobile-metrics.test.ts`.

@@ -11,8 +11,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_store::StoreExt;
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+use tauri_plugin_fs::FsExt;
 
 const STORE_FILE: &str = "settings.json";
 const VAULT_PATH_KEY: &str = "vault_path";
@@ -78,23 +81,55 @@ fn timestamp_local() -> String {
     )
 }
 
-fn default_vault_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    if let Ok(docs) = app.path().document_dir() {
+/// Цель сборки — мобильная платформа (Android/iOS).
+pub fn is_mobile_target() -> bool {
+    cfg!(any(target_os = "android", target_os = "ios"))
+}
+
+/// Чистый выбор папки хранилища по умолчанию.
+///
+/// На мобильных платформах доступен только sandbox приложения
+/// (`app_data_dir/RizomaVault`) — `Documents`/`home` недоступны для записи.
+/// На десктопе сохраняется прежняя последовательность: `Documents` →
+/// `~/Documents` → `~/RizomaVault` → `app_data_dir`.
+pub fn resolve_default_vault_dir(
+    is_mobile: bool,
+    app_data_dir: Option<&Path>,
+    document_dir: Option<&Path>,
+    home_dir: Option<&Path>,
+) -> Result<PathBuf, String> {
+    if is_mobile {
+        return app_data_dir
+            .map(|d| d.join(DEFAULT_VAULT_NAME))
+            .ok_or_else(|| "Каталог данных приложения недоступен".to_string());
+    }
+    if let Some(docs) = document_dir {
         return Ok(docs.join(DEFAULT_VAULT_NAME));
     }
     // Fallback: без настроенных XDG user-dirs `document_dir()` возвращает ошибку.
     // Пробуем `~/Documents`, затем `~/RizomaVault`, затем каталог данных приложения.
-    if let Ok(home) = app.path().home_dir() {
+    if let Some(home) = home_dir {
         let docs = home.join("Documents");
         if docs.exists() {
             return Ok(docs.join(DEFAULT_VAULT_NAME));
         }
         return Ok(home.join(DEFAULT_VAULT_NAME));
     }
-    app.path()
-        .app_data_dir()
+    app_data_dir
         .map(|d| d.join(DEFAULT_VAULT_NAME))
-        .map_err(|e| e.to_string())
+        .ok_or_else(|| "Каталог данных приложения недоступен".to_string())
+}
+
+fn default_vault_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let app_data = app.path().app_data_dir().ok();
+    let docs = app.path().document_dir().ok();
+    let home = app.path().home_dir().ok();
+    resolve_default_vault_dir(
+        is_mobile_target(),
+        app_data.as_deref(),
+        docs.as_deref(),
+        home.as_deref(),
+    )
 }
 
 fn stored_vault_dir(app: &AppHandle) -> Option<PathBuf> {
@@ -109,7 +144,11 @@ fn stored_vault_dir(app: &AppHandle) -> Option<PathBuf> {
 }
 
 /// Актуальная папка хранилища (сохранённая в store, иначе — `Documents/RizomaVault`).
+/// На мобильных платформах сохранённый путь игнорируется: доступен только sandbox.
 pub fn vault_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    if is_mobile_target() {
+        return default_vault_dir(app);
+    }
     Ok(stored_vault_dir(app).unwrap_or(default_vault_dir(app)?))
 }
 
@@ -132,7 +171,8 @@ pub fn ensure_vault(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = ensure_vault(app)?;
     let target = dir.join(DB_FILE);
-    if !to_fs_path(&target).exists() {
+    // На мобильных платформах Vault сам лежит в `app_data_dir` — переносить нечего.
+    if !is_mobile_target() && !to_fs_path(&target).exists() {
         if let Ok(legacy_dir) = app.path().app_data_dir() {
             let legacy = legacy_dir.join(DB_FILE);
             if to_fs_path(&legacy).exists() {
@@ -178,30 +218,43 @@ pub async fn get_vault_path(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn choose_vault_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .set_title("Выберите папку хранилища RizomaVault")
-        .blocking_pick_folder()
-    else {
-        return Ok(None);
-    };
-    let new_dir = picked.into_path().map_err(|e| e.to_string())?;
-    ensure_vault_at(&new_dir)?;
+pub async fn is_mobile_platform() -> bool {
+    is_mobile_target()
+}
 
-    // Переносим текущую базу в новую папку, чтобы не потерять данные.
-    let new_db = new_dir.join(DB_FILE);
-    if !to_fs_path(&new_db).exists() {
-        if let Ok(old_db) = db_path(&app) {
-            if to_fs_path(&old_db).exists() {
-                let _ = crate::db::checkpoint_db_file(&old_db);
-                copy_db_files(&old_db, &new_db)?;
+#[tauri::command]
+pub async fn choose_vault_folder(app: AppHandle) -> Result<Option<String>, String> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = app;
+        Err("Смена папки хранилища недоступна на мобильных устройствах".to_string())
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .set_title("Выберите папку хранилища RizomaVault")
+            .blocking_pick_folder()
+        else {
+            return Ok(None);
+        };
+        let new_dir = picked.into_path().map_err(|e| e.to_string())?;
+        ensure_vault_at(&new_dir)?;
+
+        // Переносим текущую базу в новую папку, чтобы не потерять данные.
+        let new_db = new_dir.join(DB_FILE);
+        if !to_fs_path(&new_db).exists() {
+            if let Ok(old_db) = db_path(&app) {
+                if to_fs_path(&old_db).exists() {
+                    let _ = crate::db::checkpoint_db_file(&old_db);
+                    copy_db_files(&old_db, &new_db)?;
+                }
             }
         }
+        set_vault_path(&app, &new_dir)?;
+        Ok(Some(new_dir.to_string_lossy().to_string()))
     }
-    set_vault_path(&app, &new_dir)?;
-    Ok(Some(new_dir.to_string_lossy().to_string()))
 }
 
 // ===== Бэкапы =====
@@ -345,6 +398,20 @@ pub fn auto_backup(app: &AppHandle) {
     }
 }
 
+/// Сбросить WAL в основной файл БД и сделать автобэкап (если были изменения).
+/// Вызывается фронтендом при сворачивании/уходе приложения в фон; процесс не закрывается.
+#[tauri::command]
+pub async fn flush_vault(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = db_path(&app)?;
+        crate::db::checkpoint_db_file(&path)?;
+        auto_backup(&app);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // ===== Полный экспорт / импорт `.riz` =====
 
 fn extract_library(value: Value) -> Value {
@@ -367,6 +434,60 @@ pub fn build_full_export_payload(library: &Value) -> Value {
     })
 }
 
+/// Прочитать UTF-8 текст из файла, выбранного нативным пикером.
+/// На десктопе работает с `to_fs_path`; на мобильных — через `tauri-plugin-fs`
+/// (поддерживает `content://` и `file://`, освобождает iOS security-scoped ресурс).
+fn read_picked_text(app: &AppHandle, picked: FilePath) -> Result<String, String> {
+    let _ = app;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let result = app
+            .fs()
+            .read_to_string(picked.clone())
+            .map_err(|e| e.to_string());
+        #[cfg(target_os = "ios")]
+        let _ = app
+            .fs()
+            .stop_accessing_security_scoped_resource(picked.clone());
+        result
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        read_utf8_file(&path)
+    }
+}
+
+/// Записать UTF-8 текст в файл, выбранный нативным пикером.
+/// На десктопе работает с `to_fs_path`; на мобильных — через `tauri-plugin-fs`.
+fn write_picked_text(app: &AppHandle, picked: FilePath, content: &str) -> Result<(), String> {
+    let _ = app;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        use std::io::Write;
+        let mut opts = tauri_plugin_fs::OpenOptions::new();
+        opts.write(true).truncate(true).create(true);
+        let mut file = app
+            .fs()
+            .open(picked.clone(), opts)
+            .map_err(|e| e.to_string())?;
+        let write_result = file
+            .write_all(content.as_bytes())
+            .map_err(|e| e.to_string());
+        drop(file);
+        #[cfg(target_os = "ios")]
+        let _ = app
+            .fs()
+            .stop_accessing_security_scoped_resource(picked.clone());
+        write_result
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        write_utf8_file(&path, content)
+    }
+}
+
 #[tauri::command]
 pub async fn export_full_library(app: AppHandle) -> Result<Option<String>, String> {
     let vault = ensure_vault(&app)?;
@@ -387,14 +508,11 @@ pub async fn export_full_library(app: AppHandle) -> Result<Option<String>, Strin
     else {
         return Ok(None);
     };
-    let path = picked.into_path().map_err(|e| e.to_string())?;
     let payload = build_full_export_payload(&library);
-    fs::write(
-        to_fs_path(&path),
-        serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(Some(path.to_string_lossy().to_string()))
+    let text = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
+    let display = picked.to_string();
+    write_picked_text(&app, picked, &text)?;
+    Ok(Some(display))
 }
 
 #[tauri::command]
@@ -409,9 +527,8 @@ pub async fn import_full_library(app: AppHandle) -> Result<Option<String>, Strin
     else {
         return Ok(None);
     };
-    let path = picked.into_path().map_err(|e| e.to_string())?;
-    let content = fs::read_to_string(to_fs_path(&path))
-        .map_err(|e| format!("Не удалось прочитать файл: {e}"))?;
+    let content =
+        read_picked_text(&app, picked).map_err(|e| format!("Не удалось прочитать файл: {e}"))?;
     let value: Value =
         serde_json::from_str(&content).map_err(|e| format!("Некорректный JSON: {e}"))?;
     let summary = import_value(&app, value)?;
@@ -751,9 +868,9 @@ pub async fn save_text_file(
     else {
         return Ok(None);
     };
-    let path = picked.into_path().map_err(|e| e.to_string())?;
-    write_utf8_file(&path, &content)?;
-    Ok(Some(path.to_string_lossy().to_string()))
+    let display = picked.to_string();
+    write_picked_text(&app, picked, &content)?;
+    Ok(Some(display))
 }
 
 #[cfg(test)]
@@ -817,6 +934,46 @@ mod tests {
         assert!(restored["books"]["b1"]["root"]["edges"].is_array());
         assert!(restored["archive"].is_array());
         assert!(restored["recentBlocks"].is_array());
+    }
+
+    #[test]
+    fn resolve_default_vault_dir_mobile_uses_app_data_only() {
+        let app_data = Path::new("/sandbox/app");
+        let docs = Path::new("/docs");
+        let home = Path::new("/home/user");
+        let got = resolve_default_vault_dir(true, Some(app_data), Some(docs), Some(home)).unwrap();
+        assert_eq!(got, app_data.join(DEFAULT_VAULT_NAME));
+        assert!(resolve_default_vault_dir(true, None, Some(docs), Some(home)).is_err());
+    }
+
+    #[test]
+    fn resolve_default_vault_dir_desktop_fallbacks() {
+        let app_data = Path::new("appdata");
+        let docs = Path::new("docsdir");
+        let got = resolve_default_vault_dir(false, Some(app_data), Some(docs), None).unwrap();
+        assert_eq!(got, docs.join(DEFAULT_VAULT_NAME));
+
+        let base = std::env::temp_dir().join(format!("rizoma-vault-test-{}", now_ms()));
+        let home_with_docs = base.join("home1");
+        std::fs::create_dir_all(home_with_docs.join("Documents")).unwrap();
+        let got =
+            resolve_default_vault_dir(false, Some(app_data), None, Some(&home_with_docs)).unwrap();
+        assert_eq!(
+            got,
+            home_with_docs.join("Documents").join(DEFAULT_VAULT_NAME)
+        );
+
+        let home_no_docs = base.join("home2");
+        std::fs::create_dir_all(&home_no_docs).unwrap();
+        let got =
+            resolve_default_vault_dir(false, Some(app_data), None, Some(&home_no_docs)).unwrap();
+        assert_eq!(got, home_no_docs.join(DEFAULT_VAULT_NAME));
+
+        let got = resolve_default_vault_dir(false, Some(app_data), None, None).unwrap();
+        assert_eq!(got, app_data.join(DEFAULT_VAULT_NAME));
+        assert!(resolve_default_vault_dir(false, None, None, None).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[cfg(windows)]

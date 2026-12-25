@@ -91,6 +91,22 @@ export class PageEditorView {
     return this.pageMode.classList.contains("visible");
   }
 
+  private usesCoarsePointer(): boolean {
+    return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  }
+
+  /** Применить размер шрифта; на touch-экранах не меньше 16px (iOS не зумит при фокусе). */
+  private applyFontSize(): void {
+    const effective = this.usesCoarsePointer() ? Math.max(16, this.fontSize) : this.fontSize;
+    this.pageEditor.style.fontSize = effective + "px";
+    this.pageMarkedView.style.fontSize = effective + "px";
+  }
+
+  private blurActiveElement(): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  }
+
   // ===== Открытие / закрытие =====
 
   openPageMode(n: DomainNode): void {
@@ -111,9 +127,8 @@ export class PageEditorView {
 
     this.pageMode.className = "visible theme-" + this.theme;
     this.setTitleInput(n.pageTitle || "");
-    this.pageEditor.style.fontSize = this.fontSize + "px";
+    this.applyFontSize();
     this.pageEditor.style.textAlign = this.align;
-    this.pageMarkedView.style.fontSize = this.fontSize + "px";
     this.pageMarkedView.style.textAlign = this.align;
     this.pageScrollWrap.classList.remove("pages-mode");
     this.pageSheet.classList.remove("visible");
@@ -125,6 +140,7 @@ export class PageEditorView {
 
   closePageMode(): void {
     if (!this.node) return;
+    this.blurActiveElement();
     this.syncEditorToNode();
     this.ctx.store.scheduleSave();
     this.pageMode.classList.remove("visible");
@@ -221,6 +237,7 @@ export class PageEditorView {
       };
       $("btnReturnPage").style.display = "flex";
     }
+    this.blurActiveElement();
     this.pageMode.classList.remove("visible");
     this.pageSheet.classList.remove("visible");
     this.hideSelectionBar();
@@ -350,14 +367,12 @@ export class PageEditorView {
   private handlePageSheetAction(act: string): void {
     if (act === "fontUp") {
       this.fontSize = Math.min(28, this.fontSize + 2);
-      this.pageEditor.style.fontSize = this.fontSize + "px";
-      this.pageMarkedView.style.fontSize = this.fontSize + "px";
+      this.applyFontSize();
       if (this.node) this.node.pageFontSize = this.fontSize;
       this.ctx.store.scheduleSave();
     } else if (act === "fontDown") {
       this.fontSize = Math.max(13, this.fontSize - 2);
-      this.pageEditor.style.fontSize = this.fontSize + "px";
-      this.pageMarkedView.style.fontSize = this.fontSize + "px";
+      this.applyFontSize();
       if (this.node) this.node.pageFontSize = this.fontSize;
       this.ctx.store.scheduleSave();
     } else if (act === "rename") {
@@ -452,9 +467,8 @@ export class PageEditorView {
     this.fontSize = target.node.pageFontSize || 18;
     this.align = target.node.pageAlign || "left";
     this.pageMode.className = "visible theme-" + this.theme;
-    this.pageEditor.style.fontSize = this.fontSize + "px";
+    this.applyFontSize();
     this.pageEditor.style.textAlign = this.align;
-    this.pageMarkedView.style.fontSize = this.fontSize + "px";
     this.pageMarkedView.style.textAlign = this.align;
     this.setTitleInput(target.node.pageTitle || "");
     this.renderEditorContent();
@@ -617,6 +631,11 @@ export class PageEditorView {
         this.updateSelectionBar();
       }
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", () => {
+        if (this.pageMode.classList.contains("visible")) this.updateSelectionBar();
+      });
+    }
     this.pageEditor.addEventListener("mouseup", () => window.setTimeout(() => this.updateSelectionBar(), 10));
     this.pageEditor.addEventListener("touchend", () => window.setTimeout(() => this.updateSelectionBar(), 10));
     this.pageEditor.addEventListener("keyup", () => this.updateSelectionBar());

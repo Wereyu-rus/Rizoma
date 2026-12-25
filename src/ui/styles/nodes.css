@@ -95,3 +95,14 @@
   opacity:.85;
 }
 .node:hover .resize-handle::after { opacity:1; }
+
+@media (pointer: coarse) {
+  .node { -webkit-user-drag:none; }
+  .node .grip { height:28px; touch-action:none; }
+  .node .badge { width:36px; height:36px; top:-14px; right:-14px; }
+  .node.has-child .badge { opacity:1; }
+  .node .port { width:32px; height:32px; right:-16px; margin-top:-16px; touch-action:none; }
+  .node .icon-badge { width:32px; height:32px; top:-14px; left:-14px; }
+  .node .resize-handle { width:32px; height:28px; touch-action:none; }
+  .node textarea { font-size:16px; touch-action:pan-y; }
+}

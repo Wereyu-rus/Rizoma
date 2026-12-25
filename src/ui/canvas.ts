@@ -21,6 +21,11 @@ import { getPageTitleText } from "./richtext";
  * Рендер графа: DOM-узлы (.node), SVG-рёбра, перетаскивание, ресайз, линковка,
  * выделение, хлебные крошки и классы эмодзи-фильтра.
  */
+interface ActiveGesture {
+  pointerId: number;
+  cleanup: () => void;
+}
+
 export class CanvasView {
   elMap: Record<string, HTMLElement> = {};
   edgeEls: Map<Edge, { hit: SVGPathElement; vis: SVGPathElement }> = new Map();
@@ -28,6 +33,7 @@ export class CanvasView {
   private readonly ctx: UiContext;
   private readonly worldEl: HTMLElement;
   private readonly crumbs: HTMLElement;
+  private activeGesture: ActiveGesture | null = null;
 
   constructor(ctx: UiContext) {
     this.ctx = ctx;
@@ -312,7 +318,31 @@ export class CanvasView {
 
   // ===== Жесты над узлами =====
 
+  private beginGesture(pointerId: number, cleanup: () => void): void {
+    if (this.activeGesture) this.cancelActiveGesture();
+    this.activeGesture = { pointerId, cleanup };
+  }
+
+  private endGesture(pointerId: number): void {
+    if (this.activeGesture && this.activeGesture.pointerId === pointerId) this.activeGesture = null;
+  }
+
+  /** Отменить активный жест узла (например, при начале pinch двумя пальцами). */
+  cancelActiveGesture(): void {
+    const g = this.activeGesture;
+    if (!g) return;
+    this.activeGesture = null;
+    g.cleanup();
+  }
+
+  private canStartGesture(e: PointerEvent): boolean {
+    if (e.pointerType === "touch" && !e.isPrimary) return false;
+    if (this.activeGesture) return false;
+    return true;
+  }
+
   private startDrag(n: Node, elNode: HTMLElement, e: PointerEvent): void {
+    if (!this.canStartGesture(e)) return;
     e.preventDefault();
     e.stopPropagation();
     this.selectNode(n.id);
@@ -332,13 +362,18 @@ export class CanvasView {
       elNode.style.top = n.y + "px";
       this.updateEdges();
     };
-    const up = (ev: PointerEvent): void => {
-      if (ev.pointerId !== e.pointerId) return;
+    const cleanup = (): void => {
       grip.removeEventListener("pointermove", move);
       grip.removeEventListener("pointerup", up);
       grip.removeEventListener("pointercancel", up);
       store.scheduleSave();
+      this.endGesture(e.pointerId);
     };
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      cleanup();
+    };
+    this.beginGesture(e.pointerId, cleanup);
     grip.addEventListener("pointermove", move);
     grip.addEventListener("pointerup", up);
     grip.addEventListener("pointercancel", up);
@@ -346,6 +381,7 @@ export class CanvasView {
 
   private startResize(n: Node, elNode: HTMLElement, ta: HTMLTextAreaElement, e: PointerEvent): void {
     if (n.type === "page") return;
+    if (!this.canStartGesture(e)) return;
     e.preventDefault();
     e.stopPropagation();
     this.selectNode(n.id);
@@ -375,19 +411,25 @@ export class CanvasView {
       ta.style.overflowY = "auto";
       this.updateEdges();
     };
-    const up = (ev: PointerEvent): void => {
-      if (ev.pointerId !== e.pointerId) return;
+    const cleanup = (): void => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
       store.scheduleSave();
+      this.endGesture(e.pointerId);
     };
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      cleanup();
+    };
+    this.beginGesture(e.pointerId, cleanup);
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
     handle.addEventListener("pointercancel", up);
   }
 
   private startLink(from: Node, e: PointerEvent): void {
+    if (!this.canStartGesture(e)) return;
     e.preventDefault();
     e.stopPropagation();
     const store = this.ctx.store;
@@ -422,12 +464,16 @@ export class CanvasView {
         m.y;
       tmp.setAttribute("d", d);
     };
-    const up = (ev: PointerEvent): void => {
-      if (ev.pointerId !== e.pointerId) return;
+    const cleanup = (): void => {
       sourceEl.removeEventListener("pointermove", move);
       sourceEl.removeEventListener("pointerup", up);
       sourceEl.removeEventListener("pointercancel", up);
       tmp.remove();
+      this.endGesture(e.pointerId);
+    };
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      cleanup();
       const hit = document.elementFromPoint(ev.clientX, ev.clientY);
       const target = hit && hit.closest ? (hit.closest(".node") as HTMLElement | null) : null;
       if (!target) return;
@@ -436,6 +482,7 @@ export class CanvasView {
       const edge = store.addEdge(from.id, id);
       if (edge) this.addEdgeEl(edge);
     };
+    this.beginGesture(e.pointerId, cleanup);
     sourceEl.addEventListener("pointermove", move);
     sourceEl.addEventListener("pointerup", up);
     sourceEl.addEventListener("pointercancel", up);

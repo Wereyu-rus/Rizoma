@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Store } from "../state/store";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
+import * as vault from "../storage/vault";
 import { CanvasView } from "./canvas";
 import type { UiContext } from "./context";
 import { $, toast } from "./dom";
@@ -23,6 +24,8 @@ export class App {
   readonly page: PageEditorView;
   readonly modals: ModalsView;
   readonly onboarding: OnboardingView;
+
+  private flushPromise: Promise<void> | null = null;
 
   constructor() {
     this.store = new Store();
@@ -48,6 +51,7 @@ export class App {
       toast("⚠️ Не удалось сохранить: " + message, 4200);
     };
     await this.wireCloseFlush();
+    this.wireLifecycleFlush();
     this.viewport.wireGestures();
     this.panels.wire();
     this.page.wire();
@@ -78,6 +82,40 @@ export class App {
         console.error("[rizoma] Не удалось завершить закрытие:", err);
       }
     });
+  }
+
+  /** Свернуть/уйти в фон: дождаться записи SQLite и слить WAL/бэкап через Rust. */
+  private flushForSuspend(): Promise<void> {
+    if (this.flushPromise) return this.flushPromise;
+    const run = (async () => {
+      try {
+        await this.store.saveNow();
+      } catch (err) {
+        console.error("[rizoma] Ошибка сохранения при сворачивании:", err);
+      }
+      if (isTauri()) {
+        try {
+          await vault.flushVault();
+        } catch (err) {
+          console.error("[rizoma] Ошибка flush Vault:", err);
+        }
+      }
+    })();
+    this.flushPromise = run;
+    const cleanup = (): void => {
+      if (this.flushPromise === run) this.flushPromise = null;
+    };
+    void run.then(cleanup, cleanup);
+    return run;
+  }
+
+  private wireLifecycleFlush(): void {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") void this.flushForSuspend();
+    });
+    window.addEventListener("beforeunload", () => void this.store.saveNow());
+    window.addEventListener("pagehide", () => void this.flushForSuspend());
+    document.addEventListener("freeze", () => void this.flushForSuspend());
   }
 
   // ===== Действия уровня приложения =====
@@ -220,10 +258,5 @@ export class App {
       }
     });
 
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") void store.saveNow();
-    });
-    window.addEventListener("beforeunload", () => void store.saveNow());
-    window.addEventListener("pagehide", () => void store.saveNow());
   }
 }

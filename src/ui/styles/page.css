@@ -46,7 +46,8 @@
 
 /* ===== PAGE MODE (1.9.4) ===== */
 #pageMode {
-  display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+  display:none; position:fixed; top:var(--viz-top, 0px); left:0; right:0;
+  height:var(--viz-h, 100%); bottom:auto;
   z-index:300; flex-direction:column;
   background:#12151a; color:#d7dce2;
   transition:background .2s, color .2s;
@@ -57,8 +58,10 @@
 #pageMode.theme-night { background:#0b0d10; color:#b8c4d0; }
 #pageTop {
   display:flex; align-items:center; gap:8px;
-  padding:10px 12px;
-  padding-top:calc(10px + env(safe-area-inset-top));
+  padding:calc(10px + env(safe-area-inset-top))
+    calc(12px + env(safe-area-inset-right))
+    10px
+    calc(12px + env(safe-area-inset-left));
   background:inherit; border-bottom:1px solid rgba(128,128,128,.18);
   z-index:5;
 }
@@ -90,8 +93,10 @@
 }
 #pageScrollWrap {
   width:100%; max-width:760px; height:100%; overflow-y:auto;
-  padding:20px 20px 140px; position:relative;
+  padding:20px calc(20px + env(safe-area-inset-right)) 140px calc(20px + env(safe-area-inset-left));
+  position:relative;
   -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
 }
 #pageEditor {
   width:100%; min-height:100%;
@@ -121,8 +126,9 @@
 }
 #pageScrollWrap.pages-mode #pagePageControls { display:flex; }
 #pageQuickScroll {
-  position:absolute; right:12px; bottom:110px; display:flex;
-  flex-direction:column; gap:8px; z-index:10;
+  position:absolute; right:calc(12px + env(safe-area-inset-right));
+  bottom:calc(110px + env(safe-area-inset-bottom));
+  display:flex; flex-direction:column; gap:8px; z-index:10;
 }
 #pageQuickScroll button {
   width:42px; height:42px; border-radius:50%;
@@ -134,7 +140,8 @@
 #pageMode.theme-sepia #pageQuickScroll button { background:rgba(200,185,150,.85); }
 #pageMode.theme-green #pageQuickScroll button { background:rgba(160,195,165,.85); }
 #pageMenuBtn {
-  position:fixed; right:16px; bottom:calc(20px + env(safe-area-inset-bottom));
+  position:fixed; right:calc(16px + env(safe-area-inset-right));
+  bottom:calc(20px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
   width:52px; height:52px; border-radius:50%;
   background:#4caf50; color:#fff; border:none; font-size:22px;
   cursor:pointer; z-index:310; box-shadow:0 4px 14px rgba(0,0,0,.45);
@@ -143,8 +150,11 @@
 #pageSheet {
   display:none; position:fixed; left:0; right:0; bottom:0;
   background:#242830; color:#d7dce2; border-radius:20px 20px 0 0;
-  padding:14px 12px calc(14px + env(safe-area-inset-bottom));
+  padding:14px calc(12px + env(safe-area-inset-right))
+    calc(14px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)))
+    calc(12px + env(safe-area-inset-left));
   z-index:320; box-shadow:0 -8px 30px rgba(0,0,0,.5);
+  overscroll-behavior:contain;
 }
 #pageSheet.visible { display:block; }
 #pageSheetGrid {
@@ -205,7 +215,7 @@
 
 #pageSelectionBar {
   display:none; position:fixed; left:50%;
-  bottom:calc(86px + env(safe-area-inset-bottom));
+  bottom:calc(86px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
   transform:translateX(-50%); z-index:315;
   background:#1e3320; border:1px solid #4caf50; color:#d7f5db;
   border-radius:999px; padding:6px 8px 6px 12px;
@@ -222,4 +232,33 @@
   background:#4caf50; border:none; color:#fff; border-radius:999px;
   padding:5px 10px; font-size:12px; font-weight:600; cursor:pointer;
   white-space:nowrap;
+}
+
+@media (max-width:430px) {
+  #pageTop {
+    padding-left:calc(10px + env(safe-area-inset-left));
+    padding-right:calc(10px + env(safe-area-inset-right));
+    gap:6px;
+  }
+  #pageBack { padding:4px 6px; }
+  #pageScrollWrap {
+    padding-left:calc(14px + env(safe-area-inset-left));
+    padding-right:calc(14px + env(safe-area-inset-right));
+    padding-bottom:120px;
+  }
+  #pageSheetGrid { grid-template-columns:repeat(4, 1fr); gap:8px; }
+  #pageSheet { max-height:60vh; overflow-y:auto; }
+  #pageSelectionBar {
+    bottom:calc(76px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
+  }
+  #pageSelectionText { max-width:110px; }
+}
+
+@media (pointer: coarse) {
+  #pageTitleInput { font-size:16px; }
+  #pageBack { min-width:40px; min-height:40px; }
+  #pageCounter { min-height:36px; padding:8px 12px; }
+  #pageLinkSelectionBtn { min-height:40px; padding:8px 14px; font-size:13px; }
+  .page-sheet-btn { min-height:64px; }
+  #pageSheetClose { min-height:44px; }
 }

@@ -10,7 +10,7 @@ export default defineConfig({
     },
   },
   build: {
-    target: "chrome105",
+    target: ["es2020", "safari14", "chrome105"],
     minify: "esbuild",
     sourcemap: false,
   },

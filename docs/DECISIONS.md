@@ -302,3 +302,36 @@ T-002 требует перенести модель данных и логик�
 - [x] Не нарушает запрет на JS/CSS-фреймворки (Vanilla TS + CSS).
 - [x] Не нарушает 100% паритет с версией 1.9.4 (исправления багов сохранения/поиска/UI; структуры JSON и legacy-форматы сохранены).
 - [x] Не требует внешних серверных зависимостей (строго Offline-First).
+
+---
+
+### ADR-0009: Мобильная подготовка Android/iOS: identifier-override, Vault в sandbox, flush_vault и FsExt для URI
+- **Дата:** 2026-12-25
+- **Статус:** Принято
+- **Автор:** Агент
+
+#### 1. Контекст и проблема
+Проекту требуется мобильный режим работы без регрессии desktop: (1) на Android/iOS недоступны `Documents`/`home` и `blocking_pick_folder` (помечен `#[cfg(desktop)]`), поэтому `vault.rs` не компилировался и не мог выбрать папку; (2) нативные пикеры возвращают `content://`/`file://` URL, для которых `FilePath::into_path()` падает; (3) при сворачивании/убийстве приложения WebView последние правки и WAL должны гарантированно долетать до файла и бэкапа; (4) глобальная смена `identifier` изменила бы `app_data_dir`/WebView-профиль и `settings.json` существующих desktop-пользователей; (5) тач-жесты (pinch со вторым пальцем на узле), safe-area, экранная клавиатура и узкие экраны требовали адаптации UI; (6) iOS WKWebView не поддерживает target `chrome105` в Vite.
+
+#### 2. Рассмотренные альтернативы
+- **Identifier:** (а) платформенные override-конфиги `tauri.android.conf.json`/`tauri.ios.conf.json` с `com.wereyu.rizoma` (выбрано); (б) глобальная смена identifier — ломает `app_data_dir`/настройки desktop; (в) оставить `app.rizoma.desktop` — конфликтует с namespace для мобильных сборок.
+- **Vault на mobile:** (а) всегда `<app_data_dir>/RizomaVault`, сохранённый путь/выбор папки игнорируются (выбрано); (б) переносить хранилище в Documents — недоступно в sandbox Android/iOS.
+- **Нативные файлы:** (а) Rust API `tauri-plugin-fs` (`FsExt::fs`, `OpenOptions`, `FilePath`) для mobile, desktop-ветка с `to_fs_path` сохранена (выбрано); (б) JS-плагин `tauri-plugin-fs` — требует новых разрешений/capabilities и дублирует логику экспорта; (в) `into_path()` везде — падает на content URI.
+- **Сохранение при сворачивании:** (а) `saveNow` → новая команда `flush_vault` (WAL-checkpoint + `auto_backup` только при `DIRTY`) (выбрано); (б) только `saveNow` без checkpoint/бэкапа — WAL может не успеть слиться; (в) закрывать процесс — ломает UX возобновления.
+- **Тач/pinch:** (а) capture-карта всех touch-указателей на `#viewport`, отмена активного жеста узла при втором пальце, подавление pan до снятия всех пальцев (выбрано); (б) оставить прежнюю карту `canvasPointers` — второй палец на узле не попадает в pinch.
+
+#### 3. Принятое решение
+- **Конфигурация:** desktop `tauri.conf.json` не меняется (`app.rizoma.desktop`); добавлены `src-tauri/tauri.android.conf.json` и `src-tauri/tauri.ios.conf.json` с `identifier: "com.wereyu.rizoma"`. `vite.config.ts` target расширен до `["es2020", "safari14", "chrome105"]`.
+- **Rust/Vault:** `is_mobile_target()`, чистый `resolve_default_vault_dir(is_mobile, app_data, docs, home)`; на mobile `vault_dir`/`default_vault_dir` всегда дают `app_data_dir/RizomaVault`, legacy-миграция `db_path` отключена; `choose_vault_folder` под mobile возвращает ошибку «Смена папки хранилища недоступна на мобильных устройствах», desktop-ветка `blocking_pick_folder` под `cfg`-гейтом; команда `is_mobile_platform`; команда `flush_vault` (`checkpoint_db_file` → `auto_backup` в `spawn_blocking`, без закрытия процесса); `finish_close` делает checkpoint перед `auto_backup` (best-effort, ошибка логируется, окно закрывается как раньше). Для пикеров добавлены `read_picked_text`/`write_picked_text`: desktop — `into_path` + `read_utf8_file`/`write_utf8_file` (`to_fs_path`), mobile — `app.fs().read_to_string`/`app.fs().open` с `OpenOptions::write/truncate/create`, на iOS после закрытия файла вызывается `stop_accessing_security_scoped_resource`; `export_full_library`/`import_full_library`/`save_text_file` используют helpers и возвращают `picked.to_string()` (URI на mobile).
+- **Frontend/сохранение:** `src/storage/vault.ts` — `flushVault()` и кэшированный `isMobilePlatform()` (fallback на UA); `App.flushForSuspend()` дедуплицирует параллельные вызовы (`visibilitychange` hidden, `pagehide`, `freeze`), ошибки логируются без unhandled rejection; `wireCloseFlush` не изменён.
+- **UI/жесты:** `wireViewportMetrics()` пишет `--viz-h`/`--viz-top`/`--kb-inset` из `visualViewport` и при `focusin` подкручивает поле ввода; в `index.html` добавлен `interactive-widget=resizes-content`. `Viewport` ведёт touch-указатели в capture-фазе, при втором пальце вызывает `canvas.cancelActiveGesture()`, не даёт второму пальцу стартовать drag (stopPropagation), после pinch подавляет pan до снятия всех пальцев, блокирует iOS `gesturestart/gesturechange` (кроме полей ввода). `CanvasView` хранит единый `activeGesture` с cleanup (снятие слушателей, удаление `tmp`-линии, `scheduleSave`), не запускает второй параллельный жест, проверяет `isPrimary`.
+- **UI/адаптив:** `PanelsView` на узких/coarse-экранах показывает `#edgePopup` как bottom-sheet (inline `left/top` очищаются), измеряет высоту нижней панели в `--tools-h`; `PageEditorView` на coarse выставляет эффективный шрифт ≥16px (не меняя сохранённый `pageFontSize`), снимает фокус при закрытии, обновляет selection bar на `visualViewport.resize`; `ModalsView` на mobile скрывает «Сменить папку» и показывает пояснение, снимает фокус при открытии/закрытии модалок. CSS: safe-area слева/справа/сверху, `max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px))` для нижних fixed-элементов, оверлеи ограничены `--viz-h`/`--viz-top`, медиа-запросы `max-width:480px/430px` и `(pointer: coarse)`; desktop-отступы при `env(...) = 0` сохранены.
+
+#### 4. Последствия
+- **Положительные:** mobile-цель компилируется и имеет рабочий Vault в sandbox; экспорт/импорт через SAF/security-scoped URL работает; при сворачивании WAL сливается и создаётся свежий бэкап; тач-жесты не конфликтуют с pinch; UI помещается на 360–430px и не перекрывается клавиатурой; desktop-пути, конфиги и тесты не изменены.
+- **Отрицательные / Риски:** на mobile смена папки недоступна (by design); `visibilitychange`/`pagehide` не гарантируют завершение async-IPC при жёстком убийстве ОС (смягчено WAL, дебаунсом 400 мс, периодическим автобэкапом и `flush_vault`); `tauri.android.init`/`ios init` требуют установленного Android SDK/NDK или macOS/Xcode; `src-tauri/gen` остаётся в `.gitignore` (генерируется локально/в CI); `tauri-plugin-sql` пока оставлен, несмотря на дублирование SQLite-стека.
+
+#### 5. Соответствие правилам AGENTS.md
+- [x] Не нарушает запрет на JS/CSS-фреймворки (Vanilla TS + CSS).
+- [x] Не нарушает 100% паритет с версией 1.9.4 (JSON-структуры, legacy-форматы, `IStorageAdapter`, debounce `Store` не менялись).
+- [x] Не требует внешних серверных зависимостей (строго Offline-First); новые зависимости не добавлялись.

@@ -22,12 +22,25 @@ export class PanelsView {
   showBlockTools(): void {
     $("blockTools").classList.add("visible");
     document.body.classList.add("tools-visible");
+    this.updateToolsHeight();
   }
 
   hideBlockTools(): void {
     $("blockTools").classList.remove("visible");
     if (!$("multiTools").classList.contains("visible")) document.body.classList.remove("tools-visible");
     $("iconPicker").classList.remove("visible");
+    this.updateToolsHeight();
+  }
+
+  /** Измерить высоту нижней панели, чтобы FAB/пикер не перекрывались на узких экранах. */
+  private updateToolsHeight(): void {
+    const bt = $("blockTools");
+    const mt = $("multiTools");
+    const h = Math.max(
+      bt.classList.contains("visible") ? bt.offsetHeight : 0,
+      mt.classList.contains("visible") ? mt.offsetHeight : 0,
+    );
+    document.documentElement.style.setProperty("--tools-h", h + "px");
   }
 
   updateToolsBar(): void {
@@ -70,6 +83,7 @@ export class PanelsView {
         " слов" +
         sz;
     }
+    this.updateToolsHeight();
   }
 
   // ===== Мультивыделение =====
@@ -77,14 +91,18 @@ export class PanelsView {
   updateMultiTools(): void {
     const store = this.ctx.store;
     const count = store.selectedNodes.size;
-    if (count > 0 && store.isSelectMode) {
-      $("multiTools").classList.add("visible");
+    const multi = $("multiTools");
+    const wasVisible = multi.classList.contains("visible");
+    const visible = count > 0 && store.isSelectMode;
+    if (visible) {
+      multi.classList.add("visible");
       document.body.classList.add("tools-visible");
       $("multiLabel").textContent = "Выбрано: " + count;
     } else {
-      $("multiTools").classList.remove("visible");
+      multi.classList.remove("visible");
       if (!store.selected) document.body.classList.remove("tools-visible");
     }
+    if (wasVisible !== visible) this.updateToolsHeight();
   }
 
   // ===== Попап линии =====
@@ -146,6 +164,16 @@ export class PanelsView {
     };
     const edgePopup = $("edgePopup");
     edgePopup.classList.add("visible");
+    const narrowOrTouch =
+      window.innerWidth <= 480 ||
+      !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    if (narrowOrTouch) {
+      edgePopup.classList.add("bottom-sheet");
+      edgePopup.style.left = "";
+      edgePopup.style.top = "";
+      return;
+    }
+    edgePopup.classList.remove("bottom-sheet");
     const w = edgePopup.offsetWidth;
     const h = edgePopup.offsetHeight;
     let x = clientX - w / 2;
@@ -362,5 +390,16 @@ export class PanelsView {
         }
       }
     });
+
+    const onViewportChange = (): void => {
+      const popup = $("edgePopup");
+      if (popup.classList.contains("visible")) popup.classList.remove("visible");
+      this.updateToolsHeight();
+    };
+    window.addEventListener("resize", onViewportChange);
+    window.addEventListener("orientationchange", onViewportChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", () => this.updateToolsHeight());
+    }
   }
 }

@@ -221,11 +221,15 @@ export class ModalsView {
   }
 
   openModal(html: string): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && this.modalOverlay.contains(active)) active.blur();
     this.modalContent.innerHTML = html;
     this.modalOverlay.classList.add("visible");
   }
 
   closeModal(): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
     this.modalOverlay.classList.remove("visible");
     this.modalContent.innerHTML = "";
     this.modalContent.onclick = null;
@@ -1511,14 +1515,24 @@ export class ModalsView {
       } catch (err) {
         toast("Ошибка Vault: " + (err as Error).message, 2200);
       }
+      let mobile = false;
+      try {
+        mobile = await vault.isMobilePlatform();
+      } catch {
+        mobile = false;
+      }
       const note = this.ctx.page.getLastOpenedNote();
 
       let html =
         '<div class="modal-header"><h2>💾 Vault и данные</h2><button class="modal-close" data-act="close">×</button></div>';
       html += '<div class="vault-section-title">📁 Папка хранилища</div>';
       html += '<div class="vault-path">' + escapeHtml(path) + "</div>";
-      html +=
-        '<div class="book-actions"><button class="tool" data-act="choose-vault" style="font-size:13px;padding:7px 12px">📁 Сменить папку...</button></div>';
+      if (mobile) {
+        html += '<div class="vault-hint">Хранилище расположено во внутренней папке приложения</div>';
+      } else {
+        html +=
+          '<div class="book-actions"><button class="tool" data-act="choose-vault" style="font-size:13px;padding:7px 12px">📁 Сменить папку...</button></div>';
+      }
 
       html += '<div class="vault-section-title">🛟 Резервные копии</div>';
       html +=
