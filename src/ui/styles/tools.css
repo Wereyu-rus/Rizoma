@@ -217,3 +217,15 @@ body.empty-graph #emptyHint { display:block; }
   #pinnedPopup .pp-chip { min-height:40px; }
   #pinnedPopup .pp-clear { min-height:40px; }
 }
+
+@media (max-width:768px) {
+  #blockTools, #multiTools {
+    padding-bottom:max(24px, calc(10px + var(--kb-inset, 0px)), calc(16px + env(safe-area-inset-bottom, 0px)));
+  }
+  #fab {
+    bottom:max(24px, calc(18px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px))));
+  }
+  #edgePopup.bottom-sheet {
+    bottom:max(24px, calc(12px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px))));
+  }
+}

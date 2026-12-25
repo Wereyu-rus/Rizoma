@@ -7,7 +7,7 @@
   align-items:flex-start; justify-content:center;
   padding:calc(72px + env(safe-area-inset-top))
     calc(20px + env(safe-area-inset-right))
-    calc(20px + env(safe-area-inset-bottom))
+    calc(24px + env(safe-area-inset-bottom, 0px))
     calc(20px + env(safe-area-inset-left));
   overflow-y:auto;
   overscroll-behavior:contain;
@@ -15,7 +15,8 @@
 #templateOverlay.visible { display:flex; }
 #templateBox {
   background:#1b1f26; border:1px solid #2a303a; border-radius:14px;
-  padding:20px; max-width:560px; width:100%;
+  padding:20px; padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px));
+  max-width:560px; width:100%;
   box-shadow:0 12px 48px rgba(0,0,0,.6);
   -webkit-user-select:text; user-select:text;
 }
@@ -83,4 +84,14 @@ body.tools-visible #quickStart.visible { display:none; }
 @media (pointer: coarse) {
   .tm-card { min-height:64px; }
   #quickStartHide { min-height:40px; }
+}
+
+@media (max-width:768px) {
+  #templateOverlay,
+  #templateBox {
+    padding-bottom:max(24px, calc(16px + env(safe-area-inset-bottom, 0px)));
+  }
+  #quickStart {
+    bottom:max(24px, calc(18px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px))));
+  }
 }

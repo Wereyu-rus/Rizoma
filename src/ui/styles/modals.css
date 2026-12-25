@@ -5,7 +5,7 @@
   align-items:flex-start; justify-content:center;
   padding:calc(60px + env(safe-area-inset-top))
     calc(20px + env(safe-area-inset-right))
-    calc(20px + env(safe-area-inset-bottom))
+    calc(24px + env(safe-area-inset-bottom, 0px))
     calc(20px + env(safe-area-inset-left));
   overflow-y:auto;
   overscroll-behavior:contain;
@@ -13,7 +13,8 @@
 #modalOverlay.visible { display:flex; }
 #modalContent {
   background:#1b1f26; border:1px solid #2a303a; border-radius:12px;
-  padding:16px; max-width:520px; width:100%;
+  padding:16px; padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px));
+  max-width:520px; width:100%;
   box-shadow:0 10px 40px rgba(0,0,0,.5);
   -webkit-user-select:text; user-select:text;
   max-height:calc(var(--viz-h, 100%) - 80px);
@@ -213,13 +214,20 @@ mark { background:#4caf50; color:#14161a; padding:0 2px; border-radius:2px; font
   #modalOverlay {
     padding:calc(8px + env(safe-area-inset-top))
       calc(8px + env(safe-area-inset-right))
-      calc(8px + env(safe-area-inset-bottom))
+      calc(8px + env(safe-area-inset-bottom, 0px))
       calc(8px + env(safe-area-inset-left));
   }
   #modalContent {
     max-width:none; width:100%; border-radius:14px; padding:14px;
     max-height:calc(var(--viz-h, 100%) - 16px);
     overflow-y:auto;
+  }
+}
+
+@media (max-width:768px) {
+  #modalOverlay,
+  #modalContent {
+    padding-bottom:max(24px, calc(16px + env(safe-area-inset-bottom, 0px)));
   }
 }
 
