@@ -132,3 +132,7 @@ cargo test
 ## Обратная связь
 
 О найденных проблемах и предложениях сообщайте в GitHub Issues репозитория Rizoma.
+
+## Лицензия
+
+Проект распространяется под лицензией [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.
