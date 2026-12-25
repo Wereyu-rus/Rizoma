@@ -232,17 +232,17 @@ mark { background:#4caf50; color:#14161a; padding:0 2px; border-radius:2px; font
   #modalContent.vault-panel {
     padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px));
   }
-  #modalContent.vault-panel::after {
-    content:"";
-    display:block;
-    height:48px;
-  }
   #modalContent.vault-panel > .vault-export-section:last-child {
     padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px));
   }
 }
 
 @media (pointer: coarse) {
+  #modalContent.vault-panel::after {
+    content:"";
+    display:block;
+    height:48px;
+  }
   #modalContent input,
   #modalContent select,
   #modalContent textarea,
