@@ -223,6 +223,7 @@ export class ModalsView {
   openModal(html: string): void {
     const active = document.activeElement;
     if (active instanceof HTMLElement && this.modalOverlay.contains(active)) active.blur();
+    this.modalContent.classList.remove("vault-panel");
     this.modalContent.innerHTML = html;
     this.modalOverlay.classList.add("visible");
   }
@@ -1568,7 +1569,7 @@ export class ModalsView {
 
       html += '<div class="vault-section-title">📄 Экспорт раздела</div>';
       html +=
-        '<div class="book-actions">' +
+        '<div class="book-actions vault-export-section">' +
         '<button class="tool" data-act="export-section-txt" style="font-size:13px;padding:7px 12px">📄 В .txt</button>' +
         '<button class="tool" data-act="export-section-md" style="font-size:13px;padding:7px 12px">📝 В .md</button>' +
         "</div>";
@@ -1576,13 +1577,14 @@ export class ModalsView {
       if (note) {
         html += '<div class="vault-section-title">🗒 Экспорт заметки</div>';
         html +=
-          '<div class="book-actions">' +
+          '<div class="book-actions vault-export-section">' +
           '<button class="tool" data-act="export-note-txt" style="font-size:13px;padding:7px 12px">📄 В .txt</button>' +
           '<button class="tool" data-act="export-note-md" style="font-size:13px;padding:7px 12px">📝 В .md</button>' +
           "</div>";
       }
 
       this.openModal(html);
+      this.modalContent.classList.add("vault-panel");
       this.modalContent.onclick = (e) => {
         void this.handleVaultAction(e, render).catch((err: unknown) => {
           toast("Ошибка: " + ((err as Error).message || String(err)), 3000);
