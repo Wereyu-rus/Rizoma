@@ -1,4 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "identifier": "com.wereyu.rizoma"
+  "identifier": "app.rizoma.mobile",
+  "bundle": {
+    "iOS": {
+      "developmentTeam": null
+    }
+  }
 }

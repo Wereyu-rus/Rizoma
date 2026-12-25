@@ -1,0 +1,113 @@
+name: ios-build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Ensure XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Validate Tauri iOS configuration
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+
+          const base = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+          const ios = JSON.parse(fs.readFileSync('src-tauri/tauri.ios.conf.json', 'utf8'));
+          const identifier = ios.identifier || base.identifier;
+          const identifierPattern = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+
+          console.log(`Base identifier: ${base.identifier}`);
+          console.log(`iOS identifier: ${identifier}`);
+
+          if (identifier === 'com.tauri.dev') {
+            throw new Error('Default Tauri identifier com.tauri.dev is not allowed');
+          }
+          if (!identifierPattern.test(identifier)) {
+            throw new Error(`Invalid iOS identifier: ${identifier}`);
+          }
+
+          const developmentTeam = ios.bundle?.iOS?.developmentTeam;
+          console.log(`iOS developmentTeam: ${developmentTeam ?? 'null (unsigned build)'}`);
+          if (developmentTeam) {
+            throw new Error(
+              `bundle.iOS.developmentTeam must be empty/null for unsigned builds, got: ${developmentTeam}`
+            );
+          }
+          EOF
+
+      - name: Initialize iOS project
+        run: pnpm tauri ios init --ci
+
+      - name: Build unsigned iOS app and package IPA
+        env:
+          CI: "true"
+          CODE_SIGN_IDENTITY: ""
+          CODE_SIGNING_REQUIRED: "NO"
+          CODE_SIGNING_ALLOWED: "NO"
+        run: pnpm tauri ios build --ci --no-sign --target aarch64
+
+      - name: Prepare unsigned IPA artifact
+        run: |
+          set -euo pipefail
+          IPA_PATH="$(find src-tauri/gen src-tauri/target -type f -name '*.ipa' -print -quit 2>/dev/null || true)"
+          if [ -z "$IPA_PATH" ]; then
+            echo "::error::No .ipa file found after build"
+            find src-tauri/gen -maxdepth 5 -type d | sort
+            exit 1
+          fi
+          echo "Found IPA: $IPA_PATH"
+          unzip -l "$IPA_PATH" | head -n 20
+          unzip -l "$IPA_PATH" | grep -q 'Payload/Rizoma.app/'
+          mkdir -p artifacts
+          cp "$IPA_PATH" artifacts/Rizoma-ios-unsigned.ipa
+          ls -lh artifacts/Rizoma-ios-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rizoma-ios-unsigned
+          path: artifacts/Rizoma-ios-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
