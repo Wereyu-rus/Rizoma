@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { traverseGraph } from "./graph";
 import type { Book, Graph, Node } from "./types";
 
@@ -8,7 +9,7 @@ import type { Book, Graph, Node } from "./types";
 
 function nodeTitle(node: Node): string {
   const first = (node.pageTitle || node.text || "").trim().split("\n")[0].trim();
-  return first || "Блок без текста";
+  return first || t("export.blockNoText");
 }
 
 function nodeBody(node: Node): string {
@@ -32,7 +33,7 @@ function emitText(g: Graph, depth: number, lines: string[]): void {
 /** Экспорт раздела (дерево блоков и тексты заметок) в читаемый .txt. */
 export function buildBookText(book: Book): string {
   const lines: string[] = [];
-  lines.push("РАЗДЕЛ: " + (book.name || "Без названия"));
+  lines.push(t("export.sectionPrefix", { name: book.name || t("export.untitled") }));
   lines.push("");
   emitText(book.root, 0, lines);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
@@ -56,7 +57,7 @@ function emitMarkdown(g: Graph, level: number, lines: string[]): void {
 /** Экспорт раздела в .md (иерархия заголовков + тексты заметок). */
 export function buildBookMarkdown(book: Book): string {
   const lines: string[] = [];
-  lines.push("# " + (book.name || "Без названия"));
+  lines.push("# " + (book.name || t("export.untitled")));
   lines.push("");
   emitMarkdown(book.root, 1, lines);
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";

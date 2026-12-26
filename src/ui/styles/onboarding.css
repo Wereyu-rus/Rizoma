@@ -28,6 +28,7 @@
 }
 .tm-header h2 { margin:0 0 6px; font-size:19px; }
 .tm-header p { margin:0 0 16px; font-size:13px; color:#8fa3bb; line-height:1.5; }
+.tm-lang-row { display:flex; justify-content:flex-end; margin:-6px 0 12px; }
 #templateGrid {
   display:grid; grid-template-columns:repeat(2, 1fr); gap:10px;
 }
@@ -81,8 +82,9 @@ body.tools-visible #desktopOnboardingBanner.visible { display:none; }
   font-size:12.5px; color:#b8c4d0; line-height:1.45; margin-bottom:10px;
 }
 #desktopOnboardingBanner .dob-actions {
-  display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end;
+  display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; align-items:center;
 }
+#desktopOnboardingBanner .dob-lang { margin-right:auto; display:flex; align-items:center; }
 #desktopOnboardingBanner .dob-btn {
   background:#252b34; border:1px solid #333b47; color:#d7dce2;
   border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer;
@@ -120,9 +122,13 @@ body.tools-visible #desktopOnboardingBanner.visible { display:none; }
 #tourTooltip.centered {
   left:50%; top:50%; transform:translate(-50%,-50%);
 }
+#tourTooltip .tour-head {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:8px; margin-bottom:6px;
+}
 #tourTooltip .tour-step-indicator {
   font-size:11px; color:#6c7c92; text-transform:uppercase;
-  letter-spacing:.5px; margin-bottom:6px;
+  letter-spacing:.5px; margin-bottom:0;
 }
 #tourTooltip h3 {
   margin:0 0 8px; font-size:16px; line-height:1.3;

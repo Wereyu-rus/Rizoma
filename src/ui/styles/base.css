@@ -61,3 +61,19 @@ html, body {
 .edge { fill:none; stroke:#4a5a70; }
 .edge.sel { stroke:#00e5ff; }
 .edge.tmp { stroke:#5b8def; stroke-dasharray:4 4; fill:none; stroke-width:1.5; pointer-events:none; }
+
+/* ===== Переключатель языка ===== */
+.lang-switch {
+  display:inline-flex; align-items:center; gap:2px;
+  background:#14161a; border:1px solid #333b47; border-radius:999px; padding:2px;
+}
+.lang-compact { display:inline-flex; align-items:center; gap:2px; }
+.lang-btn {
+  background:transparent; border:none; color:#8fa3bb; cursor:pointer;
+  font-size:12px; padding:4px 9px; border-radius:999px; line-height:1;
+  min-height:26px;
+}
+.lang-btn:hover { color:#d7dce2; }
+.lang-btn.active { background:#2a4a7a; color:#eaf1ff; }
+.lang-compact .lang-btn { padding:2px 5px; font-size:11px; font-weight:600; border-radius:6px; min-height:22px; }
+.lang-sep { color:#5a6779; font-size:11px; user-select:none; }

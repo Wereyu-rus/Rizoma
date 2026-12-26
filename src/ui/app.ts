@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { subscribeLocale, t } from "../i18n";
 import { Store } from "../state/store";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
 import * as vault from "../storage/vault";
@@ -10,6 +11,7 @@ import { ModalsView } from "./modals";
 import { OnboardingView } from "./onboarding";
 import { PageEditorView } from "./page";
 import { PanelsView } from "./panels";
+import { applyStaticI18n, syncLanguageSwitchers, wireLanguageSwitcher } from "./staticI18n";
 import { Viewport } from "./viewport";
 
 /**
@@ -43,12 +45,30 @@ export class App {
     ctx.page = this.page;
     ctx.modals = this.modals;
     ctx.onboarding = this.onboarding;
+    wireLanguageSwitcher();
+    applyStaticI18n();
+    subscribeLocale(() => this.applyLocale());
+  }
+
+  /** Мгновенно обновить весь интерфейс при смене языка, не трогая данные. */
+  private applyLocale(): void {
+    applyStaticI18n();
+    this.canvas.render();
+    this.panels.updateToolsBar();
+    this.panels.updateMultiTools();
+    this.panels.updateEmojiFilterPill();
+    this.panels.updatePinnedUI();
+    this.panels.updatePasteBtn();
+    this.page.refreshLocale();
+    this.onboarding.refreshLocale();
+    this.modals.refreshLocale();
+    syncLanguageSwitchers();
   }
 
   async init(adapter: IStorageAdapter): Promise<void> {
     await this.store.init(adapter);
     this.store.onSaveError = (message) => {
-      toast("⚠️ Не удалось сохранить: " + message, 4200);
+      toast(t("app.saveFailedToast", { message }), 4200);
     };
     await this.wireCloseFlush();
     this.wireLifecycleFlush();
@@ -62,6 +82,7 @@ export class App {
     this.panels.updatePasteBtn();
     this.panels.updatePinnedUI();
     this.panels.updateEmojiFilterPill();
+    this.page.refreshLocale();
     this.store.scheduleSave();
     await this.onboarding.maybeShow();
   }
@@ -74,12 +95,12 @@ export class App {
       try {
         await this.store.saveNow();
       } catch (err) {
-        console.error("[rizoma] Ошибка сохранения при закрытии:", err);
+        console.error(t("app.closeSaveConsole"), err);
       }
       try {
         await invoke("finish_close");
       } catch (err) {
-        console.error("[rizoma] Не удалось завершить закрытие:", err);
+        console.error(t("app.closeFinishConsole"), err);
       }
     });
   }
@@ -91,13 +112,13 @@ export class App {
       try {
         await this.store.saveNow();
       } catch (err) {
-        console.error("[rizoma] Ошибка сохранения при сворачивании:", err);
+        console.error(t("app.suspendSaveConsole"), err);
       }
       if (isTauri()) {
         try {
           await vault.flushVault();
         } catch (err) {
-          console.error("[rizoma] Ошибка flush Vault:", err);
+          console.error(t("app.flushVaultConsole"), err);
         }
       }
     })();
@@ -124,7 +145,7 @@ export class App {
     const count = this.store.copySelection();
     if (count > 0) {
       this.panels.updatePasteBtn();
-      toast("📋 Скопировано блоков: " + count);
+      toast(t("app.copiedBlocks", { count }));
     }
   }
 
@@ -147,7 +168,7 @@ export class App {
     }
     this.canvas.updateEmptyHint();
     this.panels.updatePasteBtn();
-    toast("📋 Вставлено");
+    toast(t("app.pasted"));
   }
 
   archiveSelection(): void {
@@ -156,7 +177,7 @@ export class App {
     this.canvas.render();
     this.panels.updateMultiTools();
     $("btnSelectMode").classList.remove("active");
-    toast("📦 Отправлено в архив: " + title);
+    toast(t("app.archived", { title }));
   }
 
   private deleteSelectedNode(): void {
@@ -164,7 +185,7 @@ export class App {
     if (!store.selected) return;
     store.deleteNode(store.selected);
     this.canvas.render();
-    toast("Удалено");
+    toast(t("app.deleted"));
   }
 
   // ===== Разводка верхней панели и глобальных событий =====
@@ -197,13 +218,13 @@ export class App {
       e.stopPropagation();
       this.panels.setEmojiFilter(null);
       $("pinnedPopup").classList.remove("visible");
-      toast("Фильтр сброшен");
+      toast(t("app.filterReset"));
     });
     $("pinnedPopup").addEventListener("click", (e) => e.stopPropagation());
 
     $("emojiFilterPillClose").addEventListener("click", () => {
       this.panels.setEmojiFilter(null);
-      toast("Фильтр сброшен");
+      toast(t("app.filterReset"));
     });
     $("emojiFilterNestedBtn").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -250,7 +271,7 @@ export class App {
           }
           this.canvas.edgeEls.delete(edge);
           this.canvas.deselectEdge();
-          toast("Линия удалена");
+          toast(t("app.lineDeleted"));
         } else if (store.selected) {
           e.preventDefault();
           this.deleteSelectedNode();

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { BOOK_STATUSES } from "../domain/constants";
 import { genBookId } from "../domain/ids";
 import type { ArchiveItem, Book, Edge, Graph, Library, Node, ViewState } from "../domain/types";
@@ -64,10 +65,10 @@ export function applyBookImport(lib: Library, jsonData: string): Book {
   try {
     parsed = JSON.parse(jsonData);
   } catch {
-    throw new Error("Некорректный JSON");
+    throw new Error(t("io.invalidJson"));
   }
   const obj = asObject(parsed);
-  if (!obj) throw new Error("Неизвестный формат");
+  if (!obj) throw new Error(t("io.unknownFormat"));
 
   let created: Book | null = null;
 
@@ -75,7 +76,7 @@ export function applyBookImport(lib: Library, jsonData: string): Book {
     const id = genBookId();
     const book: Book = {
       id,
-      name: typeof obj.name === "string" && obj.name ? obj.name : "Импорт",
+      name: typeof obj.name === "string" && obj.name ? obj.name : t("io.importName"),
       root: obj.root as Graph,
       nextNum: readPositiveInt(obj.nextNum, 1),
       status: normalizeStatus(obj.status),
@@ -88,7 +89,7 @@ export function applyBookImport(lib: Library, jsonData: string): Book {
   } else if (asObject(obj.books)) {
     const books = asObject(obj.books) as Record<string, unknown>;
     const keys = Object.keys(books);
-    if (keys.length === 0) throw new Error("Файл не содержит разделов");
+    if (keys.length === 0) throw new Error(t("io.noSections"));
     let first: Book | null = null;
     for (const bid of keys) {
       const raw = asObject(books[bid]);
@@ -97,7 +98,7 @@ export function applyBookImport(lib: Library, jsonData: string): Book {
       const rootRaw = asObject(raw.root);
       const book: Book = {
         id: nid,
-        name: typeof raw.name === "string" && raw.name ? raw.name : "Импорт",
+        name: typeof raw.name === "string" && raw.name ? raw.name : t("io.importName"),
         root: rootRaw ? (rootRaw as unknown as Graph) : { nodes: {}, edges: [] },
         nextNum: readPositiveInt(raw.nextNum, 1),
         status: normalizeStatus(raw.status),
@@ -106,7 +107,7 @@ export function applyBookImport(lib: Library, jsonData: string): Book {
       lib.books[nid] = book;
       if (!first) first = book;
     }
-    if (!first) throw new Error("Файл не содержит разделов");
+    if (!first) throw new Error(t("io.noSections"));
     if (Array.isArray(obj.archive)) {
       lib.archive = lib.archive.concat(obj.archive as ArchiveItem[]);
     }
@@ -130,7 +131,7 @@ export function applyBookImport(lib: Library, jsonData: string): Book {
     }
     const book: Book = {
       id,
-      name: "Импорт",
+      name: t("io.importName"),
       root,
       nextNum: 1,
       status: "progress",
@@ -141,10 +142,10 @@ export function applyBookImport(lib: Library, jsonData: string): Book {
     lib.currentPath = [];
     created = book;
   } else {
-    throw new Error("Неизвестный формат");
+    throw new Error(t("io.unknownFormat"));
   }
 
   normalizeLibrary(lib);
-  if (!created) throw new Error("Не удалось импортировать раздел");
+  if (!created) throw new Error(t("io.importFailed"));
   return lib.books[created.id] ?? created;
 }

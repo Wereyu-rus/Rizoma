@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   CLIPBOARD_KEY,
   NODE_H,
@@ -160,7 +161,7 @@ export class Store {
 
   createNode(x: number, y: number, type?: "page"): Node {
     const book = this.currentBook();
-    if (!book) throw new Error("Нет активного раздела");
+    if (!book) throw new Error(t("store.noBook"));
     const g = this.currentGraph();
     const node = createNodeInGraph(g, book, x, y, type);
     this.scheduleSave();
@@ -169,7 +170,7 @@ export class Store {
 
   createTargetNode(text: string): Node {
     const book = this.currentBook();
-    if (!book) throw new Error("Нет активного раздела");
+    if (!book) throw new Error(t("store.noBook"));
     const g = this.currentGraph();
     const pos = findFreePosition(g, 0, 0, NODE_W, NODE_H);
     const node: Node = {
@@ -308,7 +309,8 @@ export class Store {
     if (ids.length === 0) return "";
     const frag = cloneGraphFragment(g, ids, () => this.nextNum());
     const firstN = g.nodes[ids[0]];
-    const title = (firstN.pageTitle || firstN.text || "Без названия").trim().split("\n")[0].slice(0, 30);
+    const untitled = t("store.untitledBlock");
+    const title = (firstN.pageTitle || firstN.text || untitled).trim().split("\n")[0].slice(0, 30);
     let preview = (firstN.text || "").trim().replace(/\s+/g, " ");
     if (preview.length > 60) preview = preview.slice(0, 60) + "...";
     const originBase = this.getOriginPath();
@@ -316,7 +318,7 @@ export class Store {
     const origin = originBase + (numList ? " → " + numList : "");
     this.library.archive.push({
       id: genArchiveId(),
-      title: title || "Без названия",
+      title: title || untitled,
       preview,
       origin,
       fragment: frag,
@@ -328,7 +330,7 @@ export class Store {
     this.isSelectMode = false;
     renumberAll(this.library);
     this.scheduleSave();
-    return title || "Без названия";
+    return title || untitled;
   }
 
   restoreArchiveItem(archId: string, centerX: number, centerY: number): void {
@@ -354,7 +356,7 @@ export class Store {
     const id = genBookId();
     const book: Book = {
       id,
-      name: "Раздел " + (Object.keys(this.library.books).length + 1),
+      name: t("store.sectionName", { num: Object.keys(this.library.books).length + 1 }),
       root: newGraph(),
       nextNum: 1,
       status: "progress",
@@ -669,7 +671,7 @@ export class Store {
       if (seq !== this.saveSeq) return;
       this.saveRetries += 1;
       const message = err instanceof Error ? err.message : String(err);
-      console.error("[save] Не удалось сохранить библиотеку:", err);
+      console.error(t("store.saveConsole"), err);
       this.onSaveError?.(message);
       // Ретрай с нарастающей паузой, но не бесконечно.
       if (this.saveRetries < 5) {

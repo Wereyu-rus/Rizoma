@@ -1,9 +1,11 @@
+import { t } from "../i18n";
 import { START_TEMPLATES } from "../domain/templates";
 import type { StartTemplateId } from "../domain/templates";
 import { isOnboardingDone, resetOnboarding, setOnboardingDone, setTemplateChosen } from "../storage/uiPrefs";
 import type { UiContext } from "./context";
 import { detectDeviceMode } from "./device";
 import { $, el, escapeHtml, toast } from "./dom";
+import { langSwitchHtml } from "./staticI18n";
 
 export interface TourStep {
   id: string;
@@ -13,38 +15,43 @@ export interface TourStep {
   target: string | null;
 }
 
-export const MOBILE_TOUR_STEPS: TourStep[] = [
-  {
-    id: "welcome",
-    title: "Добро пожаловать в Rizoma!",
-    text: "Здесь удобно собирать мысли, сюжеты и заметки в наглядные карточки и папки.",
-    target: null,
-  },
-  {
-    id: "fab",
-    title: "Создание первой мысли",
-    text: "Нажмите сюда, чтобы создать первую карточку с мыслью.",
-    target: '[data-tour="fab"]',
-  },
-  {
-    id: "nesting",
-    title: "Вложенность (матрёшка)",
-    text: "Нажмите ↳ на карточке, чтобы открыть папку внутри неё — как матрёшку. Внутри можно строить дерево любой глубины.",
-    target: '[data-tour="badge-child"]',
-  },
-  {
-    id: "crumbs",
-    title: "Возврат назад",
-    text: "Нажмите сюда, чтобы вернуться на уровень выше, когда вы находитесь внутри карточки.",
-    target: '[data-tour="crumbs"]',
-  },
-  {
-    id: "terms",
-    title: "Метки-термины °",
-    text: "Поставьте значок ° перед важным словом, например °Идея или °Герой, чтобы связать похожие мысли и мгновенно переходить к ним.",
-    target: null,
-  },
-];
+/** Шаги spotlight-тура на активном языке (пересобираются при смене локали). */
+export function getMobileTourSteps(): TourStep[] {
+  return [
+    {
+      id: "welcome",
+      title: t("tour.step.welcome.title"),
+      text: t("tour.step.welcome.text"),
+      target: null,
+    },
+    {
+      id: "fab",
+      title: t("tour.step.fab.title"),
+      text: t("tour.step.fab.text"),
+      target: '[data-tour="fab"]',
+    },
+    {
+      id: "nesting",
+      title: t("tour.step.nesting.title"),
+      text: t("tour.step.nesting.text"),
+      target: '[data-tour="badge-child"]',
+    },
+    {
+      id: "crumbs",
+      title: t("tour.step.crumbs.title"),
+      text: t("tour.step.crumbs.text"),
+      target: '[data-tour="crumbs"]',
+    },
+    {
+      id: "terms",
+      title: t("tour.step.terms.title"),
+      text: t("tour.step.terms.text"),
+      target: null,
+    },
+  ];
+}
+
+export const MOBILE_TOUR_STEPS: TourStep[] = getMobileTourSteps();
 
 /** Чистое состояние пошагового тура (без DOM) — используется UI и тестами. */
 export class TourController {
@@ -52,7 +59,7 @@ export class TourController {
   index = 0;
   active = true;
 
-  constructor(steps: TourStep[] = MOBILE_TOUR_STEPS) {
+  constructor(steps: TourStep[] = getMobileTourSteps()) {
     this.steps = steps;
   }
 
@@ -220,10 +227,11 @@ export class OnboardingView {
     const step = tour.current;
     const tooltip = $("tourTooltip");
     let html =
-      '<div class="tour-step-indicator">Шаг ' +
-      tour.stepNumber +
-      " из " +
-      tour.total +
+      '<div class="tour-head">' +
+      '<div class="tour-step-indicator">' +
+      escapeHtml(t("tour.stepIndicator", { current: tour.stepNumber, total: tour.total })) +
+      "</div>" +
+      langSwitchHtml(true, "tour-lang") +
       "</div>" +
       '<h3 id="tourTooltipTitle">' +
       escapeHtml(step.title) +
@@ -234,33 +242,63 @@ export class OnboardingView {
 
     if (step.id === "nesting") {
       html +=
-        '<div class="tour-demo-card"><span class="tour-demo-title">Карточка</span>' +
-        '<span class="tour-demo-badge">↳</span></div>';
+        '<div class="tour-demo-card"><span class="tour-demo-title">' +
+        escapeHtml(t("tour.demoCard")) +
+        '</span><span class="tour-demo-badge">↳</span></div>';
     } else if (step.id === "terms") {
-      html += '<div class="tour-demo-term">°Идея → <span>переход к связанной мысли</span></div>';
+      html += '<div class="tour-demo-term">' + t("tour.demoTerm") + "</div>";
     }
 
     html += '<div class="tour-actions">';
     if (step.id === "welcome") {
       html +=
-        '<button class="tour-btn primary" data-tour-act="next">Пройти показ (30 сек)</button>' +
-        '<button class="tour-btn" data-tour-act="templates">Выбрать шаблон</button>' +
-        '<button class="tour-link" data-tour-act="skip">Закрыть / Пропустить</button>';
+        '<button class="tour-btn primary" data-tour-act="next">' +
+        escapeHtml(t("tour.start")) +
+        "</button>" +
+        '<button class="tour-btn" data-tour-act="templates">' +
+        escapeHtml(t("tour.chooseTemplate")) +
+        "</button>" +
+        '<button class="tour-link" data-tour-act="skip">' +
+        escapeHtml(t("tour.closeSkip")) +
+        "</button>";
     } else if (step.id === "terms") {
       html +=
-        '<button class="tour-btn primary" data-tour-act="finish">Завершить обучение</button>' +
-        '<button class="tour-btn" data-tour-act="templates">Выбрать шаблон</button>' +
-        '<button class="tour-btn" data-tour-act="prev">‹ Назад</button>';
+        '<button class="tour-btn primary" data-tour-act="finish">' +
+        escapeHtml(t("tour.finish")) +
+        "</button>" +
+        '<button class="tour-btn" data-tour-act="templates">' +
+        escapeHtml(t("tour.chooseTemplate")) +
+        "</button>" +
+        '<button class="tour-btn" data-tour-act="prev">' +
+        escapeHtml(t("tour.prev")) +
+        "</button>";
     } else {
       html +=
-        '<button class="tour-btn primary" data-tour-act="next">Далее ›</button>' +
-        '<button class="tour-btn" data-tour-act="prev">‹ Назад</button>' +
-        '<button class="tour-link" data-tour-act="skip">Пропустить</button>';
+        '<button class="tour-btn primary" data-tour-act="next">' +
+        escapeHtml(t("tour.next")) +
+        "</button>" +
+        '<button class="tour-btn" data-tour-act="prev">' +
+        escapeHtml(t("tour.prev")) +
+        "</button>" +
+        '<button class="tour-link" data-tour-act="skip">' +
+        escapeHtml(t("tour.skip")) +
+        "</button>";
     }
     html += "</div>";
 
     tooltip.innerHTML = html;
     this.positionTour();
+  }
+
+  /** Мгновенно перерисовать онбординг/шаблоны при смене языка. */
+  refreshLocale(): void {
+    if ($("templateOverlay").classList.contains("visible")) this.renderTemplateChooser();
+    if (this.tour && this.tour.active) {
+      const idx = this.tour.index;
+      this.tour = new TourController(getMobileTourSteps());
+      this.tour.goTo(idx);
+      this.renderTourStep();
+    }
   }
 
   private positionTour(): void {
@@ -377,7 +415,7 @@ export class OnboardingView {
     this.hideDesktopBanner();
     void setTemplateChosen(true);
     void setOnboardingDone(true);
-    if (id === "writer_book") toast("Создан проект «Книга / Сценарий»: 4 раздела");
-    else if (id !== "empty") toast("Создан раздел «" + book.name + "»");
+    if (id === "writer_book") toast(t("onboarding.projectCreated"));
+    else if (id !== "empty") toast(t("onboarding.sectionCreated", { name: book.name }));
   }
 }

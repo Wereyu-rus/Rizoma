@@ -1,19 +1,193 @@
-# Rizoma 1.0
+# Rizoma 1.0.2
 
-**Rizoma** — offline-first приложение для сюжетного блупринта и базы знаний. Это граф блоков с вложенностью, связями, метками-терминами, архивом и полноэкранным редактором заметок. Все данные хранятся локально.
+[English](#english) | [Русский](#русский)
+
+---
+
+## English
+
+**Rizoma** is an offline-first application for plot blueprints, a personal knowledge base and notes. It is a graph of blocks with arbitrary nesting, links, term marks, an archive and a full-screen note editor. All data is stored locally on your device.
+
+**Stack:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). The UI is built with Vanilla TS/CSS and no UI frameworks.
+
+### What's new in 1.0.2
+
+- **Two languages (`English` / `Русский`):** system language is detected automatically on first launch, the language can be switched manually in the interface, and the i18n layer is extensible for future locales.
+- **Adaptive onboarding:** an interactive step-by-step spotlight tour for smartphones and a starter welcome guide for desktop.
+- **Two-level templates:** starter projects (Blank sheet, Book / Screenplay, Personal diary and notes) plus insertable writing and everyday snippets directly into the current section.
+- **Improved search:** search by block number `#N` and text, tuned for large libraries (verified on 1,500+ nodes).
+
+### Features
+
+- **Block graph:** create blocks, link them with edges and enter a block (`↳`) for nesting of any depth.
+- **Notes:** turn any block into a note or text and open it in a full-screen editor with themes and a page mode.
+- **Term marks:** select a word inside a note and link it to a block — the `°` highlight appears, and `↩` returns you to the note.
+- **Search:** by text, block number (`#42`) and emoji; desktop builds use SQLite FTS5 full-text search.
+- **Templates and snippets:** start with a ready-made project or insert writing/everyday snippets into an existing section without overlapping existing notes.
+- **Archive `.riz`:** save graph fragments as self-contained JSON files and restore them later, including on another device.
+- **Vault:** `RizomaVault/` storage folder with automatic backups (up to 25 copies), rotation, and section/note export to `.txt`/`.md`.
+
+### Installation
+
+Download the appropriate file from the repository's Releases page.
+
+| Platform | Release file | Install and run |
+| --- | --- | --- |
+| Windows | `*.exe` (NSIS), `*.msi` | Run the installer and follow the setup wizard. |
+| Linux | `*.AppImage`, `*.deb`, `*.rpm` | `.AppImage`: `chmod +x Rizoma_*.AppImage` and run it; `.deb`: `sudo dpkg -i Rizoma_*.deb`; `.rpm`: `sudo rpm -i Rizoma_*.rpm`. |
+| Android | `app-universal-release.apk`, `app-universal-release.aab` | Open the APK on the device and allow installation from unknown sources. The AAB is intended for RuStore publishing. |
+| iOS | `Rizoma-ios-unsigned.ipa` | Install via Sideloadly, AltStore or SideStore (free Apple ID). |
+
+#### Android
+
+The signed `app-universal-release.apk` installs as a regular app and updates over a previous version without losing notes from `RizomaVault/`. The UI respects native system insets (`WindowInsets`, safe areas, edge-to-edge), supports touch graph gestures and saves automatically when the app is backgrounded (`visibilitychange`).
+
+#### iOS
+
+The unsigned `Rizoma-ios-unsigned.ipa` is built automatically in GitHub Actions. To install it on iPhone/iPad, use Sideloadly, AltStore or SideStore — a paid Apple Developer account is not required.
+
+##### Installing on iOS via AltStore / SideStore
+
+1. Install [AltStore](https://altstore.io/) or [SideStore](https://sidestore.io/) on your iPhone/iPad and connect it to your computer (or configure AltServer/AltDaemon).
+2. In the app, open the **Sources** tab → **Add Source** and paste the direct raw source URL:
+
+   `https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/altstore-source.json`
+
+3. In the **Rizoma** source, tap **Get / Install** — AltStore signs `Rizoma-ios-unsigned.ipa` with your free Apple ID and installs the app.
+
+Direct AltStore source link: [altstore-source.json](https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/altstore-source.json) (the file lives in the repository root).
+
+#### System requirements
+
+- **Windows:** Windows 10/11 (WebView2 is installed automatically).
+- **Linux:** WebKitGTK 4.1 (`libwebkit2gtk-4.1`).
+- **Android:** Android 8+.
+- **iOS:** iOS 15+.
+
+### Where data and backups are stored
+
+All data is stored in the `RizomaVault/` folder:
+
+- **Windows:** `Documents\RizomaVault`;
+- **Linux:** `~/Documents/RizomaVault` (or the localized Documents folder configured in XDG user-dirs);
+- **Android/iOS:** `RizomaVault/` inside the app's internal sandbox folder; data is preserved when the app is updated.
+
+Inside `RizomaVault/`:
+
+- `rizoma.db` — SQLite database (blocks, links, marks, FTS5 full-text index);
+- `backups/` — automatic backups on window close and on a timer, rotated up to 25 copies;
+- `exports/` — default folder for exported files.
+
+On desktop, the storage folder can be changed via menu ☰ → Vault and data → Change folder. `.riz` export/import produces self-contained JSON files that can be copied, moved and imported on another device; on mobile platforms they are available through the system file pickers.
+
+### Building from source (developers)
+
+You will need Node.js 20+, pnpm and Rust (stable).
+
+```bash
+pnpm install        # install frontend dependencies
+pnpm typecheck      # type checking
+pnpm lint           # linter
+pnpm test           # unit tests (Vitest)
+```
+
+#### Development mode
+
+```bash
+pnpm dev            # web UI only (browser, BrowserStorageAdapter, localStorage)
+pnpm tauri dev      # desktop app with SQLite/FTS5
+```
+
+#### Desktop release build
+
+```bash
+pnpm tauri build    # all bundle.targets (Linux: deb/rpm/appimage; Windows: nsis/msi)
+```
+
+#### Android build
+
+You need Android SDK/NDK, JDK 17 and a configured `ANDROID_HOME` (environment variables from Android Studio).
+
+```bash
+pnpm tauri android init     # create the native project in src-tauri/gen/android (once)
+pnpm tauri android build    # build APK and AAB
+```
+
+The output files are located in `src-tauri/gen/android/app/build/outputs/`:
+
+- `apk/universal/release/app-universal-release.apk` — universal release APK;
+- `bundle/universalRelease/app-universal-release.aab` — AAB for RuStore.
+
+Release signing is configured locally and is not committed to the repository: `*.jks`, `*.keystore` and `keystore.properties` are excluded via `.gitignore`.
+
+#### iOS build
+
+You need macOS, Xcode and XcodeGen; iOS builds are not available on Windows.
+
+```bash
+pnpm tauri ios init --ci
+pnpm tauri ios build --ci --no-sign --target aarch64
+```
+
+The unsigned `.ipa` is packaged by Tauri CLI (`Payload/Rizoma.app`). In CI the same step is performed by `.github/workflows/ios-build.yml` (manual dispatch or a tag matching `v*`) and publishes the `Rizoma-ios-unsigned.ipa` artifact.
+
+#### Linux system dependencies
+
+On Ubuntu/Debian, install:
+
+```bash
+sudo apt-get install -y \
+  libwebkit2gtk-4.1-dev \
+  build-essential \
+  curl wget file \
+  libxdo-dev libssl-dev \
+  libayatana-appindicator3-dev \
+  librsvg2-dev libsqlite3-dev \
+  patchelf
+```
+
+#### Rust checks
+
+```bash
+cargo fmt --check
+cargo clippy -- -D warnings
+cargo test
+```
+
+### Feedback
+
+Report issues and suggestions via GitHub Issues of the Rizoma repository.
+
+### License
+
+Licensed under the [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.
+
+---
+
+## Русский
+
+**Rizoma** — offline-first приложение для сюжетного блупринта, базы знаний и личных заметок. Это граф блоков с вложенностью любого уровня, связями, метками-терминами, архивом и полноэкранным редактором заметок. Все данные хранятся локально.
 
 **Стек:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). Интерфейс — Vanilla TS/CSS, без фреймворков.
 
-## Что это
+### Что нового в 1.0.2
+
+- **Два языка (`English` / `Русский`):** язык системы определяется автоматически при первом запуске, его можно переключить вручную в интерфейсе, а слой i18n готов к добавлению новых локалей.
+- **Адаптивное обучение:** интерактивный пошаговый spotlight-тур для смартфонов и стартовый приветственный гид для ПК.
+- **Двухуровневые шаблоны:** стартовые проекты («Пустой лист», «Книга / Сценарий», «Личный дневник и заметки») плюс вставка писательских и повседневных заготовок прямо в текущий раздел.
+- **Улучшенный поиск:** поиск по номеру блока `#N` и тексту, доработанный для больших баз (проверено на 1 500+ узлах).
+
+### Что это
 
 - **Граф блоков:** создавайте блоки, связывайте их стрелками и входите внутрь блока (`↳`) для вложенности любого уровня.
 - **Заметки:** любой блок можно превратить в заметку или текст и открыть в полноэкранном редакторе с темами и режимом страниц.
 - **Метки-термины:** выделите слово внутри заметки и свяжите его с блоком — появится подсветка `°`, а возврат к заметке работает по `↩`.
 - **Поиск:** по тексту, номеру (`#42`) и эмодзи; на десктопе используется полнотекстовый поиск SQLite FTS5.
+- **Шаблоны и заготовки:** начните с готового проекта или вставьте писательскую/повседневную заготовку в текущий раздел без перекрытия существующих заметок.
 - **Архив `.riz`:** сохраняйте фрагменты графа в самодостаточные JSON-файлы и возвращайте их обратно, в том числе на другом устройстве.
 - **Vault:** папка хранилища `RizomaVault/` с автоматическими резервными копиями (до 25 копий), ротацией и экспортом разделов и заметок в `.txt`/`.md`.
 
-## Установка и запуск
+### Установка и запуск
 
 Скачайте подходящий файл со страницы релизов репозитория.
 
@@ -24,15 +198,15 @@
 | Android | `app-universal-release.apk`, `app-universal-release.aab` | Открыть APK на устройстве и разрешить установку из неизвестных источников. AAB предназначен для публикации в RuStore. |
 | iOS | `Rizoma-ios-unsigned.ipa` | Установить через Sideloadly, AltStore или SideStore (бесплатный Apple ID). |
 
-### Android
+#### Android
 
 Подписанный `app-universal-release.apk` устанавливается как обычное приложение и обновляется поверх предыдущей версии без потери заметок из `RizomaVault/`. Интерфейс адаптирован под нативные системные отступы (`WindowInsets`, safe-area, edge-to-edge), поддерживает тач-управление графом и автосохранение при сворачивании приложения (`visibilitychange`).
 
-### iOS
+#### iOS
 
 Неподписанный `Rizoma-ios-unsigned.ipa` собирается автоматически в GitHub Actions. Для установки на iPhone/iPad используйте Sideloadly, AltStore или SideStore — платный аккаунт Apple Developer не требуется.
 
-#### Установка на iOS через AltStore / SideStore
+##### Установка на iOS через AltStore / SideStore
 
 1. Установите [AltStore](https://altstore.io/) или [SideStore](https://sidestore.io/) на iPhone/iPad и подключите его к компьютеру (или настройте AltServer/AltDaemon).
 2. В приложении откройте вкладку **Sources** → **Add Source** и вставьте прямую raw-ссылку на источник:
@@ -43,14 +217,14 @@
 
 Прямая ссылка на AltStore-источник: [altstore-source.json](https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/altstore-source.json) (файл лежит в корне репозитория).
 
-### Системные требования
+#### Системные требования
 
 - **Windows:** Windows 10/11 (WebView2 устанавливается автоматически).
 - **Linux:** WebKitGTK 4.1 (`libwebkit2gtk-4.1`).
 - **Android:** Android 8+.
 - **iOS:** iOS 15+.
 
-## Где хранятся данные и бэкапы
+### Где хранятся данные и бэкапы
 
 Приложение хранит все данные в папке `RizomaVault/`:
 
@@ -66,7 +240,7 @@
 
 На десктопе папку хранилища можно сменить через меню ☰ → Vault и данные → Сменить папку. Экспорт и импорт `.riz` — самодостаточные JSON-файлы, которые можно копировать, переносить и импортировать на другом устройстве; на мобильных платформах они доступны через системные файловые пикеры.
 
-## Сборка из исходников (для разработчиков)
+### Сборка из исходников (для разработчиков)
 
 Понадобятся Node.js 20+, pnpm и Rust (stable).
 
@@ -77,20 +251,20 @@ pnpm lint           # линтер
 pnpm test           # юнит-тесты (Vitest)
 ```
 
-### Режим разработки
+#### Режим разработки
 
 ```bash
 pnpm dev            # только веб-интерфейс (браузер, BrowserStorageAdapter, localStorage)
 pnpm tauri dev      # десктоп-приложение с SQLite/FTS5
 ```
 
-### Сборка десктопного релиза
+#### Сборка десктопного релиза
 
 ```bash
 pnpm tauri build    # все цели bundle.targets (Linux: deb/rpm/appimage; Windows: nsis/msi)
 ```
 
-### Сборка для Android
+#### Сборка для Android
 
 Нужны Android SDK/NDK, JDK 17 и настроенный `ANDROID_HOME` (переменные окружения из Android Studio).
 
@@ -106,7 +280,7 @@ pnpm tauri android build    # собрать APK и AAB
 
 Release-подпись настраивается локально и не попадает в репозиторий: `*.jks`, `*.keystore` и `keystore.properties` исключены через `.gitignore`.
 
-### Сборка для iOS
+#### Сборка для iOS
 
 Нужны macOS, Xcode и XcodeGen; на Windows сборка iOS недоступна.
 
@@ -117,7 +291,7 @@ pnpm tauri ios build --ci --no-sign --target aarch64
 
 Неподписанный `.ipa` упаковывается Tauri CLI (`Payload/Rizoma.app`). В CI тот же шаг выполняет workflow `.github/workflows/ios-build.yml` (запуск вручную или по тегу `v*`) и публикует артефакт `Rizoma-ios-unsigned.ipa`.
 
-### Системные зависимости для Linux
+#### Системные зависимости для Linux
 
 При сборке на Ubuntu/Debian установите:
 
@@ -132,7 +306,7 @@ sudo apt-get install -y \
   patchelf
 ```
 
-### Проверки Rust
+#### Проверки Rust
 
 ```bash
 cargo fmt --check
@@ -140,10 +314,10 @@ cargo clippy -- -D warnings
 cargo test
 ```
 
-## Обратная связь
+### Обратная связь
 
 О найденных проблемах и предложениях сообщайте в GitHub Issues репозитория Rizoma.
 
-## Лицензия
+### Лицензия
 
 Проект распространяется под лицензией [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.

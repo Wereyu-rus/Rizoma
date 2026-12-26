@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Node as DomainNode } from "../domain/types";
 import { escapeHtml } from "./dom";
 
@@ -117,11 +118,11 @@ export function stylePreviewSvg(k: string): string {
 
 /** Заголовок карточки заметки (pageTitle, либо первая строка, либо «Заметка #N»). */
 export function getPageTitleText(n: DomainNode): string {
-  const t = (n.pageTitle || "").trim();
-  if (!t) {
+  const title = (n.pageTitle || "").trim();
+  if (!title) {
     const firstLine = (n.text || "").trim().split("\n")[0].trim();
     if (firstLine) return firstLine.length > 28 ? firstLine.slice(0, 28) + "…" : firstLine;
-    return "Заметка #" + (n.num || "?");
+    return t("note.titleFallback", { num: n.num || "?" });
   }
-  return t;
+  return title;
 }

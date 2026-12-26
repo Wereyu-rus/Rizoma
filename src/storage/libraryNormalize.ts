@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { BOOK_STATUSES, NODE_H, NODE_W, PAGE_NODE_H, PAGE_NODE_W } from "../domain/constants";
 import { newGraph } from "../domain/graph";
 import { genBookId } from "../domain/ids";
@@ -49,7 +50,7 @@ function ensureBookRaw(book: Partial<Book> | null | undefined): Book {
   if (!book || typeof book !== "object") {
     return {
       id: "",
-      name: "Без названия",
+      name: t("library.untitled"),
       root: newGraph(),
       nextNum: 1,
       status: "progress",
@@ -59,7 +60,7 @@ function ensureBookRaw(book: Partial<Book> | null | undefined): Book {
   const result = book as Book;
   if (!result.root || typeof result.root !== "object") result.root = newGraph();
   normalizeGraph(result.root);
-  if (!result.name || typeof result.name !== "string") result.name = "Без названия";
+  if (!result.name || typeof result.name !== "string") result.name = t("library.untitled");
   if (!BOOK_STATUSES[result.status]) result.status = "progress";
   if (!Array.isArray(result.pinnedEmojis)) result.pinnedEmojis = [];
   return result;
@@ -130,7 +131,7 @@ function ensureDefaultBook(library: Library): void {
     const id = genBookId();
     library.books[id] = {
       id,
-      name: "Мой раздел",
+      name: t("library.defaultSection"),
       root: newGraph(),
       nextNum: 1,
       status: "progress",

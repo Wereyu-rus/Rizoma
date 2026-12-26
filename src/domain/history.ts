@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Book, LastEditedRef, Library, Node, RecentBlock } from "./types";
 
 export function previewText(node: Node): string {
@@ -31,7 +32,7 @@ export function recordEdit(
     path: ref.path,
     nodeId: node.id,
     num: node.num || "?",
-    preview: preview || "(без текста)",
+    preview: preview || t("history.noText"),
     ts: now,
   };
   library.recentBlocks.unshift(block);

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { createStorageAdapter } from "./storage/createStorageAdapter";
 import { App } from "./ui/app";
 import { toast } from "./ui/dom";
@@ -12,8 +13,8 @@ import "./ui/styles/onboarding.css";
 window.addEventListener("unhandledrejection", (event) => {
   const reason = event.reason;
   const message = reason instanceof Error ? reason.message : String(reason);
-  console.error("[rizoma] Необработанный промис:", reason);
-  toast("⚠️ Необработанная ошибка: " + message, 5000);
+  console.error(t("app.unhandledConsole"), reason);
+  toast(t("app.unhandledError", { message }), 5000);
 });
 
 async function bootstrap(): Promise<void> {
@@ -34,12 +35,12 @@ async function bootstrap(): Promise<void> {
     world.setAttribute("data-nodes", String(Object.keys(app.store.currentGraph().nodes).length));
   }
   if (book) {
-    console.log(`Ризома 2.0: загружен раздел «${book.name}»`);
+    console.log(t("app.loadedBook", { name: book.name }));
   }
 }
 
 void bootstrap().catch((err: unknown) => {
-  console.error("[rizoma] Не удалось запустить приложение:", err);
+  console.error(t("app.bootstrapConsole"), err);
   const message = err instanceof Error ? err.message : String(err);
-  toast("⚠️ Не удалось запустить приложение: " + message, 8000);
+  toast(t("app.bootstrapError", { message }), 8000);
 });

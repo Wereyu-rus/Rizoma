@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   BOOK_STATUSES,
   DASH_STYLES,
@@ -77,18 +78,20 @@ export class CanvasView {
     const hint = $("emptyHint");
     if (this.ctx.store.path.length === 0) {
       hint.classList.remove("empty-hint-nested");
-      hint.innerHTML = "🌱 Нажми <b>+</b> чтобы создать первый блок";
+      hint.innerHTML = t("emptyHint.root");
       return;
     }
     hint.classList.add("empty-hint-nested");
     let html =
-      '<div class="empty-hint-text">🌱 Внутри пока пусто. Создайте блок (+) или примените каркас:</div>' +
+      '<div class="empty-hint-text">' +
+      escapeHtml(t("emptyHint.nested")) +
+      "</div>" +
       '<div class="empty-preset-buttons">';
     const shortLabels: Record<WriterPresetId, string> = {
-      character: "Персонаж",
-      location: "Локация",
-      scene: "Сцена",
-      "plot-arc": "Сюжетная арка",
+      character: t("canvas.preset.character"),
+      location: t("canvas.preset.location"),
+      scene: t("canvas.preset.scene"),
+      "plot-arc": t("canvas.preset.plotArc"),
     };
     for (const preset of WRITER_PRESETS) {
       html +=
@@ -117,7 +120,7 @@ export class CanvasView {
     this.render();
     this.ctx.panels.updatePinnedUI();
     const preset = WRITER_PRESETS.find((p) => p.id === presetId);
-    toast("Каркас применён: " + (preset ? preset.name : presetId));
+    toast(t("canvas.presetApplied", { name: preset ? preset.name : presetId }));
   }
 
   updateCrumbs(): void {
@@ -181,7 +184,7 @@ export class CanvasView {
 
     const grip = el<HTMLDivElement>("div", "grip");
     if (n.type === "page") {
-      const pl = el<HTMLSpanElement>("span", "page-label", "📄 Заметка / текст");
+      const pl = el<HTMLSpanElement>("span", "page-label", t("canvas.pageLabel"));
       grip.appendChild(pl);
     }
     grip.addEventListener("pointerdown", (e) => {
@@ -231,7 +234,7 @@ export class CanvasView {
     elNode.appendChild(cc);
 
     const badge = el<HTMLDivElement>("div", "badge", n.type === "page" ? "⤢" : "↳");
-    badge.title = n.type === "page" ? "Открыть текст" : "Войти внутрь";
+    badge.title = n.type === "page" ? t("canvas.badgeOpen") : t("canvas.badgeEnter");
     if (n.type !== "page") badge.dataset.tour = "badge-child";
     badge.addEventListener("pointerdown", (e) => e.stopPropagation());
     badge.addEventListener("click", (e) => {
@@ -243,7 +246,7 @@ export class CanvasView {
     elNode.appendChild(badge);
 
     const port = el<HTMLDivElement>("div", "port");
-    port.title = "Тянуть связь";
+    port.title = t("canvas.portTitle");
     port.addEventListener("pointerdown", (e) => {
       if (e.button !== undefined && e.button !== 0) return;
       if (store.isSelectMode) return;
@@ -257,7 +260,7 @@ export class CanvasView {
     }
 
     const resizeHandle = el<HTMLDivElement>("div", "resize-handle");
-    resizeHandle.title = "Тянуть для изменения размера";
+    resizeHandle.title = t("canvas.resizeTitle");
     resizeHandle.addEventListener("pointerdown", (e) => {
       if (e.button !== undefined && e.button !== 0) return;
       if (store.isSelectMode) return;
@@ -277,10 +280,14 @@ export class CanvasView {
     if (!prev) return;
     const title = getPageTitleText(n);
     let snippet = (n.text || "").replace(/\s+/g, " ").trim();
-    if (!snippet) snippet = "Нажми, чтобы открыть и писать...";
+    if (!snippet) snippet = t("canvas.pageSnippetEmpty");
     if (snippet.length > 52) snippet = snippet.slice(0, 52) + "…";
     const marksCount = n.termMarks && n.termMarks.length ? " · 🏷" + n.termMarks.length : "";
-    const meta = "#" + (n.num || "?") + " · " + (n.text || "").length + " симв." + marksCount;
+    const meta = t("canvas.pageMeta", {
+      num: n.num || "?",
+      chars: (n.text || "").length,
+      marks: marksCount,
+    });
     prev.innerHTML =
       '<div class="page-title">📄 ' +
       escapeHtml(title) +
@@ -585,7 +592,7 @@ export class CanvasView {
       for (const k of Object.keys(this.elMap)) this.elMap[k].classList.remove("sel");
       this.ctx.panels.hideBlockTools();
       this.deselectEdge();
-      toast("Режим выделения: тапай блоки или рисуй рамку");
+      toast(t("canvas.selectModeToast"));
     } else {
       store.selectedNodes.clear();
       this.applyMultiSelectionClasses();
@@ -661,7 +668,7 @@ export class CanvasView {
   jumpToRef(ref: { bookId: string; path: string[]; nodeId: string }, focusField: boolean): void {
     const store = this.ctx.store;
     if (!ref || !ref.bookId || !store.library.books[ref.bookId]) {
-      toast("Блок не найден");
+      toast(t("canvas.blockNotFound"));
       return;
     }
     store.saveView();
@@ -693,7 +700,7 @@ export class CanvasView {
         }, 50);
       }
     } else {
-      toast("Блок был удалён — открыта ветка");
+      toast(t("canvas.blockDeleted"));
     }
     store.scheduleSave();
   }

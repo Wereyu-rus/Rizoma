@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1b1f26">
-<title>🌱 Ризома 2.0 — сюжетный блупринт и база знаний</title>
+<title data-i18n="html.title">🌱 Ризома 2.0 — сюжетный блупринт и база знаний</title>
 </head>
 <body>
 
 <div id="bar">
-  <button class="tool" id="btnMenu" title="Меню">☰</button>
-  <button class="tool" id="btnSnippets" title="Вставить шаблон" aria-label="Вставить шаблон">🪄</button>
+  <button class="tool" id="btnMenu" title="Меню" data-i18n-title="toolbar.menu">☰</button>
+  <button class="tool" id="btnSnippets" title="Вставить шаблон" aria-label="Вставить шаблон" data-i18n-title="toolbar.snippets" data-i18n-aria-label="toolbar.snippets">🪄</button>
   <div id="crumbs" data-tour="crumbs"></div>
-  <button class="tool" id="btnReturnPage" title="Вернуться к тексту" style="display:none">↩</button>
-  <button class="tool" id="btnPinned" title="Закреплённые метки раздела" style="display:none">🏷</button>
-  <button class="tool" id="btnSelectMode" title="Выделить блоки">☑️</button>
-  <button class="tool" id="btnSearch" title="Поиск">🔍</button>
-  <button class="tool" id="btnPaste" title="Вставить" style="display:none">📋</button>
+  <button class="tool" id="btnReturnPage" title="Вернуться к тексту" data-i18n-title="toolbar.returnPage" style="display:none">↩</button>
+  <button class="tool" id="btnPinned" title="Закреплённые метки раздела" data-i18n-title="toolbar.pinned" style="display:none">🏷</button>
+  <button class="tool" id="btnSelectMode" title="Выделить блоки" data-i18n-title="toolbar.selectMode">☑️</button>
+  <button class="tool" id="btnSearch" title="Поиск" data-i18n-title="toolbar.search">🔍</button>
+  <button class="tool" id="btnPaste" title="Вставить" data-i18n-title="toolbar.paste" style="display:none">📋</button>
 </div>
 
 <div id="viewport">
@@ -27,15 +27,15 @@
 </div>
 
 <div id="emojiFilterPill">
-  <span id="emojiFilterPillText">🏷 Фильтр</span>
+  <span id="emojiFilterPillText" data-i18n="emojiFilter.label">🏷 Фильтр</span>
   <button id="emojiFilterNestedBtn" style="display:none">⬇ Внутри: 0</button>
-  <button class="pill-close" id="emojiFilterPillClose" title="Сбросить">×</button>
+  <button class="pill-close" id="emojiFilterPillClose" title="Сбросить" data-i18n-title="common.reset">×</button>
 </div>
 
 <div id="pinnedPopup">
-  <div class="pp-title">📌 Закреплённые метки раздела</div>
+  <div class="pp-title" data-i18n="pinnedPopup.title">📌 Закреплённые метки раздела</div>
   <div class="pp-chips" id="pinnedPopupChips"></div>
-  <button class="pp-clear" id="pinnedPopupClear">Сбросить фильтр</button>
+  <button class="pp-clear" id="pinnedPopupClear" data-i18n="pinnedPopup.clear">Сбросить фильтр</button>
 </div>
 
 <div id="blockTools">
@@ -48,44 +48,44 @@
     <button class="color-dot" data-color="blue"></button>
     <button class="color-dot" data-color="purple"></button>
   </div>
-  <button class="tool" id="btnIcon" title="Эмодзи-метка">🎨</button>
-  <button class="tool" id="btnPageToggle" title="Режим текста / заметки">📄</button>
-  <button class="tool" id="btnPageOpen" title="Открыть текст" style="display:none">⤢</button>
-  <button class="tool" id="btnCopy" title="Копировать блок">📋</button>
-  <button class="tool" id="btnDelete" title="Удалить">🗑</button>
+  <button class="tool" id="btnIcon" title="Эмодзи-метка" data-i18n-title="toolbar.icon">🎨</button>
+  <button class="tool" id="btnPageToggle" title="Режим текста / заметки" data-i18n-title="toolbar.pageToggle">📄</button>
+  <button class="tool" id="btnPageOpen" title="Открыть текст" data-i18n-title="toolbar.openPage" style="display:none">⤢</button>
+  <button class="tool" id="btnCopy" title="Копировать блок" data-i18n-title="toolbar.copy">📋</button>
+  <button class="tool" id="btnDelete" title="Удалить" data-i18n-title="toolbar.delete">🗑</button>
 </div>
 
 <div id="multiTools">
   <div class="mt-label" id="multiLabel">Выбрано: 0</div>
-  <button class="tool" id="btnMultiArchive" style="padding:8px 14px;font-size:14px;height:auto">📦 В архив</button>
-  <button class="tool" id="btnMultiCopy" style="padding:8px 14px;font-size:14px;height:auto">📋 Копировать</button>
-  <button class="tool" id="btnMultiCancel" style="padding:8px 14px;font-size:14px;height:auto;background:#3a1515;border-color:#6a2a2a;color:#ffb0b0">❌ Отмена</button>
+  <button class="tool" id="btnMultiArchive" data-i18n="multiTools.archive" style="padding:8px 14px;font-size:14px;height:auto">📦 В архив</button>
+  <button class="tool" id="btnMultiCopy" data-i18n="multiTools.copy" style="padding:8px 14px;font-size:14px;height:auto">📋 Копировать</button>
+  <button class="tool" id="btnMultiCancel" data-i18n="multiTools.cancel" style="padding:8px 14px;font-size:14px;height:auto;background:#3a1515;border-color:#6a2a2a;color:#ffb0b0">❌ Отмена</button>
 </div>
 
 <div id="iconPicker">
   <div id="iconGrid"></div>
   <div class="custom-emoji-row">
-    <input type="text" id="customEmojiInput" placeholder="Свой эмодзи..." maxlength="8">
+    <input type="text" id="customEmojiInput" placeholder="Свой эмодзи..." data-i18n-placeholder="iconPicker.placeholder" maxlength="8">
     <button id="customEmojiApply">OK</button>
     <button id="iconClearBtn">✕</button>
   </div>
-  <div class="custom-emoji-hint">На ПК: Win + . (Windows) или Ctrl+Cmd+Space (macOS), затем вставь сюда</div>
+  <div class="custom-emoji-hint" data-i18n="iconPicker.hint">На ПК: Win + . (Windows) или Ctrl+Cmd+Space (macOS), затем вставь сюда</div>
 </div>
 
 <div id="edgePopup">
   <button class="close-btn" id="edgePopupClose">×</button>
-  <h3>Соединение</h3>
+  <h3 data-i18n="edgePopup.title">Соединение</h3>
   <div class="section">
-    <div class="section-label">Толщина</div>
+    <div class="section-label" data-i18n="edgePopup.thickness">Толщина</div>
     <div class="btn-row" id="thicknessRow"></div>
   </div>
   <div class="section">
-    <div class="section-label">Вид линии</div>
+    <div class="section-label" data-i18n="edgePopup.style">Вид линии</div>
     <div class="btn-row" id="styleRow"></div>
   </div>
   <div class="section" style="margin-bottom:0;margin-top:12px">
     <div class="btn-row">
-      <button class="del-btn" id="btnDeleteEdge" style="width:100%;font-weight:600">🗑 Удалить линию</button>
+      <button class="del-btn" id="btnDeleteEdge" data-i18n="edgePopup.delete" style="width:100%;font-weight:600">🗑 Удалить линию</button>
     </div>
   </div>
 </div>
@@ -93,58 +93,72 @@
 <!-- ===== FULLSCREEN PAGE MODE ===== -->
 <div id="pageMode">
   <div id="pageTop">
-    <button id="pageBack" title="Выйти на полотно">←</button>
+    <button id="pageBack" title="Выйти на полотно" data-i18n-title="page.back">←</button>
     <div id="pageTitleBox">📄 Заметка</div>
-    <button id="pageCounter" title="Переключить символы/слова">0 симв.</button>
+    <button id="pageCounter" title="Переключить символы/слова" data-i18n-title="page.counterTitle">0 симв.</button>
   </div>
   <div id="pageBody">
     <div id="pageScrollWrap">
-      <div id="pageEditor" contenteditable="true" spellcheck="false" data-placeholder="Пиши здесь..."></div>
+      <div id="pageEditor" contenteditable="true" spellcheck="false" data-placeholder="Пиши здесь..." data-i18n-placeholder="page.editorPlaceholder"></div>
       <div id="pageMarkedView"></div>
       <div id="pagePageControls">
-        <button id="prevScreenPage" class="tool">‹ Назад</button>
+        <button id="prevScreenPage" class="tool" data-i18n="page.prev">‹ Назад</button>
         <span id="screenPageIndicator">1 / 1</span>
-        <button id="nextScreenPage" class="tool">Вперёд ›</button>
+        <button id="nextScreenPage" class="tool" data-i18n="page.next">Вперёд ›</button>
       </div>
     </div>
     <div id="pageQuickScroll">
-      <button id="pageScrollUp" title="Наверх">⤒</button>
-      <button id="pageScrollDown" title="Вниз">⤓</button>
+      <button id="pageScrollUp" title="Наверх" data-i18n-title="page.scrollUp">⤒</button>
+      <button id="pageScrollDown" title="Вниз" data-i18n-title="page.scrollDown">⤓</button>
     </div>
   </div>
   <div id="pageSelectionBar">
     <span id="pageSelectionText">«...»</span>
-    <button id="pageLinkSelectionBtn">🔗 Связать</button>
+    <button id="pageLinkSelectionBtn" data-i18n="page.link">🔗 Связать</button>
   </div>
-  <button id="pageMenuBtn" title="Меню редактора">≡</button>
+  <button id="pageMenuBtn" title="Меню редактора" data-i18n-title="page.menuTitle">≡</button>
 </div>
 
 <div id="pageSheet">
   <div id="pageSheetGrid"></div>
-  <button id="pageSheetClose">Закрыть меню</button>
+  <button id="pageSheetClose" data-i18n="page.sheetClose">Закрыть меню</button>
 </div>
 
-<button id="btnSnippetsFab" title="Вставить шаблон" aria-label="Вставить шаблон">🪄 <span>Вставить шаблон</span></button>
-<button id="fab" title="Новый блок" data-tour="fab">+</button>
-<div id="emptyHint">🌱 Нажми <b>+</b> чтобы создать первый блок</div>
+<button id="btnSnippetsFab" title="Вставить шаблон" aria-label="Вставить шаблон" data-i18n-title="toolbar.snippets" data-i18n-aria-label="toolbar.snippets">🪄 <span data-i18n="snippetsFab.label">Вставить шаблон</span></button>
+<button id="fab" title="Новый блок" data-i18n-title="toolbar.newBlock" data-tour="fab">+</button>
+<div id="emptyHint" data-i18n-html="emptyHint.root">🌱 Нажми <b>+</b> чтобы создать первый блок</div>
 
 <div id="templateOverlay">
   <div id="templateBox">
     <div class="tm-header">
-      <button class="modal-close" id="templateClose" title="Закрыть">×</button>
-      <h2>🌱 С чего начать?</h2>
-      <p>Выбери стартовый шаблон — создадим раздел с готовыми блоками, связями и подсказками внутри.</p>
+      <button class="modal-close" id="templateClose" title="Закрыть" data-i18n-title="template.close">×</button>
+      <h2 data-i18n="template.heading">🌱 С чего начать?</h2>
+      <p data-i18n="template.subtitle">Выбери стартовый шаблон — создадим раздел с готовыми блоками, связями и подсказками внутри.</p>
+      <div class="tm-lang-row">
+        <div class="lang-compact" data-lang-switch role="group" aria-label="Язык интерфейса">
+          <button type="button" class="lang-btn active" data-lang="ru" aria-pressed="true">RU</button>
+          <span class="lang-sep" aria-hidden="true">|</span>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+      </div>
     </div>
     <div id="templateGrid"></div>
   </div>
 </div>
 
-<div id="desktopOnboardingBanner" role="dialog" aria-label="Добро пожаловать в Rizoma">
-  <div class="dob-text">Добро пожаловать в Rizoma! Посмотрите краткую сводку по горячим клавишам и значкам ↳ / ° или начните с готового шаблона.</div>
+<div id="desktopOnboardingBanner" role="dialog" aria-label="Добро пожаловать в Rizoma" data-i18n-aria-label="welcome.aria">
+  <div class="dob-text" data-i18n="welcome.banner">Добро пожаловать в Rizoma! Посмотрите краткую сводку по горячим клавишам и значкам ↳ / ° или начните с готового шаблона.</div>
   <div class="dob-actions">
-    <button class="dob-btn primary" data-act="guide">Открыть гид</button>
-    <button class="dob-btn" data-act="templates">Шаблоны</button>
-    <button class="dob-btn" data-act="dismiss">Понятно</button>
+    <div class="dob-lang">
+      <div class="lang-compact" data-lang-switch role="group" aria-label="Язык интерфейса">
+        <button type="button" class="lang-btn active" data-lang="ru" aria-pressed="true">RU</button>
+        <span class="lang-sep" aria-hidden="true">|</span>
+        <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+    <button class="dob-btn primary" data-act="guide" data-i18n="welcome.guide">Открыть гид</button>
+    <button class="dob-btn" data-act="templates" data-i18n="welcome.templates">Шаблоны</button>
+    <button class="dob-btn" data-act="dismiss" data-i18n="welcome.dismiss">Понятно</button>
   </div>
 </div>
 

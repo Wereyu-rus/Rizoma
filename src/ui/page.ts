@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   findNodeInBook,
   sanitizePath,
@@ -184,7 +185,23 @@ export class PageEditorView {
   updatePageCounter(): void {
     const text = this.getPagePlainText();
     this.pageCounter.textContent =
-      this.counterMode === "words" ? countWords(text) + " сл." : text.length + " симв.";
+      this.counterMode === "words"
+        ? t("page.counterWords", { count: countWords(text) })
+        : t("page.counterChars", { count: text.length });
+  }
+
+  /** Обновить подписи редактора при смене языка, сохранив открытую заметку. */
+  refreshLocale(): void {
+    const titleInp = getEl<HTMLInputElement>("pageTitleInput");
+    if (titleInp) titleInp.setAttribute("placeholder", t("page.titlePlaceholder"));
+    this.updatePageCounter();
+    this.buildPageSheet();
+    if (!this.pageSelectionBar.classList.contains("visible")) {
+      this.pageSelectionText.textContent = t("page.selectionPlaceholder");
+    }
+    const sheetClose = getEl("pageSheetClose");
+    if (sheetClose) sheetClose.textContent = t("page.sheetClose");
+    if (!titleInp) this.pageTitleBox.textContent = t("page.title");
   }
 
   // ===== Метки-термины =====
@@ -203,7 +220,7 @@ export class PageEditorView {
     const tb = this.ctx.store.library.books[targetBookId];
     const tFound = findNodeInBook(tb, targetNodeId);
     const targetNum = tFound ? tFound.node.num || "?" : "?";
-    toast("🔗 Метка «" + term + "» → §" + targetNum);
+    toast(t("page.markAdded", { term, num: targetNum }));
   }
 
   removeTermMark(idx: number): void {
@@ -212,19 +229,19 @@ export class PageEditorView {
     n.termMarks.splice(idx, 1);
     this.ctx.store.scheduleSave();
     this.renderEditorContent();
-    toast("Метка удалена");
+    toast(t("page.markRemoved"));
   }
 
   goToMarkTarget(mark: TermMark): void {
     const store = this.ctx.store;
     const tb = store.library.books[mark.targetBookId];
     if (!tb) {
-      toast("Раздел не найден");
+      toast(t("page.sectionNotFound"));
       return;
     }
     const found = findNodeInBook(tb, mark.targetNodeId);
     if (!found) {
-      toast("Блок-цель не найден");
+      toast(t("page.targetNotFound"));
       return;
     }
     this.syncEditorToNode();
@@ -262,7 +279,7 @@ export class PageEditorView {
       }
     }
     store.scheduleSave();
-    toast("Переход к §" + (found.node.num || "?"));
+    toast(t("page.wentTo", { num: found.node.num || "?" }));
   }
 
   returnToPage(): void {
@@ -270,12 +287,12 @@ export class PageEditorView {
     const store = this.ctx.store;
     const tb = store.library.books[this.returnCtx.bookId];
     if (!tb) {
-      toast("Раздел не найден");
+      toast(t("page.sectionNotFound"));
       return;
     }
     const found = findNodeInBook(tb, this.returnCtx.nodeId);
     if (!found) {
-      toast("Исходный блок не найден");
+      toast(t("page.sourceNotFound"));
       this.returnCtx = null;
       $("btnReturnPage").style.display = "none";
       return;
@@ -328,7 +345,7 @@ export class PageEditorView {
   openLinkTermFromSelection(): void {
     const txt = this.getEditorSelectionText() || this.lastSelectedTerm;
     if (!txt || !txt.trim()) {
-      toast("Сначала выдели слово или фразу в тексте");
+      toast(t("page.selectFirst"));
       return;
     }
     this.syncEditorToNode();
@@ -340,20 +357,20 @@ export class PageEditorView {
   buildPageSheet(): void {
     this.pageSheetGrid.innerHTML = "";
     const items = [
-      { icon: "Aa", label: "Шрифт+", act: "fontUp" },
-      { icon: "Aa", label: "Шрифт−", act: "fontDown" },
-      { icon: "✏️", label: "Заголовок", act: "rename" },
-      { icon: "≡", label: "Выравн.", act: "align" },
-      { icon: "◐", label: "Защита глаз", act: "theme" },
-      { icon: this.counterMode === "words" ? "123" : "🔤", label: "Симв/Слова", act: "counter" },
-      { icon: "⤒", label: "Наверх", act: "up" },
-      { icon: "⤓", label: "Вниз", act: "down" },
-      { icon: "🔗", label: "Связать", act: "linkTerm" },
-      { icon: "🏷", label: "Метки", act: "marksList" },
-      { icon: "📄", label: "Страницы", act: "pages" },
-      { icon: "‹", label: "Пред. текст", act: "prevPage" },
-      { icon: "›", label: "След. текст", act: "nextPage" },
-      { icon: "📊", label: "Статистика", act: "stats" },
+      { icon: "Aa", label: t("page.sheet.fontUp"), act: "fontUp" },
+      { icon: "Aa", label: t("page.sheet.fontDown"), act: "fontDown" },
+      { icon: "✏️", label: t("page.sheet.rename"), act: "rename" },
+      { icon: "≡", label: t("page.sheet.align"), act: "align" },
+      { icon: "◐", label: t("page.sheet.theme"), act: "theme" },
+      { icon: this.counterMode === "words" ? "123" : "🔤", label: t("page.sheet.counter"), act: "counter" },
+      { icon: "⤒", label: t("page.sheet.up"), act: "up" },
+      { icon: "⤓", label: t("page.sheet.down"), act: "down" },
+      { icon: "🔗", label: t("page.sheet.linkTerm"), act: "linkTerm" },
+      { icon: "🏷", label: t("page.sheet.marksList"), act: "marksList" },
+      { icon: "📄", label: t("page.sheet.pages"), act: "pages" },
+      { icon: "‹", label: t("page.sheet.prevPage"), act: "prevPage" },
+      { icon: "›", label: t("page.sheet.nextPage"), act: "nextPage" },
+      { icon: "📊", label: t("page.sheet.stats"), act: "stats" },
     ];
     items.forEach((it) => {
       const b = document.createElement("button");
@@ -390,7 +407,7 @@ export class PageEditorView {
       this.pageMarkedView.style.textAlign = this.align;
       if (this.node) this.node.pageAlign = this.align;
       this.ctx.store.scheduleSave();
-      toast("Выравнивание: " + this.align);
+      toast(t("page.alignToast", { value: t(`page.align.${this.align}` as "page.align.left" | "page.align.justify" | "page.align.center") }));
     } else if (act === "theme") {
       const themes: PageTheme[] = ["dark", "sepia", "green", "night"];
       const ti = themes.indexOf(this.theme);
@@ -473,7 +490,7 @@ export class PageEditorView {
     this.setTitleInput(target.node.pageTitle || "");
     this.renderEditorContent();
     this.pageScrollWrap.scrollTop = 0;
-    toast("Заметка #" + (target.node.num || "?"));
+    toast(t("page.noteNum", { num: target.node.num || "?" }));
   }
 
   private buildScreenPages(): void {
@@ -504,7 +521,9 @@ export class PageEditorView {
 
   private setTitleInput(value: string): void {
     this.pageTitleBox.innerHTML =
-      '<input id="pageTitleInput" type="text" placeholder="Название заметки..." value="' +
+      '<input id="pageTitleInput" type="text" placeholder="' +
+      escapeHtml(t("page.titlePlaceholder")) +
+      '" value="' +
       escapeHtml(value) +
       '">';
     const titleInp = getEl<HTMLInputElement>("pageTitleInput");

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { ICONS, ICON_KEYS, resolveIcon } from "../domain/constants";
 import type { Edge, NodeColor } from "../domain/types";
 import { applyEdgeStyle } from "./canvas";
@@ -61,27 +62,20 @@ export class PanelsView {
     const stats = $("blockStats");
     if (n.type === "page") {
       const marksCount = n.termMarks && n.termMarks.length ? " · 🏷" + n.termMarks.length : "";
-      stats.textContent =
-        "📄 " +
-        getPageTitleText(n) +
-        " · Блок #" +
-        (n.num || "?") +
-        " · " +
-        text.length +
-        " симв. · " +
-        countWords(text) +
-        " слов" +
-        marksCount;
+      stats.textContent = t("panels.pageStats", {
+        title: getPageTitleText(n),
+        num: n.num || "?",
+        chars: text.length,
+        words: countWords(text),
+        marks: marksCount,
+      });
     } else {
-      stats.textContent =
-        "Блок #" +
-        (n.num || "?") +
-        " · " +
-        text.length +
-        " симв. · " +
-        countWords(text) +
-        " слов" +
-        sz;
+      stats.textContent = t("panels.blockStats", {
+        num: n.num || "?",
+        chars: text.length,
+        words: countWords(text),
+        size: sz,
+      });
     }
     this.updateToolsHeight();
   }
@@ -94,10 +88,10 @@ export class PanelsView {
     const multi = $("multiTools");
     const wasVisible = multi.classList.contains("visible");
     const visible = count > 0 && store.isSelectMode;
+    $("multiLabel").textContent = t("multiTools.selected", { count });
     if (visible) {
       multi.classList.add("visible");
       document.body.classList.add("tools-visible");
-      $("multiLabel").textContent = "Выбрано: " + count;
     } else {
       multi.classList.remove("visible");
       if (!store.selected) document.body.classList.remove("tools-visible");
@@ -130,11 +124,11 @@ export class PanelsView {
     const sr = $("styleRow");
     sr.innerHTML = "";
     const styles = [
-      { k: "solid", title: "Сплошная" },
-      { k: "dashed", title: "Пунктир" },
-      { k: "dotted", title: "Точки" },
-      { k: "dashdot", title: "Штрих-пунктир" },
-      { k: "chain", title: "Цепь" },
+      { k: "solid", title: t("panels.lineSolid") },
+      { k: "dashed", title: t("panels.lineDashed") },
+      { k: "dotted", title: t("panels.lineDotted") },
+      { k: "dashdot", title: t("panels.lineDashdot") },
+      { k: "chain", title: t("panels.lineChain") },
     ];
     styles.forEach((s) => {
       const b = el<HTMLButtonElement>("button", "style-btn");
@@ -160,7 +154,7 @@ export class PanelsView {
       }
       this.ctx.canvas.edgeEls.delete(edge);
       this.ctx.canvas.deselectEdge();
-      toast("Линия удалена");
+      toast(t("panels.lineDeleted"));
     };
     const edgePopup = $("edgePopup");
     edgePopup.classList.add("visible");
@@ -231,12 +225,12 @@ export class PanelsView {
     const store = this.ctx.store;
     const emoji = store.activeEmojiFilter;
     if (emoji) {
-      $("emojiFilterPillText").textContent = "🏷 Фильтр: " + emoji;
+      $("emojiFilterPillText").textContent = t("panels.filterPill", { emoji });
       const matches = store.findHiddenEmojiMatches(emoji);
       const count = matches.length;
       if (count > 0) {
         $("emojiFilterNestedBtn").style.display = "inline-block";
-        $("emojiFilterNestedBtn").textContent = "⬇ Внутри: " + count;
+        $("emojiFilterNestedBtn").textContent = t("panels.filterNested", { count });
         let visibleMatchCount = 0;
         const g = store.currentGraph();
         for (const id of Object.keys(g.nodes)) {
@@ -245,11 +239,13 @@ export class PanelsView {
         $("emojiFilterNestedBtn").classList.toggle("pulse", visibleMatchCount === 0);
       } else {
         $("emojiFilterNestedBtn").style.display = "none";
+        $("emojiFilterNestedBtn").textContent = t("panels.filterNested", { count: 0 });
         $("emojiFilterNestedBtn").classList.remove("pulse");
       }
       $("emojiFilterPill").classList.add("visible");
     } else {
       $("emojiFilterNestedBtn").style.display = "none";
+      $("emojiFilterNestedBtn").textContent = t("panels.filterNested", { count: 0 });
       $("emojiFilterNestedBtn").classList.remove("pulse");
       $("emojiFilterPill").classList.remove("visible");
     }
@@ -366,7 +362,7 @@ export class PanelsView {
       if (!store.selected) return;
       const isPage = store.togglePageType(store.selected);
       this.rerenderKeepSelection();
-      toast(isPage ? "📄 Режим текста / заметки включён" : "Обычный блок");
+      toast(isPage ? t("panels.pageModeOn") : t("panels.defaultBlock"));
     });
 
     $("btnPageOpen").addEventListener("click", () => {

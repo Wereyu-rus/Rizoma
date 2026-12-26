@@ -1,7 +1,11 @@
 // Стартовые шаблоны первого запуска (пункт 8 дорожной карты).
 // Каждый шаблон создаёт готовый раздел с 3–5 связанными блоками,
 // включая хотя бы один вложенный уровень (↳) и пример метки-термина (°).
+// Тексты берутся из активной локали (src/i18n), поэтому шаблоны и заготовки
+// генерируются на выбранном языке.
 
+import { t } from "../i18n";
+import type { TranslationKey } from "../i18n";
 import { genBookId, genId } from "./ids";
 import type { Book, Edge, Graph, Node, TermMark } from "./types";
 
@@ -23,25 +27,28 @@ export interface StartTemplateMeta {
   description: string;
 }
 
+function startMeta(
+  id: StartTemplateId,
+  icon: string,
+  nameKey: TranslationKey,
+  descKey: TranslationKey,
+): StartTemplateMeta {
+  return {
+    id,
+    icon,
+    get name(): string {
+      return t(nameKey);
+    },
+    get description(): string {
+      return t(descKey);
+    },
+  };
+}
+
 export const START_TEMPLATES: StartTemplateMeta[] = [
-  {
-    id: "empty",
-    name: "Пустой лист",
-    icon: "🌱",
-    description: "Начать с чистого листа, без шаблона.",
-  },
-  {
-    id: "writer_book",
-    name: "Книга / Сценарий",
-    icon: "📚",
-    description: "Готовый проект писателя: персонажи, локации, сюжетная арка и сцена.",
-  },
-  {
-    id: "diary",
-    name: "Личный дневник и заметки",
-    icon: "📔",
-    description: "Записи по темам, настроение и планы на будущее.",
-  },
+  startMeta("empty", "🌱", "tpl.start.empty.name", "tpl.start.empty.description"),
+  startMeta("writer_book", "📚", "tpl.start.writer_book.name", "tpl.start.writer_book.description"),
+  startMeta("diary", "📔", "tpl.start.diary.name", "tpl.start.diary.description"),
 ];
 
 /** Создать узел без номера (номер присвоит `makeBook`). */
@@ -105,7 +112,7 @@ function makeBook(name: string, build: (bookId: string) => RawGraph): Book {
 function emptyBook(): Book {
   return {
     id: genBookId(),
-    name: "Новый раздел",
+    name: t("tpl.empty.sectionName"),
     root: { nodes: {}, edges: [] },
     nextNum: 1,
     status: "progress",
@@ -114,26 +121,28 @@ function emptyBook(): Book {
 }
 
 function storyBook(): Book {
-  return makeBook("Сюжет книги", (bookId) => {
-    const hero = mk("Протагонист — кто он и чего хочет?\nВойди внутрь (↳), чтобы описать мотив и слабость.", 80, 100, {
+  return makeBook(t("tpl.story.bookName"), (bookId) => {
+    const termHero = t("tpl.story.term.hero");
+    const termConflict = t("tpl.story.term.conflict");
+    const hero = mk(t("tpl.story.hero"), 80, 100, {
       icon: "crown",
       color: "blue",
     });
-    const motive = mk("Мотив — почему герой действует?", 60, 60);
-    const flaw = mk("Слабость — что мешает герою?", 60, 200);
+    const motive = mk(t("tpl.story.motive"), 60, 60);
+    const flaw = mk(t("tpl.story.flaw"), 60, 200);
     hero.child = { nodes: { [motive.id]: motive, [flaw.id]: flaw }, edges: [{ from: motive.id, to: flaw.id }] };
 
-    const antagonist = mk("Антагонист — кто противостоит герою?", 480, 100, { icon: "skull", color: "red" });
-    const conflict = mk("Конфликт — столкновение героя и антагониста.", 480, 280, { icon: "swords", color: "orange" });
-    const resolution = mk("Развязка — чем завершается история?", 80, 280, { icon: "flag", color: "green" });
+    const antagonist = mk(t("tpl.story.antagonist"), 480, 100, { icon: "skull", color: "red" });
+    const conflict = mk(t("tpl.story.conflict"), 480, 280, { icon: "swords", color: "orange" });
+    const resolution = mk(t("tpl.story.resolution"), 80, 280, { icon: "flag", color: "green" });
     const notes = page(
-      "Заметки",
-      "Выдели слово «Протагонист» или «Конфликт» в этом тексте и нажми 🔗 Связать — так работают метки-термины (°).",
+      t("tpl.story.notesTitle"),
+      t("tpl.story.notesText"),
       480,
       460,
       [
-        { term: "Протагонист", targetBookId: bookId, targetPath: [], targetNodeId: hero.id },
-        { term: "Конфликт", targetBookId: bookId, targetPath: [], targetNodeId: conflict.id },
+        { term: termHero, targetBookId: bookId, targetPath: [], targetNodeId: hero.id },
+        { term: termConflict, targetBookId: bookId, targetPath: [], targetNodeId: conflict.id },
       ],
       { icon: "scroll" },
     );
@@ -150,22 +159,24 @@ function storyBook(): Book {
 }
 
 function knowledgeBook(): Book {
-  return makeBook("База знаний", (bookId) => {
-    const c1 = mk("Понятие 1 — определение и суть.", 60, 320, { icon: "diamond", color: "green" });
-    const def = mk("Определение — своими словами.", 60, 60);
-    const example = mk("Пример — где это встречается.", 60, 200);
+  return makeBook(t("tpl.knowledge.bookName"), (bookId) => {
+    const termC1 = t("tpl.knowledge.term.c1");
+    const termC2 = t("tpl.knowledge.term.c2");
+    const c1 = mk(t("tpl.knowledge.c1"), 60, 320, { icon: "diamond", color: "green" });
+    const def = mk(t("tpl.knowledge.def"), 60, 60);
+    const example = mk(t("tpl.knowledge.example"), 60, 200);
     c1.child = { nodes: { [def.id]: def, [example.id]: example }, edges: [{ from: def.id, to: example.id }] };
 
-    const c2 = mk("Понятие 2 — определение и суть.", 480, 320, { icon: "diamond", color: "green" });
-    const c3 = mk("Понятие 3 — определение и суть.", 480, 80, { icon: "diamond", color: "green" });
+    const c2 = mk(t("tpl.knowledge.c2"), 480, 320, { icon: "diamond", color: "green" });
+    const c3 = mk(t("tpl.knowledge.c3"), 480, 80, { icon: "diamond", color: "green" });
     const topic = page(
-      "Тема",
-      "Назови область знаний и свяжи ключевые термины «Понятие 1» и «Понятие 2» через 🔗 — появятся метки (°).",
+      t("tpl.knowledge.topicTitle"),
+      t("tpl.knowledge.topicText"),
       60,
       80,
       [
-        { term: "Понятие 1", targetBookId: bookId, targetPath: [], targetNodeId: c1.id },
-        { term: "Понятие 2", targetBookId: bookId, targetPath: [], targetNodeId: c2.id },
+        { term: termC1, targetBookId: bookId, targetPath: [], targetNodeId: c1.id },
+        { term: termC2, targetBookId: bookId, targetPath: [], targetNodeId: c2.id },
       ],
       { icon: "bulb" },
     );
@@ -180,22 +191,24 @@ function knowledgeBook(): Book {
 }
 
 function summaryBook(): Book {
-  return makeBook("Конспект", (bookId) => {
-    const t1 = mk("Тезис 1 — главная мысль.\nВойди внутрь (↳) за цитатой и примером.", 60, 320, { icon: "star", color: "yellow" });
-    const quote = mk("Цитата — точные слова источника.", 60, 60);
-    const example = mk("Пример — как это проявляется.", 60, 200);
+  return makeBook(t("tpl.summary.bookName"), (bookId) => {
+    const termT1 = t("tpl.summary.term.t1");
+    const termT2 = t("tpl.summary.term.t2");
+    const t1 = mk(t("tpl.summary.t1"), 60, 320, { icon: "star", color: "yellow" });
+    const quote = mk(t("tpl.summary.quote"), 60, 60);
+    const example = mk(t("tpl.summary.example"), 60, 200);
     t1.child = { nodes: { [quote.id]: quote, [example.id]: example }, edges: [{ from: quote.id, to: example.id }] };
 
-    const t2 = mk("Тезис 2 — вторая главная мысль.", 480, 320, { icon: "star", color: "yellow" });
-    const q = mk("Вопросы — что осталось непонятным?", 480, 80, { icon: "warn", color: "orange" });
+    const t2 = mk(t("tpl.summary.t2"), 480, 320, { icon: "star", color: "yellow" });
+    const q = mk(t("tpl.summary.questions"), 480, 80, { icon: "warn", color: "orange" });
     const topic = page(
-      "Тема конспекта",
-      "О чём материал? Свяжи термины «Тезис 1» и «Тезис 2» через 🔗 — появятся метки (°).",
+      t("tpl.summary.topicTitle"),
+      t("tpl.summary.topicText"),
       60,
       80,
       [
-        { term: "Тезис 1", targetBookId: bookId, targetPath: [], targetNodeId: t1.id },
-        { term: "Тезис 2", targetBookId: bookId, targetPath: [], targetNodeId: t2.id },
+        { term: termT1, targetBookId: bookId, targetPath: [], targetNodeId: t1.id },
+        { term: termT2, targetBookId: bookId, targetPath: [], targetNodeId: t2.id },
       ],
       { icon: "bulb" },
     );
@@ -210,36 +223,39 @@ function summaryBook(): Book {
 }
 
 function dailyBook(): Book {
-  return makeBook("Повседневные дела и покупки", (bookId) => {
-    const home = mk("Дом — дела по дому.\nВойди внутрь (↳), чтобы расписать уборку.", 60, 80, {
+  return makeBook(t("tpl.daily.bookName"), (bookId) => {
+    const termHome = t("tpl.daily.term.home");
+    const termShopping = t("tpl.daily.term.shopping");
+    const termUrgent = t("tpl.daily.term.urgent");
+    const home = mk(t("tpl.daily.home"), 60, 80, {
       icon: "pin",
       color: "green",
     });
-    const clean = mk("Убраться в комнате", 60, 60);
-    const laundry = mk("Постирать и развесить бельё", 60, 200);
+    const clean = mk(t("tpl.daily.clean"), 60, 60);
+    const laundry = mk(t("tpl.daily.laundry"), 60, 200);
     home.child = { nodes: { [clean.id]: clean, [laundry.id]: laundry }, edges: [{ from: clean.id, to: laundry.id }] };
 
-    const shopping = mk("Покупки — список необходимого.\nВойди внутрь (↳), чтобы разбить по отделам.", 480, 80, {
+    const shopping = mk(t("tpl.daily.shopping"), 480, 80, {
       icon: "target",
       color: "blue",
     });
-    const products = mk("Продукты: хлеб, молоко, овощи", 60, 60);
-    const household = mk("Бытовое: мыло, губки, пакеты", 60, 200);
+    const products = mk(t("tpl.daily.products"), 60, 60);
+    const household = mk(t("tpl.daily.household"), 60, 200);
     shopping.child = {
       nodes: { [products.id]: products, [household.id]: household },
       edges: [{ from: products.id, to: household.id }],
     };
 
-    const urgent = mk("Важное — не забыть срочные дела!", 60, 360, { icon: "warn", color: "orange" });
+    const urgent = mk(t("tpl.daily.urgent"), 60, 360, { icon: "warn", color: "orange" });
     const notes = page(
-      "Важные заметки",
-      "Запиши главное на сегодня. Свяжи термин «Дом» или «Покупки» через 🔗 — появятся метки (°).",
+      t("tpl.daily.notesTitle"),
+      t("tpl.daily.notesText"),
       480,
       360,
       [
-        { term: "Дом", targetBookId: bookId, targetPath: [], targetNodeId: home.id },
-        { term: "Покупки", targetBookId: bookId, targetPath: [], targetNodeId: shopping.id },
-        { term: "Важное", targetBookId: bookId, targetPath: [], targetNodeId: urgent.id },
+        { term: termHome, targetBookId: bookId, targetPath: [], targetNodeId: home.id },
+        { term: termShopping, targetBookId: bookId, targetPath: [], targetNodeId: shopping.id },
+        { term: termUrgent, targetBookId: bookId, targetPath: [], targetNodeId: urgent.id },
       ],
       { icon: "scroll" },
     );
@@ -255,25 +271,27 @@ function dailyBook(): Book {
 }
 
 function diaryBook(): Book {
-  return makeBook("Личный дневник и заметки", (bookId) => {
-    const mood = mk("Настроение — что я чувствую?\nВойди внутрь (↳), чтобы отметить детали дня.", 480, 80, {
+  return makeBook(t("tpl.diary.bookName"), (bookId) => {
+    const termMood = t("tpl.diary.term.mood");
+    const termThoughts = t("tpl.diary.term.thoughts");
+    const mood = mk(t("tpl.diary.mood"), 480, 80, {
       icon: "heart",
       color: "purple",
     });
-    const joy = mk("Что порадовало сегодня?", 60, 60);
-    const worry = mk("Что тревожило?", 60, 200);
+    const joy = mk(t("tpl.diary.joy"), 60, 60);
+    const worry = mk(t("tpl.diary.worry"), 60, 200);
     mood.child = { nodes: { [joy.id]: joy, [worry.id]: worry }, edges: [{ from: joy.id, to: worry.id }] };
 
-    const thoughts = mk("Мысли — о чём я думаю?", 60, 360, { icon: "bulb", color: "blue" });
-    const plans = mk("Планы — что хочется попробовать?", 480, 360, { icon: "flag", color: "green" });
+    const thoughts = mk(t("tpl.diary.thoughts"), 60, 360, { icon: "bulb", color: "blue" });
+    const plans = mk(t("tpl.diary.plans"), 480, 360, { icon: "flag", color: "green" });
     const today = page(
-      "Сегодняшний день",
-      "Опиши, что произошло сегодня. Свяжи термин «Настроение» или «Мысли» через 🔗 — появятся метки (°).",
+      t("tpl.diary.todayTitle"),
+      t("tpl.diary.todayText"),
       60,
       80,
       [
-        { term: "Настроение", targetBookId: bookId, targetPath: [], targetNodeId: mood.id },
-        { term: "Мысли", targetBookId: bookId, targetPath: [], targetNodeId: thoughts.id },
+        { term: termMood, targetBookId: bookId, targetPath: [], targetNodeId: mood.id },
+        { term: termThoughts, targetBookId: bookId, targetPath: [], targetNodeId: thoughts.id },
       ],
       { icon: "sun" },
     );
@@ -290,38 +308,40 @@ function diaryBook(): Book {
 }
 
 function projectBook(): Book {
-  return makeBook("Ремонт, стройка или проект", (bookId) => {
-    const tasks = mk("Задачи — что нужно сделать?\nВойди внутрь (↳), чтобы разбить на этапы.", 60, 80, {
+  return makeBook(t("tpl.project.bookName"), (bookId) => {
+    const termMaterials = t("tpl.project.term.materials");
+    const termMeasurements = t("tpl.project.term.measurements");
+    const tasks = mk(t("tpl.project.tasks"), 60, 80, {
       icon: "pin",
       color: "green",
     });
-    const stage1 = mk("Этап 1 — подготовка и демонтаж", 60, 60);
-    const stage2 = mk("Этап 2 — черновая отделка", 60, 200);
+    const stage1 = mk(t("tpl.project.stage1"), 60, 60);
+    const stage2 = mk(t("tpl.project.stage2"), 60, 200);
     tasks.child = {
       nodes: { [stage1.id]: stage1, [stage2.id]: stage2 },
       edges: [{ from: stage1.id, to: stage2.id }],
     };
 
-    const materials = mk("Материалы — что закупить?\nСписок с количеством и ценами.", 480, 80, {
+    const materials = mk(t("tpl.project.materials"), 480, 80, {
       icon: "scroll",
       color: "blue",
     });
-    const mat1 = mk("Стройматериалы: смеси, грунт, крепёж", 60, 60);
-    const mat2 = mk("Отделка: краска, обои, плитка", 60, 200);
+    const mat1 = mk(t("tpl.project.mat1"), 60, 60);
+    const mat2 = mk(t("tpl.project.mat2"), 60, 200);
     materials.child = {
       nodes: { [mat1.id]: mat1, [mat2.id]: mat2 },
       edges: [{ from: mat1.id, to: mat2.id }],
     };
 
-    const measurements = mk("Замеры — размеры комнат и стен.", 60, 360, { icon: "star", color: "yellow" });
+    const measurements = mk(t("tpl.project.measurements"), 60, 360, { icon: "star", color: "yellow" });
     const expenses = page(
-      "Расходы и расчёты",
-      "Считай бюджет: материалы + работы. Свяжи термин «Материалы» или «Замеры» через 🔗 — метки (°) приведут к нужным блокам.",
+      t("tpl.project.expensesTitle"),
+      t("tpl.project.expensesText"),
       480,
       360,
       [
-        { term: "Материалы", targetBookId: bookId, targetPath: [], targetNodeId: materials.id },
-        { term: "Замеры", targetBookId: bookId, targetPath: [], targetNodeId: measurements.id },
+        { term: termMaterials, targetBookId: bookId, targetPath: [], targetNodeId: materials.id },
+        { term: termMeasurements, targetBookId: bookId, targetPath: [], targetNodeId: measurements.id },
       ],
       { icon: "target", color: "orange" },
     );
@@ -338,28 +358,30 @@ function projectBook(): Book {
 }
 
 function studyBook(): Book {
-  return makeBook("Учёба и конспекты", (bookId) => {
-    const term = mk("Термин — определение своими словами.\nВойди внутрь (↳), чтобы добавить пример.", 480, 80, {
+  return makeBook(t("tpl.study.bookName"), (bookId) => {
+    const termTerm = t("tpl.study.term.term");
+    const termNotes = t("tpl.study.term.notes");
+    const term = mk(t("tpl.study.term"), 480, 80, {
       icon: "star",
       color: "yellow",
     });
-    const definition = mk("Определение — точная формулировка", 60, 60);
-    const example = mk("Пример — где это применяется", 60, 200);
+    const definition = mk(t("tpl.study.definition"), 60, 60);
+    const example = mk(t("tpl.study.example"), 60, 200);
     term.child = {
       nodes: { [definition.id]: definition, [example.id]: example },
       edges: [{ from: definition.id, to: example.id }],
     };
 
-    const notes = mk("Конспект — главные тезисы занятия.", 60, 360, { icon: "scroll", color: "green" });
-    const questions = mk("Вопросы — что осталось непонятным?", 480, 360, { icon: "warn", color: "orange" });
+    const notes = mk(t("tpl.study.notes"), 60, 360, { icon: "scroll", color: "green" });
+    const questions = mk(t("tpl.study.questions"), 480, 360, { icon: "warn", color: "orange" });
     const topic = page(
-      "Предмет / тема",
-      "Запиши тему занятия. Свяжи термин «Термин» или «Конспект» через 🔗 — появятся метки (°).",
+      t("tpl.study.topicTitle"),
+      t("tpl.study.topicText"),
       60,
       80,
       [
-        { term: "Термин", targetBookId: bookId, targetPath: [], targetNodeId: term.id },
-        { term: "Конспект", targetBookId: bookId, targetPath: [], targetNodeId: notes.id },
+        { term: termTerm, targetBookId: bookId, targetPath: [], targetNodeId: term.id },
+        { term: termNotes, targetBookId: bookId, targetPath: [], targetNodeId: notes.id },
       ],
       { icon: "bulb" },
     );
@@ -414,27 +436,43 @@ export interface WriterPresetMeta {
 export const WRITER_PRESETS: WriterPresetMeta[] = [
   {
     id: "character",
-    name: "Персонаж",
     icon: "👤",
-    description: "Внешность, мотивация, предыстория и связи героя.",
+    get name(): string {
+      return t("preset.character.name");
+    },
+    get description(): string {
+      return t("preset.character.description");
+    },
   },
   {
     id: "location",
-    name: "Локация / Мир",
     icon: "🗺️",
-    description: "Атмосфера, правила, ключевые места и обитатели.",
+    get name(): string {
+      return t("preset.location.name");
+    },
+    get description(): string {
+      return t("preset.location.description");
+    },
   },
   {
     id: "scene",
-    name: "Глава / Сцена",
     icon: "🎬",
-    description: "Цель сцены, конфликт, участники и черновик текста.",
+    get name(): string {
+      return t("preset.scene.name");
+    },
+    get description(): string {
+      return t("preset.scene.description");
+    },
   },
   {
     id: "plot-arc",
-    name: "Сюжетная арка",
     icon: "📈",
-    description: "Завязка, развитие, кульминация и развязка.",
+    get name(): string {
+      return t("preset.plot_arc.name");
+    },
+    get description(): string {
+      return t("preset.plot_arc.description");
+    },
   },
 ];
 
@@ -455,48 +493,72 @@ export interface SnippetMeta {
 export const EVERYDAY_SNIPPETS: SnippetMeta[] = [
   {
     id: "shopping",
-    name: "Список покупок",
     icon: "🛒",
-    description: "Продукты, бытовое и бюджет одним списком.",
     category: "everyday",
+    get name(): string {
+      return t("snippet.shopping.name");
+    },
+    get description(): string {
+      return t("snippet.shopping.description");
+    },
   },
   {
     id: "repair",
-    name: "План задачи / Ремонт",
     icon: "🛠️",
-    description: "Задачи с подшагами, материалы, замеры и расходы.",
     category: "everyday",
+    get name(): string {
+      return t("snippet.repair.name");
+    },
+    get description(): string {
+      return t("snippet.repair.description");
+    },
   },
   {
     id: "day_note",
-    name: "Запись дня",
     icon: "📝",
-    description: "События дня, настроение и планы на завтра.",
     category: "everyday",
+    get name(): string {
+      return t("snippet.day_note.name");
+    },
+    get description(): string {
+      return t("snippet.day_note.description");
+    },
   },
 ];
 
 export const SNIPPET_TEMPLATES: SnippetMeta[] = [
-  ...WRITER_PRESETS.map((p): SnippetMeta => ({ ...p, category: "writer" })),
+  ...WRITER_PRESETS.map(
+    (p): SnippetMeta => ({
+      id: p.id,
+      icon: p.icon,
+      category: "writer",
+      get name(): string {
+        return p.name;
+      },
+      get description(): string {
+        return p.description;
+      },
+    }),
+  ),
   ...EVERYDAY_SNIPPETS,
 ];
 
 export const SNIPPETS = SNIPPET_TEMPLATES;
 
 function characterPresetRaw(): RawGraph {
-  const appearance = mk("Внешность и характер — как герой выглядит и ведёт себя?", 60, 80, {
+  const appearance = mk(t("preset.character.appearance"), 60, 80, {
     icon: "user",
     color: "blue",
   });
-  const motivation = mk("Мотивация и цель — чего герой хочет и почему?", 480, 80, {
+  const motivation = mk(t("preset.character.motivation"), 480, 80, {
     icon: "target",
     color: "yellow",
   });
-  const backstory = mk("Предыстория — что сформировало героя?", 60, 300, {
+  const backstory = mk(t("preset.character.backstory"), 60, 300, {
     icon: "scroll",
     color: "purple",
   });
-  const relations = mk("Связи и конфликты — с кем связан и кому противостоит?", 480, 300, {
+  const relations = mk(t("preset.character.relations"), 480, 300, {
     icon: "swords",
     color: "red",
   });
@@ -512,19 +574,19 @@ function characterPresetRaw(): RawGraph {
 }
 
 function locationPresetRaw(): RawGraph {
-  const atmosphere = mk("Атмосфера и описание — как здесь пахнет, звучит и выглядит?", 60, 80, {
+  const atmosphere = mk(t("preset.location.atmosphere"), 60, 80, {
     icon: "diamond",
     color: "green",
   });
-  const rules = mk("Правила и особенности — что здесь работает иначе?", 480, 80, {
+  const rules = mk(t("preset.location.rules"), 480, 80, {
     icon: "star",
     color: "yellow",
   });
-  const places = mk("Ключевые места — куда стоит заглянуть?", 60, 300, {
+  const places = mk(t("preset.location.places"), 60, 300, {
     icon: "pin",
     color: "blue",
   });
-  const inhabitants = mk("Кто здесь живёт — обитатели и их нравы?", 480, 300, {
+  const inhabitants = mk(t("preset.location.inhabitants"), 480, 300, {
     icon: "crown",
     color: "orange",
   });
@@ -540,26 +602,28 @@ function locationPresetRaw(): RawGraph {
 }
 
 function scenePresetRaw(bookId: string): RawGraph {
-  const goal = mk("Цель сцены — что должно измениться к финалу?", 60, 80, {
+  const termGoal = t("preset.scene.term.goal");
+  const termConflict = t("preset.scene.term.conflict");
+  const goal = mk(t("preset.scene.goal"), 60, 80, {
     icon: "target",
     color: "blue",
   });
-  const conflict = mk("Конфликт / Поворот — что ломает план?", 480, 80, {
+  const conflict = mk(t("preset.scene.conflict"), 480, 80, {
     icon: "warn",
     color: "orange",
   });
-  const participants = mk("Участники — кто здесь действует?", 60, 320, {
+  const participants = mk(t("preset.scene.participants"), 60, 320, {
     icon: "crown",
     color: "purple",
   });
   const draft = page(
-    "Черновик текста",
-    "Пиши сцену здесь. Свяжи термин «Цель сцены» или «Конфликт» через 🔗 — появятся метки (°).",
+    t("preset.scene.draftTitle"),
+    t("preset.scene.draftText"),
     480,
     320,
     [
-      { term: "Цель сцены", targetBookId: bookId, targetPath: [], targetNodeId: goal.id },
-      { term: "Конфликт", targetBookId: bookId, targetPath: [], targetNodeId: conflict.id },
+      { term: termGoal, targetBookId: bookId, targetPath: [], targetNodeId: goal.id },
+      { term: termConflict, targetBookId: bookId, targetPath: [], targetNodeId: conflict.id },
     ],
     { icon: "scroll", color: "green" },
   );
@@ -575,19 +639,19 @@ function scenePresetRaw(bookId: string): RawGraph {
 }
 
 function plotArcPresetRaw(): RawGraph {
-  const setup = mk("Завязка — что нарушает привычный порядок?", 60, 80, {
+  const setup = mk(t("preset.plot_arc.setup"), 60, 80, {
     icon: "bulb",
     color: "blue",
   });
-  const rising = mk("Развитие и препятствия — какие преграды встают на пути?", 480, 80, {
+  const rising = mk(t("preset.plot_arc.rising"), 480, 80, {
     icon: "swords",
     color: "yellow",
   });
-  const climax = mk("Кульминация — главная точка выбора и напряжения.", 60, 300, {
+  const climax = mk(t("preset.plot_arc.climax"), 60, 300, {
     icon: "fire",
     color: "red",
   });
-  const resolution = mk("Развязка — к чему приходит история?", 480, 300, {
+  const resolution = mk(t("preset.plot_arc.resolution"), 480, 300, {
     icon: "flag",
     color: "green",
   });
@@ -603,26 +667,28 @@ function plotArcPresetRaw(): RawGraph {
 }
 
 function shoppingSnippetRaw(bookId: string): RawGraph {
-  const groceries = mk("Продукты — что купить на неделю?", 60, 80, {
+  const termGroceries = t("snippet.shopping.term.groceries");
+  const termHousehold = t("snippet.shopping.term.household");
+  const groceries = mk(t("snippet.shopping.groceries"), 60, 80, {
     icon: "pin",
     color: "green",
   });
-  const household = mk("Бытовое — мыло, губки, пакеты?", 480, 80, {
+  const household = mk(t("snippet.shopping.household"), 480, 80, {
     icon: "target",
     color: "blue",
   });
-  const budget = mk("Бюджет — примерная сумма покупок.", 60, 300, {
+  const budget = mk(t("snippet.shopping.budget"), 60, 300, {
     icon: "star",
     color: "yellow",
   });
   const list = page(
-    "Список покупок",
-    "Составь список и отмечай купленное. Свяжи термин «Продукты» или «Бытовое» через 🔗 — появятся метки (°).",
+    t("snippet.shopping.listTitle"),
+    t("snippet.shopping.listText"),
     480,
     300,
     [
-      { term: "Продукты", targetBookId: bookId, targetPath: [], targetNodeId: groceries.id },
-      { term: "Бытовое", targetBookId: bookId, targetPath: [], targetNodeId: household.id },
+      { term: termGroceries, targetBookId: bookId, targetPath: [], targetNodeId: groceries.id },
+      { term: termHousehold, targetBookId: bookId, targetPath: [], targetNodeId: household.id },
     ],
     { icon: "scroll", color: "orange" },
   );
@@ -638,33 +704,35 @@ function shoppingSnippetRaw(bookId: string): RawGraph {
 }
 
 function repairSnippetRaw(bookId: string): RawGraph {
-  const tasks = mk("Задачи — что нужно сделать?\nВойди внутрь (↳), чтобы разбить на этапы.", 60, 80, {
+  const termMaterials = t("tpl.project.term.materials");
+  const termMeasurements = t("tpl.project.term.measurements");
+  const tasks = mk(t("tpl.project.tasks"), 60, 80, {
     icon: "pin",
     color: "green",
   });
-  const stage1 = mk("Этап 1 — подготовка и демонтаж", 60, 60);
-  const stage2 = mk("Этап 2 — основная работа", 60, 200);
+  const stage1 = mk(t("tpl.project.stage1"), 60, 60);
+  const stage2 = mk(t("snippet.repair.stage2"), 60, 200);
   tasks.child = {
     nodes: { [stage1.id]: stage1, [stage2.id]: stage2 },
     edges: [{ from: stage1.id, to: stage2.id }],
   };
 
-  const materials = mk("Материалы — что закупить?", 480, 80, {
+  const materials = mk(t("snippet.repair.materials"), 480, 80, {
     icon: "scroll",
     color: "blue",
   });
-  const measurements = mk("Замеры — размеры и расчёты.", 60, 320, {
+  const measurements = mk(t("snippet.repair.measurements"), 60, 320, {
     icon: "star",
     color: "yellow",
   });
   const expenses = page(
-    "Расходы и бюджет",
-    "Считай бюджет: материалы + работы. Свяжи термин «Материалы» или «Замеры» через 🔗 — появятся метки (°).",
+    t("snippet.repair.expensesTitle"),
+    t("snippet.repair.expensesText"),
     480,
     320,
     [
-      { term: "Материалы", targetBookId: bookId, targetPath: [], targetNodeId: materials.id },
-      { term: "Замеры", targetBookId: bookId, targetPath: [], targetNodeId: measurements.id },
+      { term: termMaterials, targetBookId: bookId, targetPath: [], targetNodeId: materials.id },
+      { term: termMeasurements, targetBookId: bookId, targetPath: [], targetNodeId: measurements.id },
     ],
     { icon: "target", color: "orange" },
   );
@@ -680,26 +748,28 @@ function repairSnippetRaw(bookId: string): RawGraph {
 }
 
 function dayNoteSnippetRaw(bookId: string): RawGraph {
-  const events = mk("События дня — что произошло?", 60, 80, {
+  const termEvents = t("snippet.day_note.term.events");
+  const termMood = t("snippet.day_note.term.mood");
+  const events = mk(t("snippet.day_note.events"), 60, 80, {
     icon: "bulb",
     color: "blue",
   });
-  const mood = mk("Настроение — что я чувствую?", 480, 80, {
+  const mood = mk(t("snippet.day_note.mood"), 480, 80, {
     icon: "heart",
     color: "purple",
   });
-  const plans = mk("Планы на завтра", 60, 300, {
+  const plans = mk(t("snippet.day_note.plans"), 60, 300, {
     icon: "flag",
     color: "green",
   });
   const note = page(
-    "Запись дня",
-    "Опиши день и свяжи термин «События» или «Настроение» через 🔗 — появятся метки (°).",
+    t("snippet.day_note.noteTitle"),
+    t("snippet.day_note.noteText"),
     480,
     300,
     [
-      { term: "События", targetBookId: bookId, targetPath: [], targetNodeId: events.id },
-      { term: "Настроение", targetBookId: bookId, targetPath: [], targetNodeId: mood.id },
+      { term: termEvents, targetBookId: bookId, targetPath: [], targetNodeId: events.id },
+      { term: termMood, targetBookId: bookId, targetPath: [], targetNodeId: mood.id },
     ],
     { icon: "sun", color: "yellow" },
   );
@@ -764,12 +834,28 @@ export interface WriterBookSectionDef {
   color: "blue" | "green" | "yellow" | "orange";
 }
 
+function sectionDef(
+  presetId: WriterPresetId,
+  nameKey: TranslationKey,
+  icon: string,
+  color: WriterBookSectionDef["color"],
+): WriterBookSectionDef {
+  return {
+    presetId,
+    icon,
+    color,
+    get name(): string {
+      return t(nameKey);
+    },
+  };
+}
+
 /** Разделы проекта «Книга / Сценарий» — каждый строится из готового пресета. */
 export const WRITER_BOOK_SECTIONS: WriterBookSectionDef[] = [
-  { name: "Персонажи", presetId: "character", icon: "user", color: "blue" },
-  { name: "Локации и мир", presetId: "location", icon: "diamond", color: "green" },
-  { name: "Сюжетная арка", presetId: "plot-arc", icon: "flag", color: "yellow" },
-  { name: "Глава 1 / Сцена", presetId: "scene", icon: "target", color: "orange" },
+  sectionDef("character", "writer.section.characters", "user", "blue"),
+  sectionDef("location", "writer.section.locations", "diamond", "green"),
+  sectionDef("plot-arc", "writer.section.plotArc", "flag", "yellow"),
+  sectionDef("scene", "writer.section.scene", "target", "orange"),
 ];
 
 /** Разделы (Book) для готового писательского проекта. */
@@ -782,7 +868,7 @@ export function buildWriterBookSections(): Book[] {
  * вложенными графами соответствующих писательских пресетов.
  */
 function writerBookTemplate(): Book {
-  return makeBook("Книга / Сценарий", (bookId) => {
+  return makeBook(t("tpl.start.writer_book.name"), (bookId) => {
     const positions: Array<[number, number]> = [
       [60, 80],
       [480, 80],

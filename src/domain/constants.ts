@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { BookStatus, EdgeDash } from "./types";
 
 export const STORAGE_KEY = "plot_blueprint_v194";
@@ -23,11 +24,20 @@ export interface BookStatusMeta {
   icon: string;
 }
 
+function statusMeta(icon: string, labelKey: "status.progress" | "status.done" | "status.frozen" | "status.abandoned"): BookStatusMeta {
+  return {
+    icon,
+    get label(): string {
+      return t(labelKey);
+    },
+  };
+}
+
 export const BOOK_STATUSES: Record<BookStatus, BookStatusMeta> = {
-  progress: { label: "В работе", icon: "🔵" },
-  done: { label: "Завершено", icon: "✅" },
-  frozen: { label: "Заморожено", icon: "❄️" },
-  abandoned: { label: "Брошено", icon: "🗑" },
+  progress: statusMeta("🔵", "status.progress"),
+  done: statusMeta("✅", "status.done"),
+  frozen: statusMeta("❄️", "status.frozen"),
+  abandoned: statusMeta("🗑", "status.abandoned"),
 };
 
 export const ICONS: Record<string, string> = {

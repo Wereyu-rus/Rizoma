@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   LEGACY_STORAGE_KEYS,
   STORAGE_KEY,
@@ -196,7 +197,7 @@ export class BrowserStorageAdapter implements IStorageAdapter {
   async exportBook(bookId: string): Promise<string> {
     const lib = await this.getLibrary();
     const book = lib.books[bookId];
-    if (!book) throw new Error("Раздел не найден");
+    if (!book) throw new Error(t("storage.sectionNotFound"));
     return serializeBookExport(book);
   }
 

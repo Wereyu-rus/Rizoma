@@ -1,10 +1,12 @@
 /** Низкоуровневые DOM-хелперы без зависимости от слоя приложения. */
 
+import { t } from "../i18n";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function $(id: string): HTMLElement {
   const node = document.getElementById(id);
-  if (!node) throw new Error("Элемент не найден: #" + id);
+  if (!node) throw new Error(t("dom.missingElement", { id }));
   return node;
 }
 

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import { resolveIcon } from "../domain/constants";
 import {
   deleteNodeFromGraph,
@@ -57,7 +58,7 @@ export class TauriStorageAdapter implements IStorageAdapter {
     if (raw) {
       const parsed = this.tryParse(raw);
       if (!parsed) {
-        throw new Error("Не удалось прочитать библиотеку из базы данных");
+        throw new Error(t("storage.readLibraryError"));
       }
       lib = parsed;
     }
@@ -82,7 +83,7 @@ export class TauriStorageAdapter implements IStorageAdapter {
       return this.currentLibrary;
     }
     const parsed = this.tryParse(raw);
-    if (!parsed) throw new Error("Не удалось прочитать библиотеку из базы данных");
+    if (!parsed) throw new Error(t("storage.readLibraryError"));
     this.currentLibrary = normalizeLibrary(parsed);
     return this.currentLibrary;
   }
@@ -95,7 +96,7 @@ export class TauriStorageAdapter implements IStorageAdapter {
       return this.currentLibrary;
     }
     const parsed = this.tryParse(raw);
-    if (!parsed) throw new Error("Не удалось прочитать библиотеку из базы данных");
+    if (!parsed) throw new Error(t("storage.readLibraryError"));
     this.currentLibrary = normalizeLibrary(parsed);
     return this.currentLibrary;
   }
@@ -147,7 +148,7 @@ export class TauriStorageAdapter implements IStorageAdapter {
           matches = raw;
         }
       } catch (err) {
-        console.error("[TauriStorageAdapter.search] Ошибка IPC search_nodes:", err);
+        console.error(t("tauri.searchConsole"), err);
       }
       const seen = new Set<string>();
       for (const m of matches) {
@@ -206,7 +207,7 @@ export class TauriStorageAdapter implements IStorageAdapter {
   async exportBook(bookId: string): Promise<string> {
     const lib = await this.getLibrary();
     const book = lib.books[bookId];
-    if (!book) throw new Error("Раздел не найден");
+    if (!book) throw new Error(t("storage.sectionNotFound"));
     return serializeBookExport(book);
   }
 
