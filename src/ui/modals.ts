@@ -8,6 +8,8 @@ import {
 } from "../domain/exportText";
 import { findNodeInBook, pathStringFromIds, traverseGraph, viewOrDefault } from "../domain/graph";
 import { genBookId } from "../domain/ids";
+import { SNIPPET_TEMPLATES, WRITER_PRESETS } from "../domain/templates";
+import type { SnippetId, WriterPresetId } from "../domain/templates";
 import type { Book, BookStatus, Graph, Node as DomainNode, SearchScope } from "../domain/types";
 import { confirmDialog } from "../storage/dialog";
 import { normalizeLibrary } from "../storage/libraryNormalize";
@@ -267,6 +269,7 @@ export class ModalsView {
     }
     html +=
       '<div class="menu-item" data-act="books"><span class="mi-icon">🗂</span><span class="mi-label">Разделы</span><span class="mi-arrow">›</span></div>' +
+      '<div class="menu-item" data-act="snippets"><span class="mi-icon">🪄</span><span class="mi-label">Вставить шаблон</span><span class="mi-arrow">›</span></div>' +
       '<div class="menu-item" data-act="archive"><span class="mi-icon">📦</span><span class="mi-label">Архив</span><span class="mi-arrow">›</span></div>' +
       '<div class="menu-item" data-act="import"><span class="mi-icon">📥</span><span class="mi-label">Импорт раздела</span><span class="mi-arrow">›</span></div>' +
       '<div class="menu-item" data-act="export"><span class="mi-icon">📤</span><span class="mi-label">Экспорт текущего раздела</span><span class="mi-arrow">›</span></div>';
@@ -274,7 +277,9 @@ export class ModalsView {
       html +=
         '<div class="menu-item" data-act="vault"><span class="mi-icon">💾</span><span class="mi-label">Vault и бэкапы</span><span class="mi-arrow">›</span></div>';
     }
-    html += '<div class="menu-item" data-act="help"><span class="mi-icon">❓</span><span class="mi-label">Справка</span><span class="mi-arrow">›</span></div>';
+    html +=
+      '<div class="menu-item" data-act="help"><span class="mi-icon">❓</span><span class="mi-label">Справка</span><span class="mi-arrow">›</span></div>' +
+      '<div class="menu-item" data-act="restart-tour"><span class="mi-icon">🎓</span><span class="mi-label">Пройти обучение заново</span><span class="mi-arrow">›</span></div>';
     this.openModal(html);
     this.modalContent.onclick = (e) => {
       const t = e.target as HTMLElement;
@@ -293,6 +298,9 @@ export class ModalsView {
       } else if (act === "books") {
         this.closeModal();
         window.setTimeout(() => this.openBooksPanel(), 50);
+      } else if (act === "snippets") {
+        this.closeModal();
+        window.setTimeout(() => this.openSnippetPanel(), 55);
       } else if (act === "archive") {
         this.closeModal();
         window.setTimeout(() => this.openArchivePanel(), 50);
@@ -308,6 +316,9 @@ export class ModalsView {
       } else if (act === "help") {
         this.closeModal();
         window.setTimeout(() => this.openHelp(), 50);
+      } else if (act === "restart-tour") {
+        this.closeModal();
+        void this.ctx.onboarding.restartTour();
       }
     };
   }
@@ -516,7 +527,7 @@ export class ModalsView {
           return;
         }
         if (act === "new") {
-          this.createNewBook();
+          this.openNewBookPresetModal();
           return;
         }
         const bookId = t.dataset.book;
@@ -571,6 +582,139 @@ export class ModalsView {
     this.ctx.panels.updatePinnedUI();
     this.closeModal();
     toast("🗂 Раздел создан");
+  }
+
+  /** Диалог выбора каркаса нового раздела: пустой или один из писательских пресетов. */
+  private openNewBookPresetModal(): void {
+    const store = this.ctx.store;
+    let html =
+      '<div class="modal-header"><h2>🗂 Новый раздел</h2><button class="modal-close" data-act="close">×</button></div>' +
+      '<p class="nb-hint">Выберите каркас нового раздела или начните с чистого листа.</p>' +
+      '<div class="preset-grid">' +
+      '<button class="preset-card" data-preset="empty">' +
+      '<span class="preset-icon">📄</span>' +
+      '<span class="preset-name">Пустой раздел</span>' +
+      '<span class="preset-desc">Чистый холст без блоков.</span>' +
+      "</button>";
+    for (const p of WRITER_PRESETS) {
+      html +=
+        '<button class="preset-card" data-preset="' +
+        p.id +
+        '">' +
+        '<span class="preset-icon">' +
+        escapeHtml(p.icon) +
+        "</span>" +
+        '<span class="preset-name">' +
+        escapeHtml(p.name) +
+        "</span>" +
+        '<span class="preset-desc">' +
+        escapeHtml(p.description) +
+        "</span>" +
+        "</button>";
+    }
+    html += "</div>";
+    this.openModal(html);
+    this.modalContent.onclick = (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('[data-act="close"]')) {
+        this.closeModal();
+        return;
+      }
+      const card = t.closest(".preset-card") as HTMLElement | null;
+      if (!card) return;
+      const presetId = card.dataset.preset;
+      if (!presetId || presetId === "empty") {
+        this.createNewBook();
+        return;
+      }
+      const book = store.createBookFromPreset(presetId as WriterPresetId);
+      this.ctx.viewport.applyView();
+      this.ctx.canvas.render();
+      this.ctx.panels.updatePinnedUI();
+      this.closeModal();
+      toast("Создан раздел «" + book.name + "»");
+    };
+  }
+
+  // ===== Вставка готовых заготовок (сниппетов) =====
+
+  openSnippetPanel(): void {
+    const store = this.ctx.store;
+    let filter: "all" | "writer" | "everyday" = "all";
+
+    const render = (): void => {
+      const tabs: Array<{ k: "all" | "writer" | "everyday"; label: string }> = [
+        { k: "all", label: "Все" },
+        { k: "writer", label: "✍️ Писательские" },
+        { k: "everyday", label: "🏠 Повседневные" },
+      ];
+      let tabsHtml = '<div class="scope-tabs snippet-tabs">';
+      for (const tab of tabs) {
+        tabsHtml +=
+          '<button class="scope-tab snippet-tab' +
+          (filter === tab.k ? " active" : "") +
+          '" data-filter="' +
+          tab.k +
+          '">' +
+          tab.label +
+          "</button>";
+      }
+      tabsHtml += "</div>";
+
+      const items = SNIPPET_TEMPLATES.filter((s) => filter === "all" || s.category === filter);
+      let html =
+        '<div class="modal-header"><h2>🪄 Вставить заготовку в раздел</h2><button class="modal-close" data-act="close">×</button></div>' +
+        '<p class="nb-hint">Готовые блоки и связи добавятся на текущий холст. Существующие заметки останутся на месте, новые блоки не будут их перекрывать.</p>' +
+        tabsHtml +
+        '<div class="preset-grid snippet-grid">';
+      for (const s of items) {
+        html +=
+          '<button class="preset-card snippet-card" data-snippet="' +
+          s.id +
+          '" data-category="' +
+          s.category +
+          '">' +
+          '<span class="preset-icon">' +
+          escapeHtml(s.icon) +
+          "</span>" +
+          '<span class="preset-name">' +
+          escapeHtml(s.name) +
+          "</span>" +
+          '<span class="preset-desc">' +
+          escapeHtml(s.description) +
+          "</span></button>";
+      }
+      html += "</div>";
+      this.openModal(html);
+
+      this.modalContent.onclick = (e) => {
+        const t = e.target as HTMLElement;
+        if (t.closest('[data-act="close"]')) {
+          this.closeModal();
+          return;
+        }
+        const tab = t.closest(".snippet-tab") as HTMLElement | null;
+        if (tab) {
+          filter = (tab.dataset.filter ?? "all") as "all" | "writer" | "everyday";
+          render();
+          return;
+        }
+        const card = t.closest(".snippet-card") as HTMLElement | null;
+        if (!card) return;
+        const snippetId = card.dataset.snippet as SnippetId | undefined;
+        if (!snippetId) return;
+        const meta = SNIPPET_TEMPLATES.find((s) => s.id === snippetId);
+        store.applySnippetToCurrentGraph(snippetId);
+        this.ctx.viewport.applyView();
+        this.ctx.canvas.render();
+        this.ctx.canvas.updateEmptyHint();
+        this.ctx.panels.updatePinnedUI();
+        this.closeModal();
+        toast("🪄 Вставлена заготовка: " + (meta ? meta.name : snippetId));
+      };
+    };
+
+    render();
   }
 
   /** Встроенное окно переименования (не зависит от window.prompt в WebView2/WebKitGTK). */
@@ -641,7 +785,7 @@ export class ModalsView {
     let currentScope: SearchScope = defaultScope;
     const html =
       '<div class="modal-header"><h2>🔍 Поиск</h2><button class="modal-close" data-act="close">×</button></div>' +
-      '<input type="text" class="search-input" id="searchInput" placeholder="Слово, фраза или номер блока (#42)..." autocomplete="off">' +
+      '<input type="text" class="search-input" id="searchInput" placeholder="Слово, фраза или номер блока (#42)..." autocomplete="off" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false">' +
       '<div class="scope-tabs" id="scopeTabs">' +
       '<button class="scope-tab" data-scope="branch">🌿 Эта ветка</button>' +
       '<button class="scope-tab" data-scope="book">📖 Весь раздел</button>' +
@@ -750,8 +894,8 @@ export class ModalsView {
     let searchSeq = 0;
     const runSearch = async (): Promise<void> => {
       const seq = ++searchSeq;
-      const raw = input.value.trim();
-      const qLower = raw.toLowerCase();
+      const raw = input.value.trim().normalize("NFC");
+      const qLower = raw.toLowerCase().normalize("NFC");
       const results: SearchHit[] = [];
       if (raw || currentEmoji) {
         try {
@@ -788,6 +932,17 @@ export class ModalsView {
       runSearch();
     };
     input.addEventListener("input", runSearch);
+    input.addEventListener("change", runSearch);
+    input.addEventListener("compositionend", runSearch);
+    input.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        runSearch();
+        input.blur();
+      }
+    });
     highlightBtn.onclick = () => {
       if (!currentEmoji) return;
       this.ctx.panels.setEmojiFilter(currentEmoji);
@@ -942,7 +1097,7 @@ export class ModalsView {
       '<p style="font-size:12px;color:#8fa3bb;margin:0 0 10px">Выбери блок, к которому будет вести эта метка (или создай новый блок для термина).</p>' +
       '<input type="text" class="search-input" id="linkSearchInput" value="' +
       escapeHtml(term) +
-      '" placeholder="Поиск по блокам...">' +
+      '" placeholder="Поиск по блокам..." autocomplete="off" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false">' +
       '<label class="search-opt"><input type="checkbox" id="linkAllBooks"> Искать во всех разделах</label>' +
       '<div class="book-actions"><button class="tool" id="btnCreateTargetBlock" style="font-size:13px;padding:7px 12px">+ Создать новый блок «' +
       escapeHtml(term) +
@@ -957,7 +1112,7 @@ export class ModalsView {
     if (!input || !allCheck || !resultsBox || !createBtn) return;
 
     const runSearch = (): void => {
-      const q = input.value.trim().toLowerCase();
+      const q = input.value.trim().normalize("NFC").toLowerCase().normalize("NFC");
       if (!q) {
         resultsBox.innerHTML = '<div class="search-empty">Введи слово для поиска</div>';
         return;
@@ -968,7 +1123,7 @@ export class ModalsView {
         const walk = (g: Graph, path: string[]): void => {
           for (const id of Object.keys(g.nodes)) {
             const n = g.nodes[id];
-            const hay = ((n.text || "") + " " + (n.pageTitle || "")).toLowerCase();
+            const hay = ((n.text || "") + " " + (n.pageTitle || "")).normalize("NFC").toLowerCase();
             if (hay.indexOf(q) !== -1) {
               const skipCurrent = this.ctx.page.currentNode && bk.id === this.ctx.page.currentBookId && id === this.ctx.page.currentNode.id;
               if (!skipCurrent) results.push({ book: bk, node: n, path: path.slice() });
@@ -1008,6 +1163,17 @@ export class ModalsView {
     };
 
     input.addEventListener("input", runSearch);
+    input.addEventListener("change", runSearch);
+    input.addEventListener("compositionend", runSearch);
+    input.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        runSearch();
+        input.blur();
+      }
+    });
     allCheck.addEventListener("change", runSearch);
     runSearch();
     input.focus();
@@ -1199,8 +1365,9 @@ export class ModalsView {
     this.openModal(
       '<div class="modal-header"><h2>🌱 Ризома — Справка</h2><button class="modal-close" data-act="close">×</button></div>' +
         '<div class="h-toolbar">' +
-        '<input type="text" class="h-search" id="helpSearch" placeholder="Поиск по справке..." autocomplete="off">' +
+        '<input type="text" class="h-search" id="helpSearch" placeholder="Поиск по справке..." autocomplete="off" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false">' +
         '<button class="h-toggle-all" id="helpToggleAll">Развернуть всё</button>' +
+        '<button class="h-toggle-all" id="helpStartTour">🎓 Обучение</button>' +
         "</div>" +
         '<div class="h-tabs" id="helpTabs"></div>' +
         '<div id="helpBody"></div>',
@@ -1218,16 +1385,16 @@ export class ModalsView {
     const renderBody = (): void => {
       const body = getEl("helpBody");
       if (!body) return;
-      const q = helpState.query.trim().toLowerCase();
+      const q = helpState.query.trim().toLowerCase().normalize("NFC");
       let html = "";
 
       if (q) {
         let found = false;
         HELP_TABS.forEach((tab) => {
           tab.sections.forEach((sec) => {
-            const titleMatch = sec.title.toLowerCase().indexOf(q) !== -1;
+            const titleMatch = sec.title.normalize("NFC").toLowerCase().indexOf(q) !== -1;
             const matchedItems = sec.items.filter((it) => {
-              const hay = (stripHtml(it.text) + " " + it.badge).toLowerCase();
+              const hay = (stripHtml(it.text) + " " + it.badge).normalize("NFC").toLowerCase();
               return hay.indexOf(q) !== -1;
             });
             if (titleMatch || matchedItems.length) {
@@ -1315,11 +1482,24 @@ export class ModalsView {
     };
 
     const helpSearch = getEl<HTMLInputElement>("helpSearch");
-    if (helpSearch)
-      helpSearch.addEventListener("input", (e) => {
-        helpState.query = (e.target as HTMLInputElement).value;
+    if (helpSearch) {
+      const syncHelpQuery = (): void => {
+        helpState.query = helpSearch.value.normalize("NFC");
         renderBody();
+      };
+      helpSearch.addEventListener("input", syncHelpQuery);
+      helpSearch.addEventListener("change", syncHelpQuery);
+      helpSearch.addEventListener("compositionend", syncHelpQuery);
+      helpSearch.addEventListener("keydown", (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          syncHelpQuery();
+          helpSearch.blur();
+        }
       });
+    }
 
     const toggleAll = getEl("helpToggleAll");
     if (toggleAll)
@@ -1332,6 +1512,13 @@ export class ModalsView {
           else helpState.open.add(key);
         });
         renderBody();
+      };
+
+    const startTourBtn = getEl("helpStartTour");
+    if (startTourBtn)
+      startTourBtn.onclick = () => {
+        this.closeModal();
+        void this.ctx.onboarding.restartTour();
       };
 
     this.modalContent.onclick = (e) => {
@@ -1714,6 +1901,10 @@ export class ModalsView {
     this.modalOverlay.addEventListener("click", (e) => {
       if (e.target === this.modalOverlay) this.closeModal();
     });
+    const btnSnippets = getEl("btnSnippets");
+    if (btnSnippets) btnSnippets.addEventListener("click", () => this.openSnippetPanel());
+    const btnSnippetsFab = getEl("btnSnippetsFab");
+    if (btnSnippetsFab) btnSnippetsFab.addEventListener("click", () => this.openSnippetPanel());
     $("fileInput").addEventListener("change", (e) => {
       const input = e.target as HTMLInputElement;
       const f = input.files && input.files[0];

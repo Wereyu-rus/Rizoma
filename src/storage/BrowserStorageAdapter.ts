@@ -132,7 +132,7 @@ export class BrowserStorageAdapter implements IStorageAdapter {
 
   async search(query: SearchQuery): Promise<SearchResult[]> {
     const lib = await this.getLibrary();
-    const q = (query.text || "").trim().toLowerCase();
+    const q = (query.text || "").trim().normalize("NFC").toLowerCase().normalize("NFC");
     const emoji = query.emoji || null;
     const scope = query.scope || "all";
     const results: SearchResult[] = [];
@@ -160,13 +160,16 @@ export class BrowserStorageAdapter implements IStorageAdapter {
 
   /** Семантика запроса: `#N` — только точный номер, `N` — номер ИЛИ текст. */
   private matchesText(node: Node, q: string): boolean {
-    if (q.charAt(0) === "#") {
-      const digits = q.slice(1);
-      if (digits && /^\d+$/.test(digits)) return node.num === parseInt(digits, 10);
-    } else if (/^\d+$/.test(q)) {
-      if (node.num === parseInt(q, 10)) return true;
+    const numMatch = /^(#?)(\d+)$/.exec(q);
+    if (numMatch) {
+      const exact = numMatch[1] === "#";
+      const num = parseInt(numMatch[2], 10);
+      if (node.num === num) return true;
+      if (exact) return false;
     }
-    const hay = ((node.text || "") + " " + (node.pageTitle || "")).toLowerCase();
+    const hay = ((node.text || "") + " " + (node.pageTitle || ""))
+      .normalize("NFC")
+      .toLowerCase();
     return hay.indexOf(q) !== -1;
   }
 

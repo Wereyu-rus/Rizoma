@@ -1,4 +1,5 @@
 export * from "./dom";
+export * from "./device";
 export * from "./richtext";
 export * from "./viewport";
 export * from "./canvas";

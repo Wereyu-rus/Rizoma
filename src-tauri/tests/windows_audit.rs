@@ -3,7 +3,7 @@ use rizoma_lib::vault;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 struct TempDir(PathBuf);
 
@@ -482,6 +482,267 @@ fn concurrent_saves_are_serialized_without_database_locked() {
     // Индекс FTS консистентен после конкурентных записей.
     let found = db::search_nodes_in_path(&db_path, "поток").expect("search");
     assert_eq!(found.len(), 1);
+}
+
+struct StressSpec {
+    id: String,
+    num: i64,
+    parent: Option<usize>,
+    text: String,
+    icon: &'static str,
+}
+
+fn build_stress_text(index: usize, level: usize) -> String {
+    if index == 5 {
+        return "Метка эмодзи 😀 для проверки LIKE-фолбэка".to_string();
+    }
+    if index == 9 {
+        return "Архитектура системы и её модули".to_string();
+    }
+    if index == 20 {
+        return "Описание архитектуры узла и его связей".to_string();
+    }
+    let ru = (index & 1) == 0;
+    match index % 3 {
+        0 => {
+            if ru {
+                format!("Краткая заметка {index} о сцене")
+            } else {
+                format!("Quick scene note {index}")
+            }
+        }
+        1 => {
+            if ru {
+                format!(
+                    "Герой пересекает границу знакомого мира и встречает сопротивление на уровне {level}. Автор фиксирует детали места действия, чтобы читатель ощущал напряжение."
+                )
+            } else {
+                format!(
+                    "The hero crosses a familiar border and meets resistance at level {level}. The author records details of the setting so the reader feels growing tension."
+                )
+            }
+        }
+        _ => {
+            if ru {
+                format!(
+                    "В поздних главах ритм повествования замедляется, и каждое решение героя получает вес. Туман над рекой скрывает очертания мельницы, а звон колокола напоминает о давнем обещании. Длинные абзацы с пунктуацией — тире, запятые, скобки и многоточия — создают атмосферу ожидания. Узел {index} уровня {level}."
+                )
+            } else {
+                format!(
+                    "In the later chapters the pace slows down and every decision shapes the story. Fog over the river hides the old mill while a distant bell rings. Long paragraphs with punctuation — dashes, commas, brackets and ellipses... — create an atmosphere of waiting. Node {index} level {level}."
+                )
+            }
+        }
+    }
+}
+
+fn stress_path_of(specs: &[StressSpec], mut idx: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    while let Some(parent) = specs[idx].parent {
+        out.push(specs[parent].id.clone());
+        idx = parent;
+    }
+    out.reverse();
+    out
+}
+
+fn build_stress_graph(
+    specs: &[StressSpec],
+    children: &[Vec<usize>],
+    marks: &[Vec<Value>],
+    ids: &[usize],
+) -> Value {
+    let mut nodes = serde_json::Map::new();
+    for &idx in ids {
+        let s = &specs[idx];
+        let mut node = json!({
+            "id": s.id.clone(),
+            "num": s.num,
+            "text": s.text.clone(),
+            "x": 60.0,
+            "y": 60.0,
+            "w": 240.0,
+            "h": 56.0,
+            "icon": s.icon,
+        });
+        if !marks[idx].is_empty() {
+            node["termMarks"] = Value::Array(marks[idx].clone());
+        }
+        if !children[idx].is_empty() {
+            node["child"] = build_stress_graph(specs, children, marks, &children[idx]);
+        }
+        nodes.insert(s.id.clone(), node);
+    }
+    json!({ "nodes": nodes, "edges": [] })
+}
+
+fn build_stress_library(total: usize) -> Value {
+    let counts = [300usize, 500, 400, 200, 100];
+    assert_eq!(counts.iter().sum::<usize>(), total);
+    let emojis = ["👑", "🌿", "🎯", "💡", "📝", "🔍", "⚡", "🌙"];
+    let mut specs: Vec<StressSpec> = Vec::with_capacity(total);
+    let mut level_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut global = 0usize;
+
+    for (level, &count) in counts.iter().enumerate() {
+        let start = global;
+        for i in 0..count {
+            let idx = global;
+            global += 1;
+            let parent = if level == 0 {
+                None
+            } else {
+                let (prev_start, prev_count) = level_ranges[level - 1];
+                Some(prev_start + (i % prev_count.max(1)))
+            };
+            specs.push(StressSpec {
+                id: format!("n{}", idx + 1),
+                num: (idx + 1) as i64,
+                parent,
+                text: build_stress_text(idx, level),
+                icon: emojis[idx % emojis.len()],
+            });
+        }
+        level_ranges.push((start, count));
+    }
+
+    let mut marks: Vec<Vec<Value>> = vec![Vec::new(); total];
+    for k in 1..=50usize {
+        let source_idx = (((k as f64 - 0.5) * total as f64) / 50.0).floor() as usize;
+        let source_idx = source_idx.min(total - 1);
+        specs[source_idx].text.push_str(&format!(" °Термин_{k}"));
+
+        let mut target_idx = (k * 29 + 7) % total;
+        if target_idx == source_idx && total > 1 {
+            target_idx = (target_idx + 1) % total;
+        }
+        let target_path = stress_path_of(&specs, target_idx);
+        marks[source_idx].push(json!({
+            "term": format!("Термин_{k}"),
+            "targetBookId": "bstress01",
+            "targetPath": target_path,
+            "targetNodeId": specs[target_idx].id.clone(),
+        }));
+    }
+
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); total];
+    let mut root_ids: Vec<usize> = Vec::new();
+    for (i, spec) in specs.iter().enumerate() {
+        match spec.parent {
+            Some(p) => children[p].push(i),
+            None => root_ids.push(i),
+        }
+    }
+
+    let book_root = build_stress_graph(&specs, &children, &marks, &root_ids);
+    let mut books = serde_json::Map::new();
+    books.insert(
+        "bstress01".to_string(),
+        json!({
+            "id": "bstress01",
+            "name": "Синтетика 1500",
+            "status": "progress",
+            "nextNum": (total + 1) as i64,
+            "pinnedEmojis": [],
+            "root": book_root,
+        }),
+    );
+
+    json!({
+        "version": 194,
+        "currentBookId": "bstress01",
+        "books": books,
+        "archive": [],
+        "currentPath": [],
+        "recentBlocks": [],
+        "lastEdited": null,
+    })
+}
+
+fn stress_json_stats(
+    graph: &Value,
+    depth: usize,
+    nodes: &mut usize,
+    marks: &mut usize,
+    max_depth: &mut usize,
+) {
+    if let Some(map) = graph.get("nodes").and_then(Value::as_object) {
+        for node in map.values() {
+            *nodes += 1;
+            *max_depth = (*max_depth).max(depth);
+            if let Some(arr) = node.get("termMarks").and_then(Value::as_array) {
+                *marks += arr.len();
+            }
+            if let Some(child) = node.get("child") {
+                stress_json_stats(child, depth + 1, nodes, marks, max_depth);
+            }
+        }
+    }
+}
+
+#[test]
+fn stress_search_1500_nodes() {
+    let tmp = TempDir::new("stress1500");
+    let db_path = tmp.path().join("rizoma.db");
+    db::migrate_path(&db_path).expect("migrate");
+
+    let lib = build_stress_library(1500);
+    let mut node_count = 0usize;
+    let mut mark_count = 0usize;
+    let mut max_depth = 0usize;
+    stress_json_stats(
+        &lib["books"]["bstress01"]["root"],
+        0,
+        &mut node_count,
+        &mut mark_count,
+        &mut max_depth,
+    );
+    assert_eq!(node_count, 1500);
+    assert_eq!(mark_count, 50);
+    assert_eq!(max_depth, 4);
+
+    db::apply_library_json_to_path(&db_path, &lib.to_string()).expect("save 1500");
+
+    let search = |query: &str| -> (Vec<String>, u128) {
+        let start = Instant::now();
+        let rows = db::search_nodes_in_path(&db_path, query).expect("search");
+        let elapsed = start.elapsed().as_millis();
+        let ids = rows
+            .into_iter()
+            .filter_map(|v| v["nodeId"].as_str().map(str::to_string))
+            .collect();
+        (ids, elapsed)
+    };
+
+    let (exact, ms) = search("#750");
+    assert!(ms < 50, "#750 занял {ms} мс");
+    assert_eq!(exact, vec!["n750".to_string()]);
+
+    let (bare, ms) = search("750");
+    assert!(ms < 50, "750 занял {ms} мс");
+    assert!(bare.contains(&"n750".to_string()));
+
+    // FTS5 и регистронезависимость по кириллице.
+    let (word, ms) = search("архитектура");
+    assert!(ms < 50, "«архитектура» занял {ms} мс");
+    assert!(word.contains(&"n10".to_string()));
+
+    let (upper, ms) = search("АРХИТЕКТУРА");
+    assert!(ms < 50, "«АРХИТЕКТУРА» занял {ms} мс");
+    assert!(upper.contains(&"n10".to_string()));
+
+    let (phrase, ms) = search("описание архитектуры узла");
+    assert!(ms < 50, "фраза заняла {ms} мс");
+    assert!(phrase.contains(&"n21".to_string()));
+
+    let (term, ms) = search("Термин_25");
+    assert!(ms < 50, "«Термин_25» занял {ms} мс");
+    assert!(term.contains(&"n736".to_string()));
+
+    // Эмодзи-запрос без буквенно-цифровых токенов идёт через LIKE-фолбэк.
+    let (emoji, ms) = search("😀");
+    assert!(ms < 50, "эмодзи-запрос занял {ms} мс");
+    assert!(emoji.contains(&"n6".to_string()));
 }
 
 #[cfg(windows)]

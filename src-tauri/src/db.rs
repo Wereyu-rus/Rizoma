@@ -218,12 +218,13 @@ pub async fn save_library(app: AppHandle, json: String) -> Result<(), String> {
 }
 
 /// Полнотекстовый поиск по nodes_fts (или точный поиск по номеру блока #42).
+/// Возвращает массив JSON-значений напрямую: Tauri IPC передаёт тип как есть,
+/// без промежуточной сериализации в строку.
 #[tauri::command]
-pub async fn search_nodes(app: AppHandle, text: String) -> Result<String, String> {
+pub async fn search_nodes(app: AppHandle, text: String) -> Result<Vec<Value>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = crate::vault::db_path(&app)?;
-        let rows = search_nodes_in_path(&path, &text)?;
-        serde_json::to_string(&rows).map_err(|e| e.to_string())
+        search_nodes_in_path(&path, &text)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -292,49 +293,79 @@ fn run_search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<Value>> {
 
     if exact_num.is_none() {
         let fts = to_fts_query(text);
+        let mut fts_ok = false;
         if !fts.is_empty() {
-            let mut stmt = conn.prepare(
-                "SELECT n.id, n.book_id FROM nodes_fts \
-                 JOIN nodes n ON n.rowid = nodes_fts.rowid \
-                 WHERE nodes_fts MATCH ?1 \
-                 ORDER BY bm25(nodes_fts)",
-            )?;
-            let iter = stmt.query_map([&fts], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })?;
-            for r in iter {
-                let (node_id, book_id) = r?;
-                push_match(&mut rows, &mut seen, node_id, book_id);
+            match run_fts(conn, &fts) {
+                Ok(matches) => {
+                    fts_ok = true;
+                    for (node_id, book_id) in matches {
+                        push_match(&mut rows, &mut seen, node_id, book_id);
+                    }
+                }
+                Err(err) => {
+                    eprintln!("[db::search] ошибка FTS5 для запроса {fts:?}: {err}");
+                }
             }
         }
 
-        // Символьные/эмодзи-запросы (без буквенно-цифровых токенов) и «голые»
-        // числовые запросы дополняем подстрочным LIKE, чтобы семантика совпадала
-        // с браузерным адаптером («42» находит «142» в тексте).
-        if fts.is_empty() || bare_num.is_some() {
-            let mut stmt = conn.prepare(
-                "SELECT id, book_id FROM nodes \
-                 WHERE text LIKE ?1 ESCAPE '\\' OR coalesce(page_title, '') LIKE ?1 ESCAPE '\\' \
-                 ORDER BY book_id, num",
-            )?;
-            let pattern = format!("%{}%", escape_like(text));
-            let iter = stmt.query_map([&pattern], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })?;
-            for r in iter {
-                let (node_id, book_id) = r?;
-                push_match(&mut rows, &mut seen, node_id, book_id);
-            }
+        // Символьные/эмодзи-запросы (без буквенно-цифровых токенов), «голые»
+        // числовые запросы и ошибки FTS5 дополняем подстрочным фолбэком, чтобы
+        // семантика совпадала с браузерным адаптером («42» находит «142» в тексте).
+        if !fts_ok || bare_num.is_some() {
+            like_fallback(conn, text, &mut rows, &mut seen)?;
         }
     }
 
     Ok(rows)
 }
 
-fn escape_like(text: &str) -> String {
-    text.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
+fn run_fts(conn: &Connection, fts: &str) -> rusqlite::Result<Vec<(String, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT n.id, n.book_id FROM nodes_fts \
+         JOIN nodes n ON n.rowid = nodes_fts.rowid \
+         WHERE nodes_fts MATCH ?1 \
+         ORDER BY bm25(nodes_fts)",
+    )?;
+    let iter = stmt.query_map([fts], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
+    let mut out = Vec::new();
+    for r in iter {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+/// Резервный подстрочный поиск: SQLite `LIKE` в обычной сборке сворачивает
+/// регистр только для ASCII, поэтому сравниваем в Rust через Unicode
+/// `to_lowercase()` — это гарантирует регистронезависимость по кириллице.
+fn like_fallback(
+    conn: &Connection,
+    text: &str,
+    rows: &mut Vec<Value>,
+    seen: &mut HashSet<(String, String)>,
+) -> rusqlite::Result<()> {
+    let lower_q = text.to_lowercase();
+    let mut stmt = conn.prepare(
+        "SELECT id, book_id, text, coalesce(page_title, '') FROM nodes ORDER BY book_id, num",
+    )?;
+    let iter = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+        ))
+    })?;
+    for r in iter {
+        let (node_id, book_id, node_text, page_title) = r?;
+        if node_text.to_lowercase().contains(&lower_q)
+            || page_title.to_lowercase().contains(&lower_q)
+        {
+            push_match(rows, seen, node_id, book_id);
+        }
+    }
+    Ok(())
 }
 
 fn push_match(
@@ -923,6 +954,60 @@ mod tests {
         // «#42» — строго точный номер; узла с num=42 нет → пусто.
         let exact = run_search(&conn, "#42").unwrap();
         assert!(exact.is_empty());
+    }
+
+    #[test]
+    fn search_falls_back_to_unicode_scan_when_fts_unavailable() {
+        let mut conn = mem_conn();
+        write_library(&mut conn, &sample_library()).unwrap();
+        conn.execute_batch("DROP TABLE nodes_fts;").unwrap();
+        // Кириллица в верхнем регистре должна находиться через Rust-фолбэк.
+        let rows = run_search(&conn, "КОНФЛИКТ").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["nodeId"], "n1");
+    }
+
+    #[test]
+    fn search_handles_quotes_parentheses_stars_and_operators() {
+        let mut conn = mem_conn();
+        let lib = json!({
+            "version": 194,
+            "currentBookId": "b1",
+            "books": {
+                "b1": {
+                    "id": "b1", "name": "Тест", "status": "progress", "nextNum": 3,
+                    "pinnedEmojis": [],
+                    "root": {
+                        "nodes": {
+                            "n1": {
+                                "id": "n1", "num": 1,
+                                "text": "AND OR NOT (скобки) \"кавычки\" звёздочка* C++ foo-bar",
+                                "x": 0.0, "y": 0.0, "w": 240.0, "h": 56.0
+                            }
+                        },
+                        "edges": []
+                    }
+                }
+            },
+            "archive": [], "currentPath": [], "recentBlocks": [], "lastEdited": null
+        });
+        write_library(&mut conn, &lib).unwrap();
+        for q in [
+            "AND",
+            "OR",
+            "NOT",
+            "C++",
+            "foo-bar",
+            "(",
+            ")",
+            "\"",
+            "*",
+            "звёздочка*",
+            "(скобки)",
+        ] {
+            let rows = run_search(&conn, q).unwrap();
+            assert!(!rows.is_empty(), "запрос {q:?} должен найти узел");
+        }
     }
 
     fn count(conn: &Connection, table: &str) -> i64 {

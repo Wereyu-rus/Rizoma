@@ -8,6 +8,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 
 const ONBOARDING_HIDDEN_KEY = "onboarding_hidden_v1";
 const TEMPLATE_CHOSEN_KEY = "template_chosen_v1";
+const ONBOARDING_DONE_KEY = "onboarding_done";
 
 function lsGet(key: string): string | null {
   try {
@@ -66,4 +67,18 @@ export function isTemplateChosen(): Promise<boolean> {
 
 export function setTemplateChosen(chosen: boolean): Promise<void> {
   return writeFlag(TEMPLATE_CHOSEN_KEY, chosen);
+}
+
+/** Пройдено ли адаптивное обучение (в localStorage — `rizoma_onboarding_done`). */
+export function isOnboardingDone(): Promise<boolean> {
+  return readFlag(ONBOARDING_DONE_KEY);
+}
+
+export function setOnboardingDone(done: boolean): Promise<void> {
+  return writeFlag(ONBOARDING_DONE_KEY, done);
+}
+
+/** Сбросить флаг обучения для повторного прохождения. */
+export function resetOnboarding(): Promise<void> {
+  return writeFlag(ONBOARDING_DONE_KEY, false);
 }

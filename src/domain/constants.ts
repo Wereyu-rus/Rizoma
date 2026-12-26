@@ -59,6 +59,8 @@ export const ICONS: Record<string, string> = {
   warn: "⚠️",
   target: "🎯",
   pin: "📌",
+  smile: "🙂",
+  user: "🧑",
 };
 
 export const ICON_KEYS = Object.keys(ICONS);

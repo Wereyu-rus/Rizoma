@@ -21,8 +21,13 @@ import { recordEdit as recordEditHistory } from "../domain/history";
 import { genArchiveId, genBookId, genId } from "../domain/ids";
 import { createEmptyLibrary } from "../domain/library";
 import { renumberAll, renumberBook } from "../domain/renumbering";
-import { buildStartTemplate } from "../domain/templates";
-import type { StartTemplateId } from "../domain/templates";
+import {
+  buildSnippetGraph,
+  buildStartTemplate,
+  buildWriterBookSections,
+  buildWriterPresetBook,
+} from "../domain/templates";
+import type { SnippetId, StartTemplateId, WriterPresetId } from "../domain/templates";
 import { applyTermMark as applyTermMarkDomain } from "../domain/termMarks";
 import type {
   Book,
@@ -363,6 +368,18 @@ export class Store {
     return book;
   }
 
+  /** Создать новый раздел из писательского пресета и переключиться на него. */
+  createBookFromPreset(presetId: WriterPresetId, name?: string): Book {
+    this.saveView();
+    const book = buildWriterPresetBook(presetId, name);
+    this.library.books[book.id] = book;
+    this.library.currentBookId = book.id;
+    this.path = [];
+    this.view = viewOrDefault(book.root.view);
+    this.scheduleSave();
+    return book;
+  }
+
   renameBook(bookId: string, name: string): void {
     const book = this.library.books[bookId];
     if (!book) return;
@@ -404,10 +421,13 @@ export class Store {
     return true;
   }
 
-  /** Заменить библиотеку стартовым разделом из шаблона. */
+  /** Заменить библиотеку стартовым шаблоном (один раздел или проект из нескольких). */
   applyTemplate(templateId: StartTemplateId): Book {
-    const book = buildStartTemplate(templateId);
-    this.library.books = { [book.id]: book };
+    const books = templateId === "writer_book" ? buildWriterBookSections() : [buildStartTemplate(templateId)];
+    const book = books[0];
+    const map: Record<string, Book> = {};
+    for (const b of books) map[b.id] = b;
+    this.library.books = map;
     this.library.currentBookId = book.id;
     this.path = [];
     this.library.currentPath = [];
@@ -421,6 +441,79 @@ export class Store {
     this.view = viewOrDefault(book.root.view);
     this.scheduleSave();
     return book;
+  }
+
+  /** Наполнить текущий (например, пустой вложенный) граф писательским пресетом. */
+  applyPresetToCurrentGraph(presetId: WriterPresetId): void {
+    this.applySnippetToCurrentGraph(presetId);
+  }
+
+  /**
+   * Вставить готовую заготовку в текущий открытый раздел.
+   * Если на холсте уже есть блоки, заготовка смещается ниже существующих
+   * (bounding box offset), чтобы не перекрывать заметки; нумерация продолжается.
+   */
+  applySnippetToCurrentGraph(snippetId: SnippetId): void {
+    const book = this.currentBook();
+    if (!book) return;
+    const g = this.currentGraph();
+    const built = buildSnippetGraph(snippetId, book.id);
+    const rootNodes = Object.values(built.nodes);
+    if (rootNodes.length === 0) return;
+
+    const gap = 40;
+    const existing = Object.values(g.nodes);
+    if (existing.length > 0) {
+      let exMinX = Infinity;
+      let exMinY = Infinity;
+      let exMaxX = -Infinity;
+      let exMaxY = -Infinity;
+      for (const n of existing) {
+        const w = n.w || NODE_W;
+        const h = n.h || NODE_H;
+        if (n.x < exMinX) exMinX = n.x;
+        if (n.y < exMinY) exMinY = n.y;
+        if (n.x + w > exMaxX) exMaxX = n.x + w;
+        if (n.y + h > exMaxY) exMaxY = n.y + h;
+      }
+
+      let sMinX = Infinity;
+      let sMinY = Infinity;
+      for (const n of rootNodes) {
+        if (n.x < sMinX) sMinX = n.x;
+        if (n.y < sMinY) sMinY = n.y;
+      }
+
+      const dx = exMinX - sMinX;
+      const dy = exMaxY + gap - sMinY;
+      for (const n of rootNodes) {
+        n.x += dx;
+        n.y += dy;
+      }
+    }
+
+    let maxNum = 0;
+    const findMax = (graph: Graph): void => {
+      for (const n of Object.values(graph.nodes)) {
+        if (n.num > maxNum) maxNum = n.num;
+        if (n.child) findMax(n.child);
+      }
+    };
+    findMax(book.root);
+    if (!book.nextNum || book.nextNum <= maxNum) book.nextNum = maxNum + 1;
+
+    const assignNums = (node: Node): void => {
+      node.num = getNextNum(book);
+      if (node.child) {
+        for (const childId of Object.keys(node.child.nodes)) assignNums(node.child.nodes[childId]);
+      }
+    };
+    for (const n of rootNodes) assignNums(n);
+
+    for (const n of rootNodes) g.nodes[n.id] = n;
+    for (const e of built.edges) g.edges.push(e);
+    renumberBook(book);
+    this.scheduleSave();
   }
 
   // ===== Эмодзи и фильтры =====

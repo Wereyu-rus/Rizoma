@@ -12,6 +12,8 @@ import {
   sanitizePath,
   viewOrDefault,
 } from "../domain/graph";
+import { WRITER_PRESETS } from "../domain/templates";
+import type { WriterPresetId } from "../domain/templates";
 import type { Edge, Graph, Node } from "../domain/types";
 import type { UiContext } from "./context";
 import { $, el, escapeHtml, svgEl, toast } from "./dom";
@@ -72,6 +74,50 @@ export class CanvasView {
     const g = this.ctx.store.currentGraph();
     const empty = !g.nodes || Object.keys(g.nodes).length === 0;
     document.body.classList.toggle("empty-graph", empty);
+    const hint = $("emptyHint");
+    if (this.ctx.store.path.length === 0) {
+      hint.classList.remove("empty-hint-nested");
+      hint.innerHTML = "🌱 Нажми <b>+</b> чтобы создать первый блок";
+      return;
+    }
+    hint.classList.add("empty-hint-nested");
+    let html =
+      '<div class="empty-hint-text">🌱 Внутри пока пусто. Создайте блок (+) или примените каркас:</div>' +
+      '<div class="empty-preset-buttons">';
+    const shortLabels: Record<WriterPresetId, string> = {
+      character: "Персонаж",
+      location: "Локация",
+      scene: "Сцена",
+      "plot-arc": "Сюжетная арка",
+    };
+    for (const preset of WRITER_PRESETS) {
+      html +=
+        '<button type="button" class="empty-preset-btn" data-preset="' +
+        preset.id +
+        '">' +
+        escapeHtml(shortLabels[preset.id]) +
+        "</button>";
+    }
+    html += "</div>";
+    hint.innerHTML = html;
+    const buttons = hint.querySelectorAll<HTMLButtonElement>(".empty-preset-btn");
+    for (const btn of Array.from(buttons)) {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const presetId = btn.dataset.preset as WriterPresetId | undefined;
+        if (presetId) this.applyPresetFromHint(presetId);
+      });
+    }
+  }
+
+  private applyPresetFromHint(presetId: WriterPresetId): void {
+    const store = this.ctx.store;
+    store.applyPresetToCurrentGraph(presetId);
+    this.ctx.viewport.applyView();
+    this.render();
+    this.ctx.panels.updatePinnedUI();
+    const preset = WRITER_PRESETS.find((p) => p.id === presetId);
+    toast("Каркас применён: " + (preset ? preset.name : presetId));
   }
 
   updateCrumbs(): void {
@@ -186,6 +232,7 @@ export class CanvasView {
 
     const badge = el<HTMLDivElement>("div", "badge", n.type === "page" ? "⤢" : "↳");
     badge.title = n.type === "page" ? "Открыть текст" : "Войти внутрь";
+    if (n.type !== "page") badge.dataset.tour = "badge-child";
     badge.addEventListener("pointerdown", (e) => e.stopPropagation());
     badge.addEventListener("click", (e) => {
       e.stopPropagation();

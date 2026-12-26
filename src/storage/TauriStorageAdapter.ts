@@ -128,7 +128,7 @@ export class TauriStorageAdapter implements IStorageAdapter {
 
   async search(query: SearchQuery): Promise<SearchResult[]> {
     const lib = await this.getLibrary();
-    const q = (query.text || "").trim();
+    const q = (query.text || "").trim().normalize("NFC");
     const emoji = query.emoji || null;
     const scope = query.scope || "all";
     const currentBookId = lib.currentBookId ?? "";
@@ -137,7 +137,18 @@ export class TauriStorageAdapter implements IStorageAdapter {
       scope === "branch" ? sanitizePath(lib.books[currentBookId], lib.currentPath) : [];
 
     if (q) {
-      const matches = await invoke<FtsMatch[]>("search_nodes", { text: q });
+      let matches: FtsMatch[] = [];
+      try {
+        const raw = await invoke<FtsMatch[] | string>("search_nodes", { text: q });
+        if (typeof raw === "string") {
+          const parsed = JSON.parse(raw) as unknown;
+          matches = Array.isArray(parsed) ? (parsed as FtsMatch[]) : [];
+        } else if (Array.isArray(raw)) {
+          matches = raw;
+        }
+      } catch (err) {
+        console.error("[TauriStorageAdapter.search] Ошибка IPC search_nodes:", err);
+      }
       const seen = new Set<string>();
       for (const m of matches) {
         const key = m.bookId + "\u0000" + m.nodeId;

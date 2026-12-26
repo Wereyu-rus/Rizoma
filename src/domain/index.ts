@@ -6,4 +6,5 @@ export * from "./ids";
 export * from "./graph";
 export * from "./renumbering";
 export * from "./termMarks";
+export * from "./syntheticGraph";
 export * from "./history";

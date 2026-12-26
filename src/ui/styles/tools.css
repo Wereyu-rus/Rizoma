@@ -184,6 +184,21 @@
 }
 body.tools-visible #fab { bottom:calc(var(--tools-h, 72px) + 24px); }
 #fab:active { background:#4a7ade; }
+#btnSnippetsFab {
+  display:none; position:fixed;
+  right:calc(16px + env(safe-area-inset-right) + var(--fab-size, 56px) + 12px);
+  bottom:calc(18px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
+  height:44px; padding:0 14px; border-radius:22px;
+  background:#1b1f26; border:1px solid #333b47; color:#d7dce2;
+  font-size:13px; cursor:pointer; z-index:94;
+  align-items:center; gap:6px; white-space:nowrap;
+  box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+body.empty-graph #btnSnippetsFab { display:inline-flex; }
+body.tools-visible #btnSnippetsFab,
+body.tools-visible #btnSnippetsFab.visible { display:none; }
+#btnSnippetsFab:hover { border-color:#4caf50; background:#26303c; }
+#btnSnippetsFab:active { background:#2e3642; }
 #toast {
   position:fixed; left:50%; top:calc(60px + env(safe-area-inset-top));
   transform:translateX(-50%);
@@ -199,6 +214,20 @@ body.tools-visible #fab { bottom:calc(var(--tools-h, 72px) + 24px); }
   text-align:center;
 }
 body.empty-graph #emptyHint { display:block; }
+#emptyHint.empty-hint-nested {
+  pointer-events:auto; color:#8fa3bb; width:min(440px, calc(100vw - 32px));
+}
+#emptyHint .empty-hint-text { line-height:1.45; }
+#emptyHint .empty-preset-buttons {
+  display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:12px;
+}
+#emptyHint .empty-preset-btn {
+  background:#232a34; border:1px solid #333b47; color:#d7dce2;
+  border-radius:999px; padding:8px 13px; font-size:13px; cursor:pointer;
+  min-height:40px; pointer-events:auto;
+}
+#emptyHint .empty-preset-btn:hover { border-color:#4caf50; background:#26303c; }
+#emptyHint .empty-preset-btn:active { background:#2e3642; }
 
 @media (max-width:480px) {
   #blockTools, #multiTools { max-height:45vh; overflow-y:auto; overscroll-behavior:contain; }
@@ -223,6 +252,9 @@ body.empty-graph #emptyHint { display:block; }
     padding-bottom:max(24px, calc(10px + var(--kb-inset, 0px)), calc(16px + env(safe-area-inset-bottom, 0px)));
   }
   #fab {
+    bottom:max(24px, calc(18px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px))));
+  }
+  #btnSnippetsFab {
     bottom:max(24px, calc(18px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px))));
   }
   #edgePopup.bottom-sheet {
