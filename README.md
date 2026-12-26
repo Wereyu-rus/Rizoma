@@ -22,7 +22,7 @@
 | Windows | `*.exe` (NSIS), `*.msi` | Запустить установщик и следовать инструкциям мастера. |
 | Linux | `*.AppImage`, `*.deb`, `*.rpm` | `.AppImage`: `chmod +x Rizoma_*.AppImage` и запустить; `.deb`: `sudo dpkg -i Rizoma_*.deb`; `.rpm`: `sudo rpm -i Rizoma_*.rpm`. |
 | Android | `app-universal-release.apk`, `app-universal-release.aab` | Открыть APK на устройстве и разрешить установку из неизвестных источников. AAB предназначен для публикации в RuStore. |
-| iOS | `Rizoma-ios-unsigned.ipa` | Установить через Sideloadly или AltStore (бесплатный Apple ID). |
+| iOS | `Rizoma-ios-unsigned.ipa` | Установить через Sideloadly, AltStore или SideStore (бесплатный Apple ID). |
 
 ### Android
 
@@ -30,7 +30,18 @@
 
 ### iOS
 
-Неподписанный `Rizoma-ios-unsigned.ipa` собирается автоматически в GitHub Actions. Для установки на iPhone/iPad используйте Sideloadly или AltStore — платный аккаунт Apple Developer не требуется.
+Неподписанный `Rizoma-ios-unsigned.ipa` собирается автоматически в GitHub Actions. Для установки на iPhone/iPad используйте Sideloadly, AltStore или SideStore — платный аккаунт Apple Developer не требуется.
+
+#### Установка на iOS через AltStore / SideStore
+
+1. Установите [AltStore](https://altstore.io/) или [SideStore](https://sidestore.io/) на iPhone/iPad и подключите его к компьютеру (или настройте AltServer/AltDaemon).
+2. В приложении откройте вкладку **Sources** → **Add Source** и вставьте прямую raw-ссылку на источник:
+
+   `https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/altstore-source.json`
+
+3. В источнике **Rizoma** нажмите **Get / Install** — AltStore подпишет `Rizoma-ios-unsigned.ipa` вашим бесплатным Apple ID и установит приложение.
+
+Прямая ссылка на AltStore-источник: [altstore-source.json](https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/altstore-source.json) (файл лежит в корне репозитория).
 
 ### Системные требования
 

@@ -1,0 +1,45 @@
+{
+  "name": "Rizoma",
+  "identifier": "com.wereyu.rizoma.source",
+  "sourceURL": "https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/altstore-source.json",
+  "subtitle": "Офлайн-граф заметок, сюжетных блупринтов и базы знаний",
+  "description": "Rizoma — offline-first приложение для сюжетного блупринта, базы знаний и личных заметок. Граф блоков с вложенностью, метки-термины, полноэкранный редактор и локальные резервные копии. Без рекламы и подписок.",
+  "iconURL": "https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/docs/store/icon.png",
+  "headerURL": "https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/docs/store/social-preview.png",
+  "website": "https://github.com/Wereyu-rus/Rizoma",
+  "tintColor": "#5b8def",
+  "nsfw": false,
+  "featuredApps": [
+    "app.rizoma.mobile"
+  ],
+  "apps": [
+    {
+      "name": "Rizoma",
+      "bundleIdentifier": "app.rizoma.mobile",
+      "developerName": "Wereyu-rus",
+      "subtitle": "Офлайн-граф заметок и сюжетных блупринтов",
+      "localizedDescription": "Rizoma — offline-first приложение для сюжетного блупринта, базы знаний и заметок. Стройте граф идей, связывайте блоки, вкладывайте их друг в друга (↳), превращайте блоки в заметки с метками-терминами (°) и храните все данные только на своём устройстве. Доступны полнотекстовый поиск, архив .riz и локальные резервные копии в RizomaVault/.",
+      "iconURL": "https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/docs/store/icon.png",
+      "tintColor": "#5b8def",
+      "category": "utilities",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "2.0.3",
+          "buildVersion": "2.0.3",
+          "marketingVersion": "2.0.3",
+          "date": "2026-12-25T18:52:42Z",
+          "localizedDescription": "Версия 2.0.3: адаптивный онбординг, расширенная библиотека шаблонов и заготовок, мобильная адаптация для iOS и Android.",
+          "downloadURL": "https://github.com/Wereyu-rus/Rizoma/releases/download/1.0.0/Rizoma-ios-unsigned.ipa",
+          "size": 4096604,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
