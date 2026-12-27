@@ -359,8 +359,14 @@ describe("TauriStorageAdapter — миграция, нормализация и 
     expect(tImported.name).toBe(bImported.name);
     expect(tImported.status).toBe(bImported.status);
     expect(tImported.status).toBe("progress");
-    expect(tImported.root.nodes.z.num).toBe(1);
-    expect(bImported.root.nodes.z.num).toBe(1);
+    const tNode = Object.values(tImported.root.nodes).find(
+      (n) => n.text === "Строка\nвторая 😀",
+    );
+    const bNode = Object.values(bImported.root.nodes).find(
+      (n) => n.text === "Строка\nвторая 😀",
+    );
+    expect(tNode?.num).toBe(1);
+    expect(bNode?.num).toBe(1);
 
     const beforeInvalid = state.raw;
     const savesInvalid = state.saveCount;

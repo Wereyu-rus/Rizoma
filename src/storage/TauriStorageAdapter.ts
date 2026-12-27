@@ -213,7 +213,7 @@ export class TauriStorageAdapter implements IStorageAdapter {
 
   async importBook(jsonData: string): Promise<Book> {
     const lib = await this.getLibrary();
-    const created = applyBookImport(lib, jsonData);
+    const created = applyBookImport(lib, jsonData).book;
     await this.saveLibrary(lib);
     return created;
   }

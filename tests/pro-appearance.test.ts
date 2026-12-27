@@ -109,6 +109,48 @@ describe("Внешний вид (темы, шрифты, размер)", () => {
     expect(THEMES.default["--text"]).toBe("#d7dce2");
   });
 
+  it("токены soft/warn/danger и выделения дают достаточный контраст во всех темах", () => {
+    for (const theme of THEME_IDS) {
+      const p = THEMES[theme];
+      expect(
+        contrast(p["--text-accent-soft"], p["--bg-accent-soft"]),
+        `${theme} accent-soft`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p["--text-warn"], p["--bg-warn-soft"]), `${theme} warn`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p["--danger-text"], p["--bg-danger-soft"]), `${theme} danger`).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrast(p["--danger-text-soft"], p["--bg-danger-soft"]),
+        `${theme} danger-soft`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p["--text"], p["--bg-accent-soft"]), `${theme} text/accent-soft`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p["--text"], p["--bg-warn-soft"]), `${theme} text/warn-soft`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p["--text-accent"], p["--bg-hover"]), `${theme} accent/hover`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p["--text-link"], p["--bg-hover"]), `${theme} link/hover`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p["--edge-sel"], p["--bg"]), `${theme} edge-sel/bg`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it(":root в base.css объявляет все токены THEME_VAR_NAMES", () => {
+    const base = readFileSync(join(process.cwd(), "src", "ui", "styles", "base.css"), "utf8");
+    const rootBlock = base.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? "";
+    for (const name of THEME_VAR_NAMES) {
+      expect(rootBlock, name).toContain(name + ":");
+    }
+  });
+
+  it("color-scheme и select привязаны к тёмным и светлым темам (#26)", () => {
+    const base = readFileSync(join(process.cwd(), "src", "ui", "styles", "base.css"), "utf8");
+    const pro = readFileSync(join(process.cwd(), "src", "pro", "pro.css"), "utf8");
+    const rootBlock = base.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? "";
+    expect(rootBlock).toMatch(/color-scheme:\s*dark/);
+    expect(base).toMatch(
+      /select,\s*select option,\s*select optgroup\s*\{[^}]*background-color:var\(--bg-panel\)[^}]*color:var\(--text\)[^}]*border-color:var\(--border-strong\)/,
+    );
+    expect(pro).toMatch(
+      /:root\[data-theme="paper"\],\s*:root\[data-theme="bamboo"\]\s*\{[^}]*color-scheme:\s*light/,
+    );
+  });
+
   it("каждый шрифт задаёт стек; кириллица Patrick Hand падает на Caveat", () => {
     for (const font of FONT_IDS) {
       expect(FONT_STACKS[font].length).toBeGreaterThan(0);

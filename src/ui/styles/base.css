@@ -19,9 +19,20 @@
   --accent-2: #5b8def;
   --danger-text: #ff9b9b;
   --danger-text-soft: #ffb0b0;
+  --bg-accent-soft: #1e3320;
+  --text-accent-soft: #d7f5db;
+  --text-accent: #a5e8ad;
+  --bg-warn-soft: #2a2820;
+  --text-warn: #d4b83a;
+  --bg-danger-soft: #3a1515;
+  --text-link: #9fc3ff;
+  --outline-sel: #ffffff;
+  --edge-sel: #00e5ff;
   --font-ui: -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-note: Georgia, "Times New Roman", serif;
+  color-scheme: dark;
 }
+select, select option, select optgroup{background-color:var(--bg-panel);color:var(--text);border-color:var(--border-strong)}
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { -webkit-text-size-adjust:100%; }
 html, body {
@@ -64,7 +75,7 @@ html, body {
 }
 .tool:active { background:var(--bg-hover); }
 .tool.active { background:#d4b83a; color:var(--bg); border-color:#d4b83a; }
-.tool.pinned-active { background:#1e3320; border-color:var(--accent); color:#a5e8ad; }
+.tool.pinned-active { background:var(--bg-accent-soft); border-color:var(--accent); color:var(--text-accent); }
 @media (max-width:420px) {
   .tool { min-width:30px; height:28px; padding:4px 6px; font-size:13px; }
 }
@@ -83,7 +94,7 @@ html, body {
 #edges path { pointer-events:none; }
 #edges path.edge-hit { pointer-events:stroke; cursor:pointer; }
 .edge { fill:none; stroke:#4a5a70; }
-.edge.sel { stroke:#00e5ff; }
+.edge.sel { stroke:var(--edge-sel); }
 .edge.tmp { stroke:var(--accent-2); stroke-dasharray:4 4; fill:none; stroke-width:1.5; pointer-events:none; }
 
 /* ===== Переключатель языка ===== */

@@ -54,8 +54,21 @@ export function nodeTitle(node: Node): string {
   return "§" + (node.num ?? "?");
 }
 
+function normalizedTextLines(node: Node): string[] {
+  return sanitizeXmlText(node.text || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n");
+}
+
+function titleIsFirstLine(node: Node): boolean {
+  const first = normalizedTextLines(node)[0].trim();
+  return first.length > 0 && first === nodeTitle(node);
+}
+
 export function nodeBody(node: Node): string {
-  return sanitizeXmlText(node.text || "").replace(/\r\n?/g, "\n");
+  const lines = normalizedTextLines(node);
+  if (!titleIsFirstLine(node)) return lines.join("\n");
+  return lines.slice(1).join("\n");
 }
 
 export interface ChapterNode {
@@ -216,16 +229,11 @@ export function renderChapterContent(
   const parts: string[] = [];
   for (const entry of chapter.nodes) {
     const level = Math.min(6, entry.depth + 1);
+    const heading = titleIsFirstLine(entry.node)
+      ? renderInline(entry.title, entry.node.termMarks, resolveLink)
+      : escapeXml(entry.title);
     parts.push(
-      "<h" +
-        level +
-        ' id="' +
-        escapeXml(entry.anchorId) +
-        '">' +
-        escapeXml(entry.title) +
-        "</h" +
-        level +
-        ">",
+      "<h" + level + ' id="' + escapeXml(entry.anchorId) + '">' + heading + "</h" + level + ">",
     );
     const paragraphs = renderParagraphs(entry.node, resolveLink);
     if (paragraphs) parts.push(paragraphs);

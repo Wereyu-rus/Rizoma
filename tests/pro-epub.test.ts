@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Book, Node } from "../src/domain/types";
 import {
   escapeXml,
+  renderBookBodyHtml,
   renderBookHtml,
   renderBookPreviewHtml,
   sanitizeXmlText,
@@ -314,5 +315,98 @@ describe("HTML для печати и превью", () => {
     expect(html).toContain("Глава &lt;1&gt; &amp; начало");
     expect(html).not.toContain("Глава 2");
     expect(html).not.toContain('href="#b-hero"');
+  });
+});
+
+describe("Заголовок как первая строка текста (#25)", () => {
+  function bookWithNode(node: Node): Book {
+    return {
+      id: "book-title",
+      name: "Книга",
+      root: { nodes: { [node.id]: node }, edges: [] },
+      nextNum: 2,
+      status: "progress",
+      pinnedEmojis: [],
+    };
+  }
+
+  function singleNodeBook(partial: Partial<Node> & { text: string }): Book {
+    return bookWithNode(makeNode({ id: "n1", num: 1, ...partial }));
+  }
+
+  function epubChapter(book: Book): string {
+    const epub = buildEpub(book, "ru", new Date("2026-12-27T10:00:00Z"));
+    const entry = parseStoredZip(epub).find((e) => e.name === "OEBPS/text/chapter-001.xhtml");
+    return text(entry!.data);
+  }
+
+  it("одна строка становится только заголовком h1 без лишнего абзаца", () => {
+    const book = singleNodeBook({ text: "Заголовок" });
+    for (const html of [
+      epubChapter(book),
+      renderBookHtml(book),
+      renderBookBodyHtml(book),
+      renderBookPreviewHtml(book),
+    ]) {
+      expect(html).toContain('<h1 id="b-n1">Заголовок</h1>');
+      expect(html).not.toContain("<p>Заголовок</p>");
+    }
+  });
+
+  it("две строки дают h1 и один абзац без повтора заголовка", () => {
+    const book = singleNodeBook({ text: "Заголовок\nТело заметки" });
+    for (const html of [
+      epubChapter(book),
+      renderBookHtml(book),
+      renderBookBodyHtml(book),
+      renderBookPreviewHtml(book),
+    ]) {
+      expect(html).toContain('<h1 id="b-n1">Заголовок</h1>');
+      expect(html).toContain("<p>Тело заметки</p>");
+      expect(html).not.toContain("<p>Заголовок</p>");
+    }
+  });
+
+  it("ссылка термина в заголовке сохраняется как ссылка, а не текст", () => {
+    const target = makeNode({ id: "target", num: 2, text: "Цель", pageTitle: "Цель" });
+    const source = makeNode({
+      id: "source",
+      num: 1,
+      text: "Герой\nОбычный текст",
+      termMarks: [
+        { term: "Герой", targetBookId: "book-title", targetPath: [], targetNodeId: "target" },
+      ],
+    });
+    const book: Book = {
+      id: "book-title",
+      name: "Книга",
+      root: {
+        nodes: { source, target },
+        edges: [],
+      },
+      nextNum: 3,
+      status: "progress",
+      pinnedEmojis: [],
+    };
+    const chapter = epubChapter(book);
+    expect(chapter).toContain(
+      '<h1 id="b-source"><a class="term-mark" href="chapter-002.xhtml#b-target">Герой</a></h1>',
+    );
+    expect(chapter).toContain("<p>Обычный текст</p>");
+    expect(chapter).not.toContain("<p>Герой</p>");
+  });
+
+  it("отличный pageTitle оставляет тело целиком", () => {
+    const book = singleNodeBook({ text: "Первая строка\nВторая строка", pageTitle: "Название" });
+    for (const html of [
+      epubChapter(book),
+      renderBookHtml(book),
+      renderBookBodyHtml(book),
+      renderBookPreviewHtml(book),
+    ]) {
+      expect(html).toContain('<h1 id="b-n1">Название</h1>');
+      expect(html).toContain("<p>Первая строка</p>");
+      expect(html).toContain("<p>Вторая строка</p>");
+    }
   });
 });

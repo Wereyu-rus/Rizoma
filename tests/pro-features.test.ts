@@ -1,12 +1,30 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../src/i18n";
+import { installPro } from "../src/pro";
 import { buildFeatureGridHtml } from "../src/pro/panel";
+import type { App } from "../src/ui/app";
 import { menuExtensions, menuExtensionsFor } from "../src/ui/extensions";
 
 afterEach(() => {
   setLocale("ru", { persist: false });
   menuExtensions.length = 0;
+  vi.unstubAllGlobals();
 });
+
+function stubStorage(): void {
+  const map = new Map<string, string>();
+  vi.stubGlobal("window", {
+    localStorage: {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        map.set(key, value);
+      },
+      removeItem: (key: string) => {
+        map.delete(key);
+      },
+    },
+  });
+}
 
 describe("Сетка возможностей Pro", () => {
   it("рендерит 6 карточек с 6 inline SVG", () => {
@@ -66,5 +84,12 @@ describe("Сетка возможностей Pro", () => {
     expect(menuExtensionsFor("menu").map((e) => e.icon)).toEqual(["🎨"]);
     expect(menuExtensionsFor("page").map((e) => e.icon)).toEqual(["📊", "🔊"]);
     expect(menuExtensionsFor("card").map((e) => e.icon)).toEqual(["🔊"]);
+  });
+
+  it("installPro показывает «Экспорт книги» в главном меню (#29)", async () => {
+    stubStorage();
+    await installPro({} as App);
+    expect(menuExtensionsFor("menu").map((e) => e.icon)).toEqual(["🎨", "📚"]);
+    expect(menuExtensionsFor("page").map((e) => e.icon)).toEqual(["📊", "🔊"]);
   });
 });

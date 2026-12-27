@@ -9,14 +9,14 @@
   background:var(--bg-node-page); border-color:var(--border-node-page);
 }
 .node.sel {
-  outline:2px solid #ffffff;
+  outline:2px solid var(--outline-sel);
   outline-offset:2px;
   box-shadow:0 2px 14px rgba(255,255,255,.25);
 }
 .node.multi-sel {
   outline:2px solid #d4b83a;
   outline-offset:2px;
-  background:#2a2820;
+  background:var(--bg-warn-soft);
 }
 .node.emoji-match {
   outline:2px solid var(--accent);
@@ -32,7 +32,7 @@
 .node[data-color="purple"] { border-color:#a55bd4; }
 .node .grip { height:22px; cursor:grab; border-radius:9px 9px 0 0; background:var(--bg-panel); touch-action:none; display:flex; align-items:center; padding:0 8px; gap:6px; }
 .node .grip:active { cursor:grabbing; }
-.node .grip .page-label { font-size:10px; color:#7ee087; font-weight:600; pointer-events:none; }
+.node .grip .page-label { font-size:10px; color:var(--text-accent); font-weight:600; pointer-events:none; }
 .node textarea {
   display:block; width:100%; border:none; outline:none; resize:none;
   background:transparent; color:var(--text); font:inherit;
@@ -65,7 +65,7 @@ body.select-mode .node textarea { pointer-events:none; }
 .node:focus-within .char-count { opacity:1; }
 .node .badge {
   position:absolute; top:-12px; right:-12px; width:32px; height:32px;
-  border-radius:50%; background:var(--border); color:#9fb0c6;
+  border-radius:50%; background:var(--border); color:var(--text-muted);
   display:flex; align-items:center; justify-content:center;
   font-size:15px; cursor:pointer; border:1px solid #3a4350; opacity:.85;
 }

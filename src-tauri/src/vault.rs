@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tauri_plugin_store::StoreExt;
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -200,6 +200,17 @@ pub fn copy_db_files(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Нативный диалог файлов с родителем-окном на десктопе (чтобы окно
+/// оставалось модальным и не терялось за полноэкранным окном).
+fn file_dialog(app: &AppHandle) -> FileDialogBuilder<tauri::Wry> {
+    let builder = app.dialog().file();
+    #[cfg(desktop)]
+    if let Some(window) = app.get_webview_window("main") {
+        return builder.set_parent(&window);
+    }
+    builder
+}
+
 fn set_vault_path(app: &AppHandle, path: &Path) -> Result<(), String> {
     let store = app.store(STORE_FILE).map_err(|e| e.to_string())?;
     store.set(VAULT_PATH_KEY, path.to_string_lossy().to_string());
@@ -231,9 +242,7 @@ pub async fn choose_vault_folder(app: AppHandle) -> Result<Option<String>, Strin
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        let Some(picked) = app
-            .dialog()
-            .file()
+        let Some(picked) = file_dialog(&app)
             .set_title("Выберите папку хранилища RizomaVault")
             .blocking_pick_folder()
         else {
@@ -306,6 +315,71 @@ pub fn backup_to_vault(vault: &Path, lib_json: &str) -> Result<BackupInfo, Strin
         size: content.len() as u64,
         created_ms: now_ms(),
     })
+}
+
+fn strip_graph_view(graph: &mut Value) {
+    let Some(obj) = graph.as_object_mut() else {
+        return;
+    };
+    obj.remove("view");
+    if let Some(nodes) = obj.get_mut("nodes").and_then(Value::as_object_mut) {
+        for node in nodes.values_mut() {
+            if let Some(child) = node.get_mut("child") {
+                strip_graph_view(child);
+            }
+        }
+    }
+}
+
+/// Отпечаток библиотеки без волатильных полей (позиция просмотра, навигация,
+/// недавние блоки, время правки), чтобы автобэкап не срабатывал на пустые сохранения.
+fn backup_fingerprint(value: &Value) -> Value {
+    let mut fingerprint = value.clone();
+    let Some(obj) = fingerprint.as_object_mut() else {
+        return fingerprint;
+    };
+    for key in ["currentPath", "currentBookId", "recentBlocks", "lastEdited"] {
+        obj.remove(key);
+    }
+    if let Some(books) = obj.get_mut("books").and_then(Value::as_object_mut) {
+        for book in books.values_mut() {
+            if let Some(root) = book.get_mut("root") {
+                strip_graph_view(root);
+            }
+        }
+    }
+    if let Some(archive) = obj.get_mut("archive").and_then(Value::as_array_mut) {
+        for item in archive.iter_mut() {
+            if let Some(fragment) = item.get_mut("fragment") {
+                strip_graph_view(fragment);
+            }
+        }
+    }
+    fingerprint
+}
+
+/// Автобэкап: создать файл, только если содержимое (без волатильных полей)
+/// отличается от новейшей резервной копии или она отсутствует/повреждена.
+pub fn auto_backup_to_vault(vault: &Path, lib_json: &str) -> Result<Option<BackupInfo>, String> {
+    if lib_json.is_empty() {
+        return Err("Нет данных для резервной копии".into());
+    }
+    let value: Value = serde_json::from_str(lib_json).map_err(|e| e.to_string())?;
+    let fingerprint = backup_fingerprint(&value);
+    if let Ok(backups) = list_backups_in(vault) {
+        if let Some(latest) = backups.first() {
+            let stored = fs::read_to_string(to_fs_path(Path::new(&latest.path)))
+                .ok()
+                .and_then(|content| serde_json::from_str::<Value>(&content).ok());
+            if stored
+                .map(|stored| backup_fingerprint(&stored) == fingerprint)
+                .unwrap_or(false)
+            {
+                return Ok(None);
+            }
+        }
+    }
+    backup_to_vault(vault, lib_json).map(Some)
 }
 
 fn backup_vault_inner(app: &AppHandle) -> Result<BackupInfo, String> {
@@ -392,7 +466,13 @@ pub fn auto_backup(app: &AppHandle) {
     if !crate::db::DIRTY.swap(false, Ordering::SeqCst) {
         return;
     }
-    if let Err(e) = backup_vault_inner(app) {
+    let result = (|| -> Result<(), String> {
+        let vault = ensure_vault(app)?;
+        let lib_json = crate::db::load_library_json(app)?;
+        auto_backup_to_vault(&vault, &lib_json)?;
+        Ok(())
+    })();
+    if let Err(e) = result {
         eprintln!("[rizoma] autobackup failed: {e}");
         crate::db::DIRTY.store(true, Ordering::SeqCst);
     }
@@ -500,9 +580,7 @@ pub async fn export_full_library(app: AppHandle) -> Result<Option<String>, Strin
     }
     let library: Value = serde_json::from_str(&lib_json).map_err(|e| e.to_string())?;
     let default_name = format!("rizoma-library-{}.riz", timestamp_local());
-    let Some(picked) = app
-        .dialog()
-        .file()
+    let Some(picked) = file_dialog(&app)
         .set_title("Экспорт всей библиотеки (.riz)")
         .add_filter("Rizoma библиотека", &["riz"])
         .set_directory(to_fs_path(&vault.join(EXPORTS_DIR)))
@@ -520,9 +598,7 @@ pub async fn export_full_library(app: AppHandle) -> Result<Option<String>, Strin
 
 #[tauri::command]
 pub async fn import_full_library(app: AppHandle) -> Result<Option<String>, String> {
-    let Some(picked) = app
-        .dialog()
-        .file()
+    let Some(picked) = file_dialog(&app)
         .set_title("Импорт библиотеки")
         .add_filter("Rizoma библиотека", &["riz"])
         .add_filter("JSON", &["json"])
@@ -873,9 +949,7 @@ pub async fn save_text_file(
         ("Текстовый файл", "txt")
     };
     let vault = ensure_vault(&app)?;
-    let Some(picked) = app
-        .dialog()
-        .file()
+    let Some(picked) = file_dialog(&app)
         .set_title("Сохранить файл")
         .add_filter(filter_name, &[ext])
         .set_directory(to_fs_path(&vault.join(EXPORTS_DIR)))
@@ -898,9 +972,7 @@ pub async fn save_binary_file(
 ) -> Result<Option<String>, String> {
     let (filter_name, ext) = binary_format_spec(&format)?;
     let vault = ensure_vault(&app)?;
-    let Some(picked) = app
-        .dialog()
-        .file()
+    let Some(picked) = file_dialog(&app)
         .set_title("Сохранить файл")
         .add_filter(filter_name, &[ext])
         .set_directory(to_fs_path(&vault.join(EXPORTS_DIR)))

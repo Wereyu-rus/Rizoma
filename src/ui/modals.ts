@@ -9,12 +9,11 @@ import {
   sanitizeFileName,
 } from "../domain/exportText";
 import { findNodeInBook, pathStringFromIds, traverseGraph, viewOrDefault } from "../domain/graph";
-import { genBookId } from "../domain/ids";
 import { SNIPPET_TEMPLATES, START_TEMPLATES, WRITER_PRESETS } from "../domain/templates";
 import type { SnippetId, WriterPresetId } from "../domain/templates";
 import type { Book, BookStatus, Graph, Node as DomainNode, SearchScope } from "../domain/types";
+import { applyBookImport } from "../storage/bookIO";
 import { confirmDialog } from "../storage/dialog";
-import { normalizeLibrary } from "../storage/libraryNormalize";
 import * as vault from "../storage/vault";
 import type { UiContext } from "./context";
 import { $, countWords, el, escapeHtml, getEl, toast } from "./dom";
@@ -1701,95 +1700,22 @@ export class ModalsView {
     };
     reader.onload = () => {
       try {
-        const data = JSON.parse(String(reader.result)) as {
-          format?: string;
-          name?: string;
-          status?: string;
-          nextNum?: number;
-          pinnedEmojis?: unknown;
-          root?: Graph;
-          books?: Record<string, Book>;
-          archive?: unknown;
-          nodes?: Record<string, DomainNode>;
-          edges?: Graph["edges"];
-          view?: { x: number; y: number; z: number };
-        };
-        if (!data || typeof data !== "object") throw new Error(t("io.invalidJson"));
-        if (data.format === "plot-blueprint-book" && data.root && typeof data.root === "object") {
-          const id = genBookId();
-          store.library.books[id] = {
-            id,
-            name: data.name || file.name.replace(/\.json$/, ""),
-            root: data.root,
-            nextNum: data.nextNum || 1,
-            status: BOOK_STATUSES[data.status as BookStatus] ? (data.status as BookStatus) : "progress",
-            pinnedEmojis: Array.isArray(data.pinnedEmojis)
-              ? data.pinnedEmojis.filter((e): e is string => typeof e === "string")
-              : [],
-          };
-          store.library.currentBookId = id;
-          store.path = [];
-          normalizeLibrary(store.library);
-          store.view = viewOrDefault(store.currentBook()?.root.view);
-          this.ctx.panels.setEmojiFilter(null);
-          this.ctx.viewport.applyView();
-          this.ctx.canvas.render();
-          store.scheduleSave();
-          this.ctx.panels.updatePinnedUI();
-          toast(t("io.importedSection"));
-        } else if (data.books && typeof data.books === "object" && !Array.isArray(data.books)) {
-          let count = 0;
-          let firstId: string | null = null;
-          for (const bid of Object.keys(data.books)) {
-            const src = data.books[bid];
-            if (!src || typeof src !== "object") continue;
-            const nid = genBookId();
-            store.library.books[nid] = { ...src, id: nid };
-            if (!BOOK_STATUSES[store.library.books[nid].status]) {
-              store.library.books[nid].status = "progress";
-            }
-            if (!Array.isArray(store.library.books[nid].pinnedEmojis)) {
-              store.library.books[nid].pinnedEmojis = [];
-            }
-            if (!firstId) firstId = nid;
-            count++;
-          }
-          if (count === 0) throw new Error(t("io.noSections"));
-          if (Array.isArray(data.archive)) {
-            store.library.archive = store.library.archive.concat(data.archive as typeof store.library.archive);
-          }
-          normalizeLibrary(store.library);
-          if (firstId) {
-            store.library.currentBookId = firstId;
-            store.path = [];
-          }
-          store.scheduleSave();
-          this.ctx.canvas.render();
-          this.ctx.panels.updatePinnedUI();
-          toast(t("io.importedSections", { count }));
-        } else if (data.nodes && typeof data.nodes === "object" && Array.isArray(data.edges)) {
-          const bid = genBookId();
-          store.library.books[bid] = {
-            id: bid,
-            name: file.name.replace(/\.json$/, "") || t("io.importName"),
-            root: { nodes: data.nodes, edges: data.edges, view: data.view },
-            nextNum: 1,
-            status: "progress",
-            pinnedEmojis: [],
-          };
-          store.library.currentBookId = bid;
-          store.path = [];
-          normalizeLibrary(store.library);
-          store.view = viewOrDefault(store.currentBook()?.root.view);
-          this.ctx.panels.setEmojiFilter(null);
-          this.ctx.viewport.applyView();
-          this.ctx.canvas.render();
-          store.scheduleSave();
-          this.ctx.panels.updatePinnedUI();
-          toast(t("io.imported"));
-        } else {
-          throw new Error(t("io.unknownFormat"));
-        }
+        const result = applyBookImport(
+          store.library,
+          String(reader.result),
+          file.name.replace(/\.json$/i, ""),
+        );
+        store.path = [];
+        store.view = viewOrDefault(store.currentBook()?.root.view);
+        this.ctx.panels.setEmojiFilter(null);
+        this.ctx.viewport.applyView();
+        this.ctx.canvas.render();
+        store.scheduleSave();
+        this.ctx.panels.updatePinnedUI();
+        if (result.kind === "section") toast(t("io.importedSection"));
+        else if (result.kind === "sections") {
+          toast(t("io.importedSections", { count: result.count }));
+        } else toast(t("io.imported"));
       } catch (err) {
         toast(t("io.importError", { message: (err as Error).message || String(err) }), 4000);
       }

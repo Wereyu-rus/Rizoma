@@ -153,13 +153,27 @@ describe("Windows / Cyrillic edge cases in domain & browser adapter", () => {
 
     const imported = await adapter.importBook(exported);
     expect(imported.id).not.toBe("bРус01");
-    expect(imported.root.nodes.nPage.termMarks?.[0].targetNodeId).toBe("n1");
-    expect(imported.root.nodes.nPage.child?.nodes.nChild.text).toBe("Вложенный ↳ блок");
+    const importedPage = Object.values(imported.root.nodes).find(
+      (n) => n.pageTitle === "Заметка героя 🌙",
+    );
+    expect(importedPage).toBeTruthy();
+    const marks = importedPage?.termMarks || [];
+    expect(marks).toHaveLength(1);
+    expect(marks[0].term).toBe("герой");
+    expect(marks[0].targetBookId).toBe(imported.id);
+    const markTarget = Object.values(imported.root.nodes).find(
+      (n) => n.id === marks[0].targetNodeId,
+    );
+    expect(markTarget?.text).toContain("Конфликт в сюжете");
+    const importedChild = Object.values(importedPage?.child?.nodes || {}).find(
+      (n) => n.text === "Вложенный ↳ блок",
+    );
+    expect(importedChild).toBeTruthy();
     const nums = Object.values(imported.root.nodes)
       .map((n) => n.num)
       .sort((a, b) => a - b);
     expect(nums).toEqual([1, 2]);
-    expect(imported.root.nodes.nPage.child?.nodes.nChild.num).toBe(3);
+    expect(importedChild?.num).toBe(3);
   });
 
   it("импортирует legacy {books} и {nodes, edges} с нормализацией и без порчи библиотеки", async () => {
@@ -203,10 +217,18 @@ describe("Windows / Cyrillic edge cases in domain & browser adapter", () => {
     const created = await adapter.importBook(booksPayload);
     expect(created.name).toBe("Импорт «Книга» 🌙");
     expect(created.status).toBe("progress");
-    expect(created.root.nodes.x.num).toBe(1);
-    expect(created.root.nodes.x.w).toBe(240);
+    const importedNode = Object.values(created.root.nodes).find(
+      (n) => n.text === "строка 1\nстрока 2 😀",
+    );
+    expect(importedNode?.num).toBe(1);
+    expect(importedNode?.w).toBe(240);
     expect(lib.currentBookId).toBe(created.id);
     expect(lib.archive).toHaveLength(1);
+    expect(lib.archive[0].id).not.toBe("a1");
+    const archiveNode = Object.values(lib.archive[0].fragment.nodes).find(
+      (n) => n.text === "↳",
+    );
+    expect(archiveNode).toBeTruthy();
 
     const graph = await adapter.importBook(
       JSON.stringify({
@@ -216,7 +238,8 @@ describe("Windows / Cyrillic edge cases in domain & browser adapter", () => {
       }),
     );
     expect(graph.name).toBe("Импорт");
-    expect(graph.root.nodes.g.num).toBe(1);
+    const graphNode = Object.values(graph.root.nodes).find((n) => n.text === "Граф 🐉");
+    expect(graphNode?.num).toBe(1);
     expect(graph.root.view).toEqual({ x: 1, y: 2, z: 1.5 });
   });
 

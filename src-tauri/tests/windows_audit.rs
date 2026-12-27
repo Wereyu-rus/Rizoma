@@ -168,6 +168,91 @@ fn backup_rotation_keeps_latest_25_in_cyrillic_vault() {
 }
 
 #[test]
+fn auto_backup_skips_when_latest_backup_matches_library() {
+    let tmp = TempDir::new("autobackup-same");
+    let vault_dir = tmp.path().join("Хранилище без изменений");
+    vault::ensure_vault_at(&vault_dir).expect("ensure vault");
+    let backups = vault_dir.join("backups");
+    let lib = sample_library();
+    let lib_json = lib.to_string();
+    for i in 1..=25 {
+        let name = format!("rizoma-2026-11-{:02}-120000.riz.json", i);
+        let content = if i == 25 {
+            lib_json.clone()
+        } else {
+            "{}".to_string()
+        };
+        vault::write_utf8_file(&backups.join(name), &content).expect("write backup");
+    }
+    let before: Vec<String> = vault::list_backups_in(&vault_dir)
+        .expect("list")
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
+    for _ in 0..30 {
+        let result = vault::auto_backup_to_vault(&vault_dir, &lib_json).expect("auto backup call");
+        assert!(result.is_none());
+    }
+    let after: Vec<String> = vault::list_backups_in(&vault_dir)
+        .expect("list")
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
+    assert_eq!(after, before);
+    assert_eq!(after.len(), 25);
+}
+
+#[test]
+fn auto_backup_detects_volatile_vs_content_changes_and_corruption() {
+    let tmp = TempDir::new("autobackup-diff");
+    let vault_dir = tmp.path().join("Хранилище с изменениями");
+    vault::ensure_vault_at(&vault_dir).expect("ensure vault");
+    let mut lib = sample_library();
+    lib["books"]["bТест01"]["root"]["nodes"]["n1"]["child"] = json!({
+        "nodes": {},
+        "edges": [],
+        "view": { "x": 0.0, "y": 0.0, "z": 1.0 }
+    });
+    lib["archive"][0]["fragment"]["view"] = json!({ "x": 0.0, "y": 0.0, "z": 1.0 });
+    let first = vault::auto_backup_to_vault(&vault_dir, &lib.to_string()).expect("first");
+    assert!(first.is_some());
+
+    // Меняются только волатильные поля — новый файл не создаётся.
+    lib["currentPath"] = json!(["nPage"]);
+    lib["currentBookId"] = json!("other");
+    lib["recentBlocks"] = json!([{ "nodeId": "n1" }]);
+    lib["lastEdited"] = json!(123456);
+    lib["books"]["bТест01"]["root"]["view"] = json!({ "x": 999.0, "y": 0.0, "z": 2.0 });
+    lib["books"]["bТест01"]["root"]["nodes"]["n1"]["child"]["view"] =
+        json!({ "x": 1.0, "y": 2.0, "z": 3.0 });
+    lib["archive"][0]["fragment"]["view"] = json!({ "x": 4.0, "y": 5.0, "z": 6.0 });
+    assert!(vault::auto_backup_to_vault(&vault_dir, &lib.to_string())
+        .expect("volatile")
+        .is_none());
+
+    // Изменился текст — файл создаётся.
+    lib["books"]["bТест01"]["root"]["nodes"]["n1"]["text"] = json!("Новый текст");
+    assert!(vault::auto_backup_to_vault(&vault_dir, &lib.to_string())
+        .expect("changed")
+        .is_some());
+
+    // Повреждён новейший бэкап — создаётся заново.
+    let newest = vault::list_backups_in(&vault_dir).expect("list").remove(0);
+    vault::write_utf8_file(Path::new(&newest.path), "{ broken").expect("corrupt");
+    assert!(vault::auto_backup_to_vault(&vault_dir, &lib.to_string())
+        .expect("corrupt")
+        .is_some());
+    let latest = vault::list_backups_in(&vault_dir).expect("list").remove(0);
+    let parsed: Value =
+        serde_json::from_str(&vault::read_utf8_file(Path::new(&latest.path)).expect("read"))
+            .expect("parse");
+    assert_eq!(
+        parsed["books"]["bТест01"]["root"]["nodes"]["n1"]["text"],
+        "Новый текст"
+    );
+}
+
+#[test]
 fn full_riz_export_payload_roundtrips_with_nested_marks_and_emoji() {
     let tmp = TempDir::new("riz");
     let lib = sample_library();

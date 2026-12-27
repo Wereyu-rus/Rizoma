@@ -40,7 +40,7 @@
   background:var(--bg-panel); border:1px solid var(--border-strong); border-radius:10px;
   padding:12px; cursor:pointer; text-align:left; color:var(--text);
 }
-.tm-card:hover { border-color:var(--accent); background:#26303c; }
+.tm-card:hover { border-color:var(--accent); background:var(--bg-hover); }
 .tm-card:active { background:var(--bg-hover); }
 .tm-card .tm-icon { font-size:22px; line-height:1; }
 .tm-card .tm-name { font-size:14px; font-weight:600; }
@@ -59,7 +59,7 @@
   background:var(--bg-panel); border:1px solid var(--border-strong); border-radius:10px;
   padding:12px; cursor:pointer; text-align:left; color:var(--text);
 }
-.preset-card:hover { border-color:var(--accent); background:#26303c; }
+.preset-card:hover { border-color:var(--accent); background:var(--bg-hover); }
 .preset-card:active { background:var(--bg-hover); }
 .preset-card .preset-icon { font-size:20px; line-height:1; }
 .preset-card .preset-name { font-size:14px; font-weight:600; }
@@ -162,12 +162,12 @@ body.tools-visible #desktopOnboardingBanner.visible { display:none; }
 #tourTooltip .tour-demo-badge {
   display:inline-flex; align-items:center; justify-content:center;
   width:26px; height:26px; border-radius:50%;
-  background:#1e3320; border:1px solid var(--accent); color:#a5e8ad;
+  background:var(--bg-accent-soft); border:1px solid var(--accent); color:var(--text-accent);
   font-size:14px; font-weight:600;
 }
 #tourTooltip .tour-demo-term {
   background:var(--bg-panel); border:1px solid var(--border-strong); border-radius:10px;
-  padding:10px 12px; margin-bottom:12px; font-size:13px; color:#a5e8ad;
+  padding:10px 12px; margin-bottom:12px; font-size:13px; color:var(--text-accent);
 }
 #tourTooltip .tour-demo-term span { color:var(--text-muted); font-size:12px; }
 

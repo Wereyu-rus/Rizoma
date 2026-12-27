@@ -65,7 +65,7 @@
   background:none; border:none; color:var(--text-muted); cursor:pointer;
   font-size:15px; padding:4px 5px; border-radius:4px;
 }
-.book-item button:active { background:#3a4350; }
+.book-item button:active { background:var(--bg-hover); }
 .book-actions { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
 .archive-item, .recent-item, .nested-match-item, .mark-item {
   background:var(--bg-panel); padding:12px; border-radius:8px; margin-bottom:8px;
@@ -76,7 +76,7 @@
   font-weight:600; margin-bottom:4px; font-size:14px;
 }
 .archive-item .ai-preview, .recent-item .ri-preview, .nested-match-item .ni-preview, .mark-item .mi-preview {
-  font-size:12px; color:#a8b5c5; margin-bottom:6px; line-height:1.4;
+  font-size:12px; color:var(--text-soft); margin-bottom:6px; line-height:1.4;
 }
 .archive-item .ai-origin, .recent-item .ri-origin, .nested-match-item .ni-origin, .mark-item .mi-origin {
   font-size:11px; color:var(--text-dim); margin-bottom:10px;
@@ -87,9 +87,9 @@
   flex:1; padding:6px; border-radius:6px; border:1px solid var(--border-strong);
   background:var(--bg-hover); color:var(--text); cursor:pointer; font-size:12px;
 }
-.archive-item .ai-actions button.restore { border-color:var(--accent); color:#7ee087; }
+.archive-item .ai-actions button.restore { border-color:var(--accent); color:var(--text-accent); }
 .archive-item .ai-actions button.delete, .mark-item .mi-actions button.delete { border-color:#e05252; color:var(--danger-text); }
-.mark-item .mi-actions button.reassign { border-color:var(--accent-2); color:#9fc3ff; }
+.mark-item .mi-actions button.reassign { border-color:var(--accent-2); color:var(--text-link); }
 .search-input {
   width:100%; padding:10px 12px; background:var(--bg);
   border:1px solid var(--border-strong); border-radius:8px; color:var(--text);
@@ -110,11 +110,11 @@
   background:none; border:none; color:#5a6779; cursor:pointer;
   font-size:13px; padding:2px 4px; line-height:1;
 }
-.emoji-chip .pin-btn.pinned { color:#d4b83a; }
-.emoji-chip.active { background:#1e3320; border-color:var(--accent); color:#d7f5db; }
+.emoji-chip .pin-btn.pinned { color:var(--text-warn); }
+.emoji-chip.active { background:var(--bg-accent-soft); border-color:var(--accent); color:var(--text-accent-soft); }
 .search-highlight-btn {
   width:100%; padding:8px; margin-bottom:12px; border-radius:8px;
-  background:#1e3320; border:1px solid var(--accent); color:#d7f5db;
+  background:var(--bg-accent-soft); border:1px solid var(--accent); color:var(--text-accent-soft);
   cursor:pointer; font-size:13px; font-weight:500;
 }
 .search-result, .link-target-item {
@@ -133,7 +133,7 @@ mark { background:var(--accent); color:var(--bg); padding:0 2px; border-radius:2
   padding:12px; border-radius:8px; background:var(--bg-panel);
   margin-bottom:6px; cursor:pointer; font-size:14px;
 }
-.menu-item.continue-item { background:#1e3320; border:1px solid var(--accent); }
+.menu-item.continue-item { background:var(--bg-accent-soft); border:1px solid var(--accent); }
 .menu-item .mi-icon { font-size:18px; width:24px; text-align:center; }
 .menu-item .mi-label { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .menu-item .mi-arrow { color:var(--text-dim); }
@@ -183,7 +183,7 @@ mark { background:var(--accent); color:var(--bg); padding:0 2px; border-radius:2
   background:var(--bg-panel); border:1px solid var(--border-strong); color:var(--text-muted);
   border-radius:999px; padding:5px 10px; font-size:12px; cursor:pointer;
 }
-.h-tab.active { background:#1e3320; border-color:var(--accent); color:#d7f5db; }
+.h-tab.active { background:var(--bg-accent-soft); border-color:var(--accent); color:var(--text-accent-soft); }
 .h-acc {
   background:var(--bg-panel); border:1px solid var(--border-strong);
   border-radius:10px; margin-bottom:8px; overflow:hidden;
@@ -198,7 +198,7 @@ mark { background:var(--accent); color:var(--bg); padding:0 2px; border-radius:2
 .h-acc.open .h-acc-head .h-arrow { transform:rotate(90deg); }
 .h-acc-body {
   display:none; padding:0 12px 10px;
-  border-top:1px solid #2c3440;
+  border-top:1px solid var(--border);
 }
 .h-acc.open .h-acc-body { display:block; }
 .h-item {

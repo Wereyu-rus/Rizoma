@@ -102,7 +102,6 @@ export async function installPro(app: App): Promise<void> {
     icon: "📚",
     label: () => tPro("menu.export"),
     open: () => openExportPanel(toolDeps),
-    inMenu: false,
   });
   menuExtensions.push({
     icon: "📊",

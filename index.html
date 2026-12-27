@@ -9,13 +9,13 @@
 <style>
   html, body, #app {
     margin:0; padding:0; width:100%; height:100%; overflow:hidden;
-    background:#181a1f; color:#d7dce2;
+    background:var(--bg,#181a1f); color:var(--text,#d7dce2);
   }
   .hidden { display:none !important; }
   #multiSelectBar, #multiTools, #blockTools, #modalOverlay, #pageMode,
   #pageSheet, #templateOverlay, #desktopOnboardingBanner, #tourOverlay,
   #tourSpotlight, #iconPicker, #edgePopup, #pinnedPopup, #emojiFilterPill,
-  #selBox, #toast, #pageSelectionBar, #pageMarkedView, #pagePageControls,
+  #selBox, #pageSelectionBar, #pageMarkedView, #pagePageControls,
   #emptyHint, #fileInput { display:none; }
 </style>
 </head>
@@ -72,7 +72,7 @@
   <button class="tool" id="btnMultiArchive" data-i18n="multiTools.archive" style="padding:8px 14px;font-size:14px;height:auto">📦 В архив</button>
   <button class="tool" id="btnMultiCopy" data-i18n="multiTools.copy" style="padding:8px 14px;font-size:14px;height:auto">📋 Копировать</button>
   <button class="tool" id="btnMultiDelete" data-i18n="multiTools.delete" style="padding:8px 14px;font-size:14px;height:auto">🗑 Удалить</button>
-  <button class="tool" id="btnMultiCancel" data-i18n="multiTools.cancel" style="padding:8px 14px;font-size:14px;height:auto;background:#3a1515;border-color:#6a2a2a;color:#ffb0b0">Снять выделение</button>
+  <button class="tool" id="btnMultiCancel" data-i18n="multiTools.cancel" style="padding:8px 14px;font-size:14px;height:auto;background:var(--bg-danger-soft);border-color:#6a2a2a;color:var(--danger-text-soft)">Снять выделение</button>
 </div>
 
 <div id="iconPicker">

@@ -218,3 +218,28 @@
   - Pro: `src/pro/{appearance,tts,panel,index,i18n}.ts`, `src/pro/pro.css`, `public/fonts/*`.
   - Тесты: `tests/selection.test.ts` + обновлённые `tests/{novel-template,templates,pro-appearance,pro-tts,pro-features}.test.ts`.
   - Документация: ADR-0012 в `docs/DECISIONS.md`.
+
+### Task 13: Исправления #25–#30 (экспорт, темы, `<select>`, автобэкап, диалоги, меню)
+- **Статус:** Done
+- **Цель:** Убрать дублирование заголовка в экспорте, сделать цвета тем контрастными и осознанными, починить `<select>` в тёмных темах, исключить пустые автобэкапы, привязать файловые диалоги к окну и вернуть «Экспорт книги» в главное меню.
+- **Шаги:**
+  1. `bookHtml.ts`: `titleIsFirstLine`/`nodeBody` не повторяют первую строку как заголовок; заголовок рендерится через `renderInline`, чтобы сохранить ссылки-термины.
+  2. Токены `--bg-accent-soft`, `--text-accent-soft`, `--text-accent`, `--bg-warn-soft`, `--text-warn`, `--bg-danger-soft`, `--text-link`, `--outline-sel`, `--edge-sel` во всех 6 темах и `:root`; замена жёстких цветов в CSS и `index.html`.
+  3. `color-scheme` для тёмных/светлых тем и единые стили `<select>`/`option`/`optgroup`.
+  4. `backup_fingerprint` + `auto_backup_to_vault` в `vault.rs`: автобэкап пропускает совпадающий снимок без волатильных полей.
+  5. `file_dialog` с `set_parent` для всех пяти нативных диалогов.
+  6. Удалён `inMenu:false` у пункта «Экспорт книги».
+- **Критерии:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` — зелёные.
+- **Результат:**
+  - Экспорт: `src/pro/export/bookHtml.ts`, тесты в `tests/pro-epub.test.ts`.
+  - Темы: `src/pro/appearance.ts`, `src/pro/pro.css`, `src/ui/styles/*.css`, `index.html`, тесты в `tests/pro-appearance.test.ts`.
+  - Rust: `src-tauri/src/vault.rs`, тесты в `src-tauri/tests/windows_audit.rs`.
+  - Меню: `src/pro/index.ts`, тест в `tests/pro-features.test.ts`.
+
+---
+
+## Ближайшие фиксы / UX-полировка
+
+- [ ] **Баг вёрстки при изменении размера узла (ПК и телефон):**
+  - При уменьшении высоты карточки узла текст вылезает за нижнюю границу блока, а боковые кнопки управления (`↳` и кнопка действий справа) наезжают друг на друга и выходят за рамку узла.
+  - Ограничить минимальную высоту узла при ресайзе (или подстраивать `min-height` под высоту текста и кнопок), добавить корректное обрезание/переполнение текста (`overflow: hidden` / `text-overflow`) и адаптировать позиционирование/размер боковых кнопок при малой высоте карточки.
