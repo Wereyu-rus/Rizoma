@@ -1,4 +1,4 @@
-# Rizoma 1.0.2
+# Rizoma 1.1.0
 
 [English](#english) | [Русский](#русский)
 
@@ -10,12 +10,12 @@
 
 **Stack:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). The UI is built with Vanilla TS/CSS and no UI frameworks.
 
-### What's new in 1.0.2
+### What's new in 1.1.0
 
-- **Two languages (`English` / `Русский`):** system language is detected automatically on first launch, the language can be switched manually in the interface, and the i18n layer is extensible for future locales.
-- **Adaptive onboarding:** an interactive step-by-step spotlight tour for smartphones and a starter welcome guide for desktop.
-- **Two-level templates:** starter projects (Blank sheet, Book / Screenplay, Personal diary and notes) plus insertable writing and everyday snippets directly into the current section.
-- **Improved search:** search by block number `#N` and text, tuned for large libraries (verified on 1,500+ nodes).
+- **`°` term button:** selecting a word in a note shows the `° Link` button (examples: `Идея°`, `Герой°`); linked terms stay highlighted and `↩` returns to the note.
+- **Novel template:** a new ready-made «Novel» section with characters, world/locations, main plot line and chapters/scenes nested up to four levels.
+- **Pro (optional):** appearance themes/fonts/note size with try-before-activate, offline ECDSA license key, and book export to **EPUB 3** or **Print / PDF**.
+- **Book export:** EPUB 3 (a chapter XHTML per root block, nested navigation, term marks as links) and printing via the system print dialog; without Pro, a preview of the first chapter is shown in a sandboxed iframe. PDF printing is hidden on mobile in favour of EPUB.
 
 ### Features
 
@@ -26,6 +26,7 @@
 - **Templates and snippets:** start with a ready-made project or insert writing/everyday snippets into an existing section without overlapping existing notes.
 - **Archive `.riz`:** save graph fragments as self-contained JSON files and restore them later, including on another device.
 - **Vault:** `RizomaVault/` storage folder with automatic backups (up to 25 copies), rotation, and section/note export to `.txt`/`.md`.
+- **Book export (Pro):** `☰ → Book export` builds an EPUB 3 file or opens the print / PDF dialog; without Pro you can preview the first chapter.
 
 ### Installation
 
@@ -170,12 +171,12 @@ Licensed under the [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.
 
 **Стек:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). Интерфейс — Vanilla TS/CSS, без фреймворков.
 
-### Что нового в 1.0.2
+### Что нового в 1.1.0
 
-- **Два языка (`English` / `Русский`):** язык системы определяется автоматически при первом запуске, его можно переключить вручную в интерфейсе, а слой i18n готов к добавлению новых локалей.
-- **Адаптивное обучение:** интерактивный пошаговый spotlight-тур для смартфонов и стартовый приветственный гид для ПК.
-- **Двухуровневые шаблоны:** стартовые проекты («Пустой лист», «Книга / Сценарий», «Личный дневник и заметки») плюс вставка писательских и повседневных заготовок прямо в текущий раздел.
-- **Улучшенный поиск:** поиск по номеру блока `#N` и тексту, доработанный для больших баз (проверено на 1 500+ узлах).
+- **Кнопка `°` для терминов:** при выделении слова в заметке появляется кнопка `° Связать` (примеры: `Идея°`, `Герой°`); связанный термин подсвечивается, а `↩` возвращает к заметке.
+- **Шаблон «Роман»:** готовый раздел с персонажами, миром и локациями, основной сюжетной линией и главами/сценами с вложенностью до четырёх уровней.
+- **Pro (необязательно):** темы/шрифты/размер заметок с примеркой до активации, офлайн-ключ ECDSA и экспорт книги в **EPUB 3** или **Печать / PDF**.
+- **Экспорт книги:** EPUB 3 (XHTML на каждый корневой блок, вложенная навигация, метки-термины как ссылки) и печать через системный диалог; без Pro показывается превью первой главы в песочнице `<iframe sandbox srcdoc>`. На мобильных печать PDF скрыта в пользу EPUB.
 
 ### Что это
 
@@ -186,6 +187,7 @@ Licensed under the [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.
 - **Шаблоны и заготовки:** начните с готового проекта или вставьте писательскую/повседневную заготовку в текущий раздел без перекрытия существующих заметок.
 - **Архив `.riz`:** сохраняйте фрагменты графа в самодостаточные JSON-файлы и возвращайте их обратно, в том числе на другом устройстве.
 - **Vault:** папка хранилища `RizomaVault/` с автоматическими резервными копиями (до 25 копий), ротацией и экспортом разделов и заметок в `.txt`/`.md`.
+- **Экспорт книги (Pro):** `☰ → Экспорт книги` собирает EPUB 3 или открывает диалог печати/PDF; без Pro доступно превью первой главы.
 
 ### Установка и запуск
 

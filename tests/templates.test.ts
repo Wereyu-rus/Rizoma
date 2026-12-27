@@ -59,12 +59,13 @@ function allText(all: Node[]): string {
 }
 
 describe("Общие стартовые шаблоны", () => {
-  it("START_TEMPLATES содержит только 3 цельных стартовых проекта", () => {
-    expect(START_TEMPLATES.map((t) => t.id)).toEqual(["empty", "writer_book", "diary"]);
+  it("START_TEMPLATES содержит 4 стартовых проекта", () => {
+    expect(START_TEMPLATES.map((t) => t.id)).toEqual(["empty", "writer_book", "diary", "novel"]);
     expect(START_TEMPLATES.map((t) => t.name)).toEqual([
       "Пустой лист",
       "Книга / Сценарий",
       "Личный дневник и заметки",
+      "Роман",
     ]);
     for (const meta of START_TEMPLATES) {
       expect(meta.name.length).toBeGreaterThan(0);
@@ -118,6 +119,13 @@ describe("Общие стартовые шаблоны", () => {
         expect(hay).toContain("Локации и мир");
         expect(hay).toContain("Сюжетная арка");
         expect(hay).toContain("Глава 1 / Сцена");
+      } else if (meta.id === "novel") {
+        expect(book.name).toBe("Роман");
+        expect(hay).toContain("Логлайн и идея книги");
+        expect(hay).toContain("Персонажи");
+        expect(hay).toContain("Мир и локации");
+        expect(hay).toContain("Сюжетная линия");
+        expect(hay).toContain("Главы и сцены");
       }
     });
   }

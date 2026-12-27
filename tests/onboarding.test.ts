@@ -118,8 +118,10 @@ describe("Состояние spotlight-тура", () => {
     expect(MOBILE_TOUR_STEPS[2].target).toBe('[data-tour="badge-child"]');
     expect(MOBILE_TOUR_STEPS[2].text).toContain("↳");
     expect(MOBILE_TOUR_STEPS[3].target).toBe('[data-tour="crumbs"]');
-    expect(MOBILE_TOUR_STEPS[4].text).toContain("°Идея");
-    expect(MOBILE_TOUR_STEPS[4].text).toContain("°Герой");
+    expect(MOBILE_TOUR_STEPS[4].text).toContain("Идея°");
+    expect(MOBILE_TOUR_STEPS[4].text).toContain("Герой°");
+    expect(MOBILE_TOUR_STEPS[4].text).toContain("выдели");
+    expect(MOBILE_TOUR_STEPS[4].text).toContain("удерживай");
     expect(MOBILE_TOUR_STEPS.filter((s) => s.target === null)).toHaveLength(2);
   });
 

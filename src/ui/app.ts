@@ -2,6 +2,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { subscribeLocale, t } from "../i18n";
 import { Store } from "../state/store";
+import { confirmDialog } from "../storage/dialog";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
 import * as vault from "../storage/vault";
 import { CanvasView } from "./canvas";
@@ -56,6 +57,7 @@ export class App {
     this.canvas.render();
     this.panels.updateToolsBar();
     this.panels.updateMultiTools();
+    this.panels.refreshCardExtensions();
     this.panels.updateEmojiFilterPill();
     this.panels.updatePinnedUI();
     this.panels.updatePasteBtn();
@@ -160,9 +162,9 @@ export class App {
     } else if (newNodes.length > 1) {
       // render() сбрасывает выделение, поэтому помечаем вставленные узлы после него.
       store.isSelectMode = true;
-      $("btnSelectMode").classList.add("active");
       store.selectedNodes.clear();
       newNodes.forEach((n) => store.selectedNodes.add(n.id));
+      this.canvas.syncSelectModeUi();
       this.canvas.applyMultiSelectionClasses();
       this.panels.updateMultiTools();
     }
@@ -175,8 +177,6 @@ export class App {
     const title = this.store.archiveSelection();
     if (!title) return;
     this.canvas.render();
-    this.panels.updateMultiTools();
-    $("btnSelectMode").classList.remove("active");
     toast(t("app.archived", { title }));
   }
 
@@ -186,6 +186,18 @@ export class App {
     store.deleteNode(store.selected);
     this.canvas.render();
     toast(t("app.deleted"));
+  }
+
+  private async deleteSelectedNodes(): Promise<void> {
+    const store = this.store;
+    const ids = Array.from(store.selectedNodes);
+    if (ids.length === 0) return;
+    const ok = await confirmDialog(t("app.confirmDeleteSelected", { count: ids.length }));
+    if (!ok) return;
+    const count = store.deleteNodes(ids);
+    if (count === 0) return;
+    this.canvas.render();
+    toast(t("app.deletedCount", { count }));
   }
 
   // ===== Разводка верхней панели и глобальных событий =====
@@ -205,7 +217,8 @@ export class App {
     });
     $("btnMultiArchive").addEventListener("click", () => this.archiveSelection());
     $("btnMultiCopy").addEventListener("click", () => this.copySelection());
-    $("btnMultiCancel").addEventListener("click", () => this.canvas.toggleSelectMode());
+    $("btnMultiDelete").addEventListener("click", () => void this.deleteSelectedNodes());
+    $("btnMultiCancel").addEventListener("click", () => this.canvas.clearMultiSelection());
     $("btnReturnPage").addEventListener("click", () => this.page.returnToPage());
 
     $("btnPinned").addEventListener("click", (e) => {
@@ -272,6 +285,9 @@ export class App {
           this.canvas.edgeEls.delete(edge);
           this.canvas.deselectEdge();
           toast(t("app.lineDeleted"));
+        } else if (store.isSelectMode && store.selectedNodes.size > 0) {
+          e.preventDefault();
+          void this.deleteSelectedNodes();
         } else if (store.selected) {
           e.preventDefault();
           this.deleteSelectedNode();

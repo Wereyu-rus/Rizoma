@@ -15,6 +15,8 @@ export const ru = {
   "app.pasted": "📋 Вставлено",
   "app.archived": "📦 Отправлено в архив: {title}",
   "app.deleted": "Удалено",
+  "app.deletedCount": "Удалено блоков: {count}",
+  "app.confirmDeleteSelected": "Удалить выбранные блоки: {count}?",
   "app.filterReset": "Фильтр сброшен",
   "app.lineDeleted": "Линия удалена",
   "common.reset": "Сбросить",
@@ -54,7 +56,8 @@ export const ru = {
   "multiTools.selected": "Выбрано: {count}",
   "multiTools.archive": "📦 В архив",
   "multiTools.copy": "📋 Копировать",
-  "multiTools.cancel": "❌ Отмена",
+  "multiTools.delete": "🗑 Удалить",
+  "multiTools.cancel": "Снять выделение",
 
   "iconPicker.placeholder": "Свой эмодзи...",
   "iconPicker.hint": "На ПК: Win + . (Windows) или Ctrl+Cmd+Space (macOS), затем вставь сюда",
@@ -73,7 +76,7 @@ export const ru = {
   "page.next": "Вперёд ›",
   "page.scrollUp": "Наверх",
   "page.scrollDown": "Вниз",
-  "page.link": "🔗 Связать",
+  "page.link": "° Связать",
   "page.menuTitle": "Меню редактора",
   "page.sheetClose": "Закрыть меню",
   "page.selectionPlaceholder": "«...»",
@@ -86,6 +89,8 @@ export const ru = {
   "template.close": "Закрыть",
   "template.heading": "🌱 С чего начать?",
   "template.subtitle": "Выбери стартовый шаблон — создадим раздел с готовыми блоками, связями и подсказками внутри.",
+  "template.confirmReplace":
+    "Заменить текущую библиотеку выбранным шаблоном? Все текущие разделы будут удалены.",
 
   "welcome.aria": "Добро пожаловать в Rizoma",
   "welcome.banner":
@@ -269,7 +274,7 @@ export const ru = {
 
   // ===== Список меток =====
   "marksList.title": "🏷 Метки в заметке",
-  "marksList.empty": "Меток пока нет. Выдели слово в тексте и нажми «🔗 Связать».",
+  "marksList.empty": "Меток пока нет. Выдели слово в тексте и нажми «° Связать».",
   "marksList.targetDeleted": "цель удалена",
   "marksList.go": "Перейти",
   "marksList.reassign": "Переназначить",
@@ -304,8 +309,9 @@ export const ru = {
   "help.basics.qs.2.text": "Войти внутрь блока — <b>вложенность</b> (матрёшка).",
   "help.basics.qs.3.badge": "📄",
   "help.basics.qs.3.text": "Сделать блок <b>заметкой/текстом</b>; <b>⤢</b> — открыть полноэкранный редактор.",
-  "help.basics.qs.4.badge": "🔗",
-  "help.basics.qs.4.text": "Внутри редактора выдели слово → <b>Связать</b> с нужным блоком.",
+  "help.basics.qs.4.badge": "°",
+  "help.basics.qs.4.text":
+    "Внутри редактора выдели слово → нажми <b>° Связать</b> и выбери нужный блок.",
   "help.basics.qs.5.badge": "🔍",
   "help.basics.qs.5.text": "Поиск по ветке, разделу, номеру (#42) и эмодзи-меткам.",
 
@@ -371,7 +377,7 @@ export const ru = {
   "help.manuscript.marks.title": "Метки-термины и переходы",
   "help.manuscript.marks.0.badge": "выдели",
   "help.manuscript.marks.0.text":
-    "В редакторе выдели слово или фразу — появится плавающая кнопка <b>🔗 Связать</b> (или через меню ≡ → «Связать»).",
+    "В редакторе выдели слово или фразу — появится плавающая кнопка <b>° Связать</b> (или через меню ≡ → «Связать»).",
   "help.manuscript.marks.1.badge": "выбор",
   "help.manuscript.marks.1.text":
     "Откроется список всех блоков, где встречается это слово/фраза (с поиском и опцией «во всех разделах»). Выбери нужный блок или нажми «+ Создать новый блок».",
@@ -488,10 +494,10 @@ export const ru = {
   "tour.step.crumbs.text": "Нажмите сюда, чтобы вернуться на уровень выше, когда вы находитесь внутри карточки.",
   "tour.step.terms.title": "Метки-термины °",
   "tour.step.terms.text":
-    "Поставьте значок ° перед важным словом, например °Идея или °Герой, чтобы связать похожие мысли и мгновенно переходить к ним.",
+    "Открой заметку и выдели слово (на смартфоне удерживай на нём палец, как для копирования), затем нажми появившуюся кнопку °. Например: Идея° или Герой°.",
   "tour.stepIndicator": "Шаг {current} из {total}",
   "tour.demoCard": "Карточка",
-  "tour.demoTerm": "°Идея → <span>переход к связанной мысли</span>",
+  "tour.demoTerm": "Идея° → <span>переход к связанной мысли</span>",
   "tour.start": "Пройти показ (30 сек)",
   "tour.chooseTemplate": "Выбрать шаблон",
   "tour.closeSkip": "Закрыть / Пропустить",
@@ -509,6 +515,9 @@ export const ru = {
   "tpl.start.writer_book.description": "Готовый проект писателя: персонажи, локации, сюжетная арка и сцена.",
   "tpl.start.diary.name": "Личный дневник и заметки",
   "tpl.start.diary.description": "Записи по темам, настроение и планы на будущее.",
+  "tpl.start.novel.name": "Роман",
+  "tpl.start.novel.description":
+    "Глубокий каркас романа: персонажи, мир, сюжетная линия и главы со сценами.",
 
   "tpl.empty.sectionName": "Новый раздел",
 
@@ -521,7 +530,7 @@ export const ru = {
   "tpl.story.resolution": "Развязка — чем завершается история?",
   "tpl.story.notesTitle": "Заметки",
   "tpl.story.notesText":
-    "Выдели слово «Протагонист» или «Конфликт» в этом тексте и нажми 🔗 Связать — так работают метки-термины (°).",
+    "Выдели слово «Протагонист» или «Конфликт» в этом тексте и нажми «° Связать» — так работают метки-термины (°).",
   "tpl.story.term.hero": "Протагонист",
   "tpl.story.term.conflict": "Конфликт",
 
@@ -533,7 +542,7 @@ export const ru = {
   "tpl.knowledge.c3": "Понятие 3 — определение и суть.",
   "tpl.knowledge.topicTitle": "Тема",
   "tpl.knowledge.topicText":
-    "Назови область знаний и свяжи ключевые термины «Понятие 1» и «Понятие 2» через 🔗 — появятся метки (°).",
+    "Назови область знаний: выдели термин «Понятие 1» или «Понятие 2» и нажми «° Связать» — появятся метки (°).",
   "tpl.knowledge.term.c1": "Понятие 1",
   "tpl.knowledge.term.c2": "Понятие 2",
 
@@ -545,7 +554,7 @@ export const ru = {
   "tpl.summary.questions": "Вопросы — что осталось непонятным?",
   "tpl.summary.topicTitle": "Тема конспекта",
   "tpl.summary.topicText":
-    "О чём материал? Свяжи термины «Тезис 1» и «Тезис 2» через 🔗 — появятся метки (°).",
+    "О чём материал? Выдели термин «Тезис 1» или «Тезис 2» и нажми «° Связать» — появятся метки (°).",
   "tpl.summary.term.t1": "Тезис 1",
   "tpl.summary.term.t2": "Тезис 2",
 
@@ -559,7 +568,7 @@ export const ru = {
   "tpl.daily.urgent": "Важное — не забыть срочные дела!",
   "tpl.daily.notesTitle": "Важные заметки",
   "tpl.daily.notesText":
-    "Запиши главное на сегодня. Свяжи термин «Дом» или «Покупки» через 🔗 — появятся метки (°).",
+    "Запиши главное на сегодня. Выдели термин «Дом» или «Покупки» и нажми «° Связать» — появятся метки (°).",
   "tpl.daily.term.home": "Дом",
   "tpl.daily.term.shopping": "Покупки",
   "tpl.daily.term.urgent": "Важное",
@@ -572,7 +581,7 @@ export const ru = {
   "tpl.diary.plans": "Планы — что хочется попробовать?",
   "tpl.diary.todayTitle": "Сегодняшний день",
   "tpl.diary.todayText":
-    "Опиши, что произошло сегодня. Свяжи термин «Настроение» или «Мысли» через 🔗 — появятся метки (°).",
+    "Опиши, что произошло сегодня. Выдели термин «Настроение» или «Мысли» и нажми «° Связать» — появятся метки (°).",
   "tpl.diary.term.mood": "Настроение",
   "tpl.diary.term.thoughts": "Мысли",
 
@@ -586,7 +595,7 @@ export const ru = {
   "tpl.project.measurements": "Замеры — размеры комнат и стен.",
   "tpl.project.expensesTitle": "Расходы и расчёты",
   "tpl.project.expensesText":
-    "Считай бюджет: материалы + работы. Свяжи термин «Материалы» или «Замеры» через 🔗 — метки (°) приведут к нужным блокам.",
+    "Считай бюджет: материалы + работы. Выдели термин «Материалы» или «Замеры» и нажми «° Связать» — метки (°) приведут к нужным блокам.",
   "tpl.project.term.materials": "Материалы",
   "tpl.project.term.measurements": "Замеры",
 
@@ -598,9 +607,87 @@ export const ru = {
   "tpl.study.questions": "Вопросы — что осталось непонятным?",
   "tpl.study.topicTitle": "Предмет / тема",
   "tpl.study.topicText":
-    "Запиши тему занятия. Свяжи термин «Термин» или «Конспект» через 🔗 — появятся метки (°).",
+    "Запиши тему занятия. Выдели термин «Термин» или «Конспект» и нажми «° Связать» — появятся метки (°).",
   "tpl.study.term.term": "Термин",
   "tpl.study.term.notes": "Конспект",
+
+  // ===== Шаблон «Роман» =====
+  "tpl.novel.bookName": "Роман",
+  "tpl.novel.logline.title": "Логлайн и идея книги",
+  "tpl.novel.logline.text":
+    "О чём книга? Протагонист — кто он и чего хочет? Антагонист — кто мешает? Ключевой мир — где всё происходит и какие там правила?",
+
+  "tpl.novel.section.characters": "Персонажи",
+  "tpl.novel.section.world": "Мир и локации",
+  "tpl.novel.section.plot": "Сюжетная линия",
+  "tpl.novel.section.chapters": "Главы и сцены",
+
+  "tpl.novel.characters.main": "Главные герои",
+  "tpl.novel.characters.hero": "Герой",
+  "tpl.novel.characters.goal":
+    "Цель и мотивация\nЧего герой хочет больше\nвсего? Что он потеряет,\nесли не добьётся?",
+  "tpl.novel.characters.flaw":
+    "Внутренний изъян / Ложь\nВо что герой верит\nошибочно? Что мешает\nему меняться?",
+  "tpl.novel.characters.arc":
+    "Дуга изменения\nКак герой меняется\nот начала к финалу?\nЧто он осознаёт?",
+  "tpl.novel.characters.relations":
+    "Связи и конфликты\nКто помогает, а кто\nмешает? За что герой\nдержится и с кем спорит?",
+  "tpl.novel.characters.secondary": "Второстепенные",
+  "tpl.novel.characters.mentor": "Наставник",
+  "tpl.novel.characters.mentor.role":
+    "Роль и функция\nЧему наставник учит?\nКакую правду он\nоткрывает герою?",
+  "tpl.novel.characters.mentor.method":
+    "Опыт и метод\nКакой у него путь?\nЧто он знает такого,\nчего не знает герой?",
+  "tpl.novel.characters.mentor.weakness":
+    "Слабости и тайны\nГде наставник ошибается?\nЧто он скрывает?",
+  "tpl.novel.characters.mentor.bond":
+    "Связи с героем\nПочему герой доверяет\nему? Где их взгляды\nрасходятся?",
+  "tpl.novel.characters.antagonists": "Антагонисты",
+  "tpl.novel.characters.antagonist": "Антагонист",
+  "tpl.novel.characters.antagonist.goal":
+    "Цель и мотивация\nЧего он хочет добиться\nлюбой ценой? Что делает\nего опасным?",
+  "tpl.novel.characters.methods":
+    "Методы и средства\nНа что он готов ради\nцели? Где его власть\nи его союзники?",
+  "tpl.novel.characters.weakness":
+    "Слабость / изъян\nЧто он скрывает даже\nот себя? Какая гордость\nгубит его?",
+  "tpl.novel.characters.opposition":
+    "Противостояние герою\nКак их цели сталкиваются?\nПочему он мешает\nгерою?",
+
+  "tpl.novel.world.locations": "Ключевые локации",
+  "tpl.novel.world.location": "Локация",
+  "tpl.novel.world.atmosphere":
+    "Атмосфера и детали\nКак здесь пахнет, звучит\nи выглядит? Что видит\nгерой первым?",
+  "tpl.novel.world.rules":
+    "Правила мира\nЧто здесь работает\nиначе? Какие законы\nнельзя нарушать?",
+  "tpl.novel.world.tension":
+    "Точки напряжения\nГде здесь опасно?\nКто за что борется\nв этом месте?",
+
+  "tpl.novel.plot.setup":
+    "Завязка\nЧто нарушает привычный\nпорядок? Какое событие\nзапускает историю?",
+  "tpl.novel.plot.turn1":
+    "Поворотный пункт I\nЧто меняет план героя?\nКакое решение он\nпринимает?",
+  "tpl.novel.plot.midpoint":
+    "Середина / Зеркало\nЧто герой понимает о себе?\nКак меняется ставка?",
+  "tpl.novel.plot.climax":
+    "Кульминация\nСамая острая точка выбора.\nНа что герой готов\nради цели?",
+  "tpl.novel.plot.resolution":
+    "Развязка\nК чему пришла история?\nЧто изменилось в герое\nи мире?",
+
+  "tpl.novel.chapters.chapter1": "Глава 1",
+  "tpl.novel.chapters.scene": "Сцена",
+  "tpl.novel.chapters.goal": "Цель\nЧто герой хочет\nизменить в сцене?",
+  "tpl.novel.chapters.obstacle": "Препятствие\nЧто мешает герою\nдостичь цели?",
+  "tpl.novel.chapters.outcome": "Исход\nЧем сцена заканчивается?\nЧто меняется?",
+  "tpl.novel.chapters.draftTitle": "Черновик",
+  "tpl.novel.chapters.draftText":
+    "Черновик сцены: Герой идёт к цели, но на пути возникает препятствие. Локация задаёт атмосферу, а Завязка ведёт историю к первому повороту.",
+
+  "tpl.novel.term.protagonist": "Протагонист",
+  "tpl.novel.term.antagonist": "Антагонист",
+  "tpl.novel.term.keyWorld": "Ключевой мир",
+  "tpl.novel.term.hero": "Герой",
+  "tpl.novel.term.location": "Локация",
+  "tpl.novel.term.setup": "Завязка",
 
   // ===== Писательские пресеты =====
   "preset.character.name": "Персонаж",
@@ -627,7 +714,7 @@ export const ru = {
   "preset.scene.participants": "Участники — кто здесь действует?",
   "preset.scene.draftTitle": "Черновик текста",
   "preset.scene.draftText":
-    "Пиши сцену здесь. Свяжи термин «Цель сцены» или «Конфликт» через 🔗 — появятся метки (°).",
+    "Пиши сцену здесь. Выдели термин «Цель сцены» или «Конфликт» и нажми «° Связать» — появятся метки (°).",
   "preset.scene.term.goal": "Цель сцены",
   "preset.scene.term.conflict": "Конфликт",
 
@@ -649,7 +736,7 @@ export const ru = {
   "snippet.shopping.budget": "Бюджет — примерная сумма покупок.",
   "snippet.shopping.listTitle": "Список покупок",
   "snippet.shopping.listText":
-    "Составь список и отмечай купленное. Свяжи термин «Продукты» или «Бытовое» через 🔗 — появятся метки (°).",
+    "Составь список и отмечай купленное. Выдели термин «Продукты» или «Бытовое» и нажми «° Связать» — появятся метки (°).",
   "snippet.shopping.term.groceries": "Продукты",
   "snippet.shopping.term.household": "Бытовое",
 
@@ -658,14 +745,14 @@ export const ru = {
   "snippet.repair.measurements": "Замеры — размеры и расчёты.",
   "snippet.repair.expensesTitle": "Расходы и бюджет",
   "snippet.repair.expensesText":
-    "Считай бюджет: материалы + работы. Свяжи термин «Материалы» или «Замеры» через 🔗 — появятся метки (°).",
+    "Считай бюджет: материалы + работы. Выдели термин «Материалы» или «Замеры» и нажми «° Связать» — появятся метки (°).",
 
   "snippet.day_note.events": "События дня — что произошло?",
   "snippet.day_note.mood": "Настроение — что я чувствую?",
   "snippet.day_note.plans": "Планы на завтра",
   "snippet.day_note.noteTitle": "Запись дня",
   "snippet.day_note.noteText":
-    "Опиши день и свяжи термин «События» или «Настроение» через 🔗 — появятся метки (°).",
+    "Опиши день и выдели термин «События» или «Настроение», затем нажми «° Связать» — появятся метки (°).",
   "snippet.day_note.term.events": "События",
   "snippet.day_note.term.mood": "Настроение",
 

@@ -1,3 +1,4 @@
+import { nodesInRect } from "../domain/graph";
 import type { Point } from "../domain/graph";
 import type { UiContext } from "./context";
 import { $, svgEl } from "./dom";
@@ -23,7 +24,7 @@ export class Viewport {
     oy: number;
     oz: number;
   } | null = null;
-  private selBoxStart: { x: number; y: number } | null = null;
+  private selBoxStart: { x: number; y: number; base: Set<string> } | null = null;
   private suppressPanAfterPinch = false;
 
   constructor(ctx: UiContext) {
@@ -74,6 +75,18 @@ export class Viewport {
     this.applyView();
   }
 
+  private cancelSelBox(): void {
+    const s = this.selBoxStart;
+    this.selBox.style.display = "none";
+    this.selBoxStart = null;
+    if (!s) return;
+    const store = this.ctx.store;
+    store.selectedNodes.clear();
+    for (const id of s.base) store.selectedNodes.add(id);
+    this.ctx.canvas.applyMultiSelectionClasses();
+    this.ctx.panels.updateMultiTools();
+  }
+
   private computePinch(k1: string, k2: string): {
     dist: number;
     cx: number;
@@ -110,8 +123,7 @@ export class Viewport {
           this.ctx.canvas.cancelActiveGesture();
           if (keys.length === 2) this.pinchState = this.computePinch(keys[0], keys[1]);
           this.panState = null;
-          this.selBoxStart = null;
-          this.selBox.style.display = "none";
+          this.cancelSelBox();
           e.preventDefault();
           e.stopPropagation();
         }
@@ -131,8 +143,21 @@ export class Viewport {
       const keys = Object.keys(this.canvasPointers);
       if (keys.length === 1) {
         if (e.pointerType === "touch") e.preventDefault();
-        if (store.isSelectMode) {
-          this.selBoxStart = { x: e.clientX, y: e.clientY };
+        if (store.isSelectMode || e.shiftKey) {
+          if (!store.isSelectMode) {
+            const prev = store.selected;
+            this.ctx.canvas.setSelectMode(true);
+            if (prev && store.currentGraph().nodes[prev]) {
+              store.selectedNodes.add(prev);
+              this.ctx.canvas.applyMultiSelectionClasses();
+              this.ctx.panels.updateMultiTools();
+            }
+          }
+          this.selBoxStart = {
+            x: e.clientX,
+            y: e.clientY,
+            base: new Set(store.selectedNodes),
+          };
           this.selBox.style.display = "block";
           this.selBox.style.left = e.clientX + "px";
           this.selBox.style.top = e.clientY + "px";
@@ -148,8 +173,7 @@ export class Viewport {
       } else if (keys.length === 2) {
         this.pinchState = this.computePinch(keys[0], keys[1]);
         this.panState = null;
-        this.selBoxStart = null;
-        this.selBox.style.display = "none";
+        this.cancelSelBox();
       }
     });
 
@@ -174,12 +198,10 @@ export class Viewport {
         const g = store.currentGraph();
         const p1 = this.toWorld(x1, y1);
         const p2 = this.toWorld(x1 + w, y1 + h);
-        for (const id of Object.keys(g.nodes)) {
-          const n = g.nodes[id];
-          if (!(p1.x > n.x + n.w || p2.x < n.x || p1.y > n.y + n.h || p2.y < n.y)) {
-            if (!store.selectedNodes.has(id)) store.selectedNodes.add(id);
-          }
-        }
+        const next = new Set(this.selBoxStart.base);
+        for (const id of nodesInRect(g, p1, p2)) next.add(id);
+        store.selectedNodes.clear();
+        for (const id of next) store.selectedNodes.add(id);
         this.ctx.canvas.applyMultiSelectionClasses();
         this.ctx.panels.updateMultiTools();
       } else if (keys.length === 2 && this.pinchState) {

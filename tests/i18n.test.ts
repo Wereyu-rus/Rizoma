@@ -96,6 +96,25 @@ describe("Словарь i18n", () => {
       expect(CYRILLIC.test(value), `en.${key}: ${value}`).toBe(false);
     }
   });
+
+  it("термин ° описан через выделение и долгое нажатие, без «через 🔗»", () => {
+    for (const [key, value] of Object.entries(ru)) {
+      expect(value, `ru.${key}`).not.toContain("через 🔗");
+    }
+    for (const [key, value] of Object.entries(en)) {
+      expect(value, `en.${key}`).not.toContain("via 🔗");
+    }
+
+    expect(ru["page.link"]).toBe("° Связать");
+    expect(en["page.link"]).toBe("° Link");
+    expect(ru["tour.demoTerm"]).toContain("Идея°");
+    expect(en["tour.demoTerm"]).toContain("Idea°");
+
+    expect(ru["tour.step.terms.text"]).toContain("выдели");
+    expect(ru["tour.step.terms.text"]).toContain("удерживай");
+    expect(en["tour.step.terms.text"].toLowerCase()).toContain("select");
+    expect(en["tour.step.terms.text"].toLowerCase()).toContain("hold");
+  });
 });
 
 describe("Автоопределение локали", () => {
@@ -212,6 +231,7 @@ describe("Шаблоны и заготовки на английском язы�
       "Blank sheet",
       "Book / Screenplay",
       "Personal diary and notes",
+      "Novel",
     ]);
     expect(WRITER_PRESETS.map((preset) => preset.name)).toEqual([
       "Character",
@@ -288,14 +308,17 @@ describe("Шаблоны и заготовки на английском язы�
     const steps = getMobileTourSteps();
     expect(steps).toHaveLength(5);
     expect(steps[0].title).toContain("Rizoma");
-    expect(steps[4].text).toContain("°Idea");
+    expect(steps[4].text).toContain("Idea°");
+    expect(steps[4].text).toContain("Hero°");
+    expect(steps[4].text.toLowerCase()).toContain("select");
+    expect(steps[4].text.toLowerCase()).toContain("hold");
     for (const step of steps) {
       expect(CYRILLIC.test(step.title + " " + step.text), step.id).toBe(false);
     }
 
     setLocale("ru", { persist: false });
     const ruSteps = getMobileTourSteps();
-    expect(ruSteps[4].text).toContain("°Идея");
-    expect(ruSteps[4].text).toContain("°Герой");
+    expect(ruSteps[4].text).toContain("Идея°");
+    expect(ruSteps[4].text).toContain("Герой°");
   });
 });

@@ -56,6 +56,7 @@ pub fn run() {
             vault::export_full_library,
             vault::import_full_library,
             vault::save_text_file,
+            vault::save_binary_file,
             finish_close
         ])
         .setup(|app| {

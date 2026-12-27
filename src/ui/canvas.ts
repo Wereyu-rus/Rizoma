@@ -60,6 +60,7 @@ export class CanvasView {
     this.ctx.panels.hideBlockTools();
     this.ctx.panels.hideEdgePopup();
     this.ctx.panels.updateMultiTools();
+    this.syncSelectModeUi();
     const g = store.currentGraph();
     for (const id of Object.keys(g.nodes)) this.addNodeEl(g.nodes[id]);
     for (const e of g.edges) this.addEdgeEl(e);
@@ -145,7 +146,7 @@ export class CanvasView {
       const t = (n.pageTitle || n.text || "").trim().replace(/\s+/g, " ");
       const b = el<HTMLButtonElement>("button");
       b.textContent = t ? (t.length > 16 ? t.slice(0, 16) + "…" : t) : "§" + (n.num || "?");
-      if (i === store.path.length - 1) b.style.color = "#d7dce2";
+      if (i === store.path.length - 1) b.style.color = "var(--text)";
       const idx = i;
       b.onclick = () => this.navigateTo(store.path.slice(0, idx + 1));
       this.crumbs.appendChild(b);
@@ -182,6 +183,16 @@ export class CanvasView {
     if (n.color) elNode.dataset.color = n.color;
     if (store.selectedNodes.has(n.id)) elNode.classList.add("multi-sel");
 
+    elNode.addEventListener(
+      "pointerdown",
+      (e) => {
+        const selectGesture = store.isSelectMode || e.shiftKey || e.ctrlKey || e.metaKey;
+        if (!selectGesture) return;
+        this.startSelectGesture(n, elNode, e);
+      },
+      { capture: true },
+    );
+
     const grip = el<HTMLDivElement>("div", "grip");
     if (n.type === "page") {
       const pl = el<HTMLSpanElement>("span", "page-label", t("canvas.pageLabel"));
@@ -189,10 +200,6 @@ export class CanvasView {
     }
     grip.addEventListener("pointerdown", (e) => {
       if (e.button !== undefined && e.button !== 0) return;
-      if (store.isSelectMode) {
-        this.toggleNodeSelection(n.id);
-        return;
-      }
       this.startDrag(n, elNode, e);
     });
     elNode.appendChild(grip);
@@ -209,10 +216,6 @@ export class CanvasView {
     });
     ta.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
-      if (store.isSelectMode) {
-        this.toggleNodeSelection(n.id);
-        return;
-      }
       this.selectNode(n.id);
     });
     elNode.appendChild(ta);
@@ -221,6 +224,7 @@ export class CanvasView {
       const prev = el<HTMLDivElement>("div", "page-preview");
       prev.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (store.isSelectMode) return;
         this.selectNode(n.id);
         this.ctx.page.openPageMode(n);
       });
@@ -544,6 +548,79 @@ export class CanvasView {
 
   // ===== Выделение =====
 
+  private startSelectGesture(n: Node, elNode: HTMLElement, e: PointerEvent): void {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (!this.canStartGesture(e)) return;
+    const store = this.ctx.store;
+    e.preventDefault();
+    e.stopPropagation();
+    const modifier = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (!store.isSelectMode && modifier) {
+      const prev = store.selected;
+      this.setSelectMode(true);
+      if (prev && prev !== n.id && store.currentGraph().nodes[prev]) {
+        store.selectedNodes.add(prev);
+        this.applyMultiSelectionClasses();
+        this.ctx.panels.updateMultiTools();
+      }
+    }
+    try {
+      elNode.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const g = store.currentGraph();
+    const origins = new Map<string, { x: number; y: number }>();
+    if (store.selectedNodes.has(n.id)) {
+      for (const id of store.selectedNodes) {
+        const node = g.nodes[id];
+        if (node) origins.set(id, { x: node.x, y: node.y });
+      }
+    } else {
+      origins.set(n.id, { x: n.x, y: n.y });
+    }
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let moved = false;
+    const move = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      const sx = ev.clientX - startX;
+      const sy = ev.clientY - startY;
+      if (!moved && Math.hypot(sx, sy) <= 4) return;
+      moved = true;
+      store.moveNodes(origins, sx / store.view.z, sy / store.view.z);
+      for (const id of origins.keys()) {
+        const node = g.nodes[id];
+        const nodeEl = this.elMap[id];
+        if (node && nodeEl) {
+          nodeEl.style.left = node.x + "px";
+          nodeEl.style.top = node.y + "px";
+        }
+      }
+      this.updateEdges();
+    };
+    const cleanup = (): void => {
+      elNode.removeEventListener("pointermove", move);
+      elNode.removeEventListener("pointerup", up);
+      elNode.removeEventListener("pointercancel", cancel);
+      if (moved) store.scheduleSave();
+      this.endGesture(e.pointerId);
+    };
+    const up = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (!moved) this.toggleNodeSelection(n.id);
+      cleanup();
+    };
+    const cancel = (ev: PointerEvent): void => {
+      if (ev.pointerId !== e.pointerId) return;
+      cleanup();
+    };
+    this.beginGesture(e.pointerId, cleanup);
+    elNode.addEventListener("pointermove", move);
+    elNode.addEventListener("pointerup", up);
+    elNode.addEventListener("pointercancel", cancel);
+  }
+
   selectNode(id: string | null): void {
     const store = this.ctx.store;
     if (store.isSelectMode) return;
@@ -583,12 +660,16 @@ export class CanvasView {
 
   // ===== Мультивыделение =====
 
-  toggleSelectMode(): void {
+  setSelectMode(on: boolean): void {
     const store = this.ctx.store;
-    store.isSelectMode = !store.isSelectMode;
-    $("btnSelectMode").classList.toggle("active", store.isSelectMode);
-    if (store.isSelectMode) {
+    if (store.isSelectMode === on) {
+      this.syncSelectModeUi();
+      return;
+    }
+    store.isSelectMode = on;
+    if (on) {
       store.selected = null;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       for (const k of Object.keys(this.elMap)) this.elMap[k].classList.remove("sel");
       this.ctx.panels.hideBlockTools();
       this.deselectEdge();
@@ -598,6 +679,24 @@ export class CanvasView {
       this.applyMultiSelectionClasses();
       this.ctx.panels.updateMultiTools();
     }
+    this.syncSelectModeUi();
+  }
+
+  syncSelectModeUi(): void {
+    const on = this.ctx.store.isSelectMode;
+    document.body.classList.toggle("select-mode", on);
+    $("btnSelectMode").classList.toggle("active", on);
+  }
+
+  toggleSelectMode(): void {
+    this.setSelectMode(!this.ctx.store.isSelectMode);
+  }
+
+  clearMultiSelection(): void {
+    const store = this.ctx.store;
+    store.selectedNodes.clear();
+    this.applyMultiSelectionClasses();
+    this.ctx.panels.updateMultiTools();
   }
 
   toggleNodeSelection(id: string): void {

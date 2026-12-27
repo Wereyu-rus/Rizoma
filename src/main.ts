@@ -1,14 +1,16 @@
-import { t } from "./i18n";
-import { createStorageAdapter } from "./storage/createStorageAdapter";
-import { App } from "./ui/app";
-import { toast } from "./ui/dom";
-import { wireViewportMetrics } from "./ui/viewportMetrics";
 import "./ui/styles/base.css";
 import "./ui/styles/nodes.css";
 import "./ui/styles/tools.css";
 import "./ui/styles/modals.css";
 import "./ui/styles/page.css";
 import "./ui/styles/onboarding.css";
+import "./pro/pro.css";
+import { t } from "./i18n";
+import { installPro } from "./pro";
+import { createStorageAdapter } from "./storage/createStorageAdapter";
+import { App } from "./ui/app";
+import { toast } from "./ui/dom";
+import { wireViewportMetrics } from "./ui/viewportMetrics";
 
 window.addEventListener("unhandledrejection", (event) => {
   const reason = event.reason;
@@ -27,6 +29,11 @@ async function bootstrap(): Promise<void> {
 
   const app = new App();
   const adapter = await createStorageAdapter();
+  try {
+    await installPro(app);
+  } catch (err) {
+    console.error("[pro] init failed:", err);
+  }
   await app.init(adapter);
 
   const book = app.store.currentBook();

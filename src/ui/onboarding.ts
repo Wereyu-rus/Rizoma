@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import { START_TEMPLATES } from "../domain/templates";
 import type { StartTemplateId } from "../domain/templates";
+import { confirmDialog } from "../storage/dialog";
 import { isOnboardingDone, resetOnboarding, setOnboardingDone, setTemplateChosen } from "../storage/uiPrefs";
 import type { UiContext } from "./context";
 import { detectDeviceMode } from "./device";
@@ -399,13 +400,18 @@ export class OnboardingView {
         '<span class="tm-desc">' +
         escapeHtml(t.description) +
         "</span>";
-      card.addEventListener("click", () => this.applyTemplate(t.id));
+      card.addEventListener("click", () => void this.applyTemplate(t.id));
       grid.appendChild(card);
     }
   }
 
-  private applyTemplate(id: StartTemplateId): void {
-    const book = this.ctx.store.applyTemplate(id);
+  private async applyTemplate(id: StartTemplateId): Promise<void> {
+    const store = this.ctx.store;
+    if (!store.isLibraryEmpty()) {
+      const confirmed = await confirmDialog(t("template.confirmReplace"));
+      if (!confirmed) return;
+    }
+    const book = store.applyTemplate(id);
     this.ctx.viewport.applyView();
     this.ctx.canvas.render();
     this.ctx.canvas.updateEmptyHint();

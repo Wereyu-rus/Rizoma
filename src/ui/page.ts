@@ -8,6 +8,7 @@ import {
 import type { Node as DomainNode, PageAlign, PageTheme, TermMark } from "../domain/types";
 import type { UiContext } from "./context";
 import { $, countWords, escapeHtml, getEl, toast } from "./dom";
+import { menuExtensionsFor, uiDefaults } from "./extensions";
 import { buildRichHtml, extractPlainText } from "./richtext";
 
 interface PageBlock {
@@ -46,7 +47,7 @@ export class PageEditorView {
   private path: string[] = [];
   private counterMode: "chars" | "words" = "chars";
   private theme: PageTheme = "dark";
-  private fontSize = 18;
+  private fontSize = uiDefaults.noteFontSize;
   private align: PageAlign = "left";
   private pagesMode = false;
   private screenPage = 0;
@@ -122,7 +123,7 @@ export class PageEditorView {
     this.pagesMode = false;
     this.screenPage = 0;
     this.theme = n.pageTheme || "dark";
-    this.fontSize = n.pageFontSize || 18;
+    this.fontSize = n.pageFontSize || uiDefaults.noteFontSize;
     this.align = n.pageAlign || "left";
     if (!Array.isArray(n.termMarks)) n.termMarks = [];
 
@@ -316,10 +317,12 @@ export class PageEditorView {
   // ===== Выделение и линковка =====
 
   getEditorSelectionText(): string {
+    if (!this.pageMode.classList.contains("visible")) return "";
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return "";
     const range = sel.getRangeAt(0);
-    if (!this.pageEditor.contains(range.commonAncestorContainer)) return "";
+    const node = range.commonAncestorContainer;
+    if (!this.pageEditor.contains(node) && !this.pageMarkedView.contains(node)) return "";
     return sel.toString().trim();
   }
 
@@ -377,6 +380,21 @@ export class PageEditorView {
       b.className = "page-sheet-btn" + (it.act === "pages" && this.pagesMode ? " active" : "");
       b.innerHTML = '<span class="ps-icon">' + it.icon + "</span><span>" + it.label + "</span>";
       b.onclick = () => this.handlePageSheetAction(it.act);
+      this.pageSheetGrid.appendChild(b);
+    });
+    menuExtensionsFor("page").forEach((ext) => {
+      const b = document.createElement("button");
+      b.className = "page-sheet-btn";
+      b.innerHTML =
+        '<span class="ps-icon">' +
+        escapeHtml(ext.icon) +
+        "</span><span>" +
+        escapeHtml(ext.label()) +
+        "</span>";
+      b.onclick = () => {
+        this.pageSheet.classList.remove("visible");
+        ext.open();
+      };
       this.pageSheetGrid.appendChild(b);
     });
   }
@@ -481,7 +499,7 @@ export class PageEditorView {
     this.path = target.path;
     this.lastNote = { bookId: this.bookId ?? "", nodeId: target.node.id };
     this.theme = target.node.pageTheme || "dark";
-    this.fontSize = target.node.pageFontSize || 18;
+    this.fontSize = target.node.pageFontSize || uiDefaults.noteFontSize;
     this.align = target.node.pageAlign || "left";
     this.pageMode.className = "visible theme-" + this.theme;
     this.applyFontSize();
@@ -633,6 +651,10 @@ export class PageEditorView {
       this.updatePageCounter();
     });
     $("pageBack").addEventListener("click", () => this.closePageMode());
+    this.pageMenuBtn.addEventListener("pointerdown", (e) => e.preventDefault());
+    this.pageSheet.addEventListener("pointerdown", (e) => {
+      if (e.target instanceof Element && e.target.closest("button")) e.preventDefault();
+    });
     this.pageMenuBtn.addEventListener("click", () => {
       this.pageSheet.classList.toggle("visible");
       this.buildPageSheet();
@@ -645,6 +667,12 @@ export class PageEditorView {
       this.openLinkTermFromSelection();
     });
 
+    window.addEventListener("rizoma:appearance", () => {
+      if (this.node && !this.node.pageFontSize) {
+        this.fontSize = uiDefaults.noteFontSize;
+        this.applyFontSize();
+      }
+    });
     document.addEventListener("selectionchange", () => {
       if (this.pageMode.classList.contains("visible") && !this.pagesMode) {
         this.updateSelectionBar();

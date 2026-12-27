@@ -10,7 +10,6 @@ import {
 import {
   cloneGraphFragment,
   createNode as createNodeInGraph,
-  deleteNodeFromGraph,
   findFreePosition,
   getNextNum,
   newGraph,
@@ -42,6 +41,7 @@ import type {
   SearchResult,
   ViewState,
 } from "../domain/types";
+import type { Point } from "../domain/graph";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
 
 /** Совпадение эмодзи внутри вложенных подграфов (для пилюли «⬇ Внутри: N»). */
@@ -188,11 +188,43 @@ export class Store {
   }
 
   deleteNode(id: string): void {
+    this.deleteNodes([id]);
+  }
+
+  /** Удалить группу узлов и их рёбра; нумерация и сохранение — один раз. */
+  deleteNodes(ids: string[]): number {
     const g = this.currentGraph();
-    if (!g.nodes[id]) return;
-    deleteNodeFromGraph(g, id);
+    const unique = new Set(ids);
+    let removed = 0;
+    for (const id of unique) {
+      this.selectedNodes.delete(id);
+      if (!g.nodes[id]) continue;
+      delete g.nodes[id];
+      if (this.selected === id) this.selected = null;
+      removed++;
+    }
+    if (removed === 0) return 0;
+    g.edges = g.edges.filter((e) => !unique.has(e.from) && !unique.has(e.to));
+    if (
+      this.selectedEdge &&
+      (!g.nodes[this.selectedEdge.from] || !g.nodes[this.selectedEdge.to])
+    ) {
+      this.selectedEdge = null;
+    }
     renumberAll(this.library);
     this.scheduleSave();
+    return removed;
+  }
+
+  /** Сдвинуть узлы от исходных позиций; сохранение вызывает вызывающий код. */
+  moveNodes(origins: ReadonlyMap<string, Point>, dx: number, dy: number): void {
+    const g = this.currentGraph();
+    for (const [id, origin] of origins) {
+      const n = g.nodes[id];
+      if (!n) continue;
+      n.x = origin.x + dx;
+      n.y = origin.y + dy;
+    }
   }
 
   togglePageType(id: string): boolean {
@@ -374,6 +406,18 @@ export class Store {
   createBookFromPreset(presetId: WriterPresetId, name?: string): Book {
     this.saveView();
     const book = buildWriterPresetBook(presetId, name);
+    this.library.books[book.id] = book;
+    this.library.currentBookId = book.id;
+    this.path = [];
+    this.view = viewOrDefault(book.root.view);
+    this.scheduleSave();
+    return book;
+  }
+
+  /** Создать новый раздел из стартового шаблона, не заменяя текущую библиотеку. */
+  createBookFromTemplate(templateId: StartTemplateId): Book {
+    this.saveView();
+    const book = buildStartTemplate(templateId);
     this.library.books[book.id] = book;
     this.library.currentBookId = book.id;
     this.path = [];

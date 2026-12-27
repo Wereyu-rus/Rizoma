@@ -4,6 +4,8 @@ import type { Edge, NodeColor } from "../domain/types";
 import { applyEdgeStyle } from "./canvas";
 import type { UiContext } from "./context";
 import { $, countWords, el, toast } from "./dom";
+import { menuExtensionsFor } from "./extensions";
+import type { MenuExtension } from "./extensions";
 import { getPageTitleText, stylePreviewSvg } from "./richtext";
 
 /**
@@ -13,6 +15,7 @@ import { getPageTitleText, stylePreviewSvg } from "./richtext";
  */
 export class PanelsView {
   private readonly ctx: UiContext;
+  private cardExtButtons: Array<{ ext: MenuExtension; btn: HTMLButtonElement }> = [];
 
   constructor(ctx: UiContext) {
     this.ctx = ctx;
@@ -287,10 +290,37 @@ export class PanelsView {
     }
   }
 
+  buildCardExtensions(): void {
+    const tools = $("blockTools");
+    for (const item of this.cardExtButtons) item.btn.remove();
+    this.cardExtButtons = [];
+    for (const ext of menuExtensionsFor("card")) {
+      const label = ext.label();
+      const b = el<HTMLButtonElement>("button", "tool card-ext-btn", ext.icon);
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        ext.open();
+      });
+      tools.appendChild(b);
+      this.cardExtButtons.push({ ext, btn: b });
+    }
+  }
+
+  refreshCardExtensions(): void {
+    for (const { ext, btn } of this.cardExtButtons) {
+      const label = ext.label();
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+    }
+  }
+
   wire(): void {
     const store = this.ctx.store;
 
     this.buildIconPicker();
+    this.buildCardExtensions();
 
     const dots = $("blockTools").querySelectorAll(".color-dot");
     for (const dot of Array.from(dots)) {

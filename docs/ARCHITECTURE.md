@@ -58,6 +58,16 @@ export interface IStorageAdapter {
 1. `BrowserStorageAdapter` — `localStorage` по ключам `plot_blueprint_v194` / `plot_blueprint_clip_v16`; 100% обратная совместимость с `rizoma-v1.9.4.html` (включая миграцию ключей v12–v193).
 2. `TauriStorageAdapter` — `invoke` в Rust, таблицы SQLite + FTS5.
 
+### 2.4. Pro-слой и расширения (`src/pro/`, `src/ui/extensions.ts`)
+Необязательный слой, подключаемый только из `main.ts` (`installPro(app)`); ядро о нём не знает. Точка расширения — `menuExtensions` (пункты в меню) и `uiDefaults` (`noteFontSize`).
+
+- `access.ts` + `licenseKey.ts`: ECDSA P-256 проверка офлайн-ключа `RZM1.<payload>.<signature>` через WebCrypto (публичный ключ в коде), `expiresAt` рекламного Pro ограничен 24 ч; настройки — через `uiPrefs.ts` (`app_state`/`localStorage`).
+- `appearance.ts`: темы (`data-theme` + CSS-переменные), шрифты интерфейса/заметок, размер заметок 13–28px, примерка с откатом без Pro.
+- `rewarded.ts`: интерфейс `RewardedAdAdapter`; production-адаптер недоступен (`isAvailable() = false`), рекламный SDK отложен.
+- `export/`: `zip.ts` (ZIP STORE + CRC32), `bookHtml.ts` (XML-экранирование, главы, ссылки-термины, превью первой главы), `epub.ts` (`buildEpub` — EPUB 3 с `mimetype` первым, `container.xml`, `content.opf`, вложенным `nav.xhtml` и XHTML на корневой блок), `print.ts` (`#printRoot` + `@media print` → `window.print()`).
+- `panel.ts`: модальные панели «Внешний вид и Pro» и «Экспорт книги (Pro)» (EPUB/PDF для Pro; без Pro — превью первой главы в `<iframe sandbox srcdoc>` и кнопка разблокировки).
+- Rust: `vault::save_binary_file` (только `epub`) использует общий `write_picked_bytes`; на десктопе — `write_binary_file` (`to_fs_path`), на мобильных — `tauri-plugin-fs`; в вебе EPUB скачивается через Blob.
+
 ---
 
 ## 3. Поток данных (пример)
@@ -77,3 +87,4 @@ export interface IStorageAdapter {
 3. **Фаза 3:** SQLite + FTS5 в Rust, `TauriStorageAdapter`, бенчмарк поиска.
 4. **Фаза 4:** Vault: папка `RizomaVault/` (по умолчанию `Documents/RizomaVault`) с `rizoma.db`, `backups/` и `exports/`; авто-бэкапы `rizoma-YYYY-MM-DD-HHmm.riz.json` с ротацией (25 шт.) при закрытии окна и раз в 10 минут; полный экспорт/импорт `.riz` и экспорт раздела/заметки в `.txt`/`.md` через нативные диалоги (`src-tauri/src/vault.rs`).
 5. **Фаза 5 (бета):** стартовые шаблоны первого запуска (`src/domain/templates.ts`) и онбординг (`src/ui/onboarding.ts`) с UI-флагами в `app_state`/`localStorage` (`src/storage/uiPrefs.ts`); кроссплатформенная сборка релизов через `.github/workflows/build-release.yml`.
+6. **Фаза 6 (v1.1.0):** термины `°`, шаблон «Роман» (`src/domain/novelTemplate.ts`), Pro-слой (`src/pro/`): ECDSA-ключи, темы/шрифты с примеркой, экспорт EPUB 3 и печать/PDF с превью без Pro; `save_binary_file` в `src-tauri/src/vault.rs`; версии 1.1.0.

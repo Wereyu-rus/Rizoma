@@ -17,6 +17,8 @@ export const en: TranslationDictionary = {
   "app.pasted": "📋 Pasted",
   "app.archived": "📦 Sent to archive: {title}",
   "app.deleted": "Deleted",
+  "app.deletedCount": "Blocks deleted: {count}",
+  "app.confirmDeleteSelected": "Delete selected blocks: {count}?",
   "app.filterReset": "Filter reset",
   "app.lineDeleted": "Line deleted",
   "common.reset": "Reset",
@@ -56,7 +58,8 @@ export const en: TranslationDictionary = {
   "multiTools.selected": "Selected: {count}",
   "multiTools.archive": "📦 To archive",
   "multiTools.copy": "📋 Copy",
-  "multiTools.cancel": "❌ Cancel",
+  "multiTools.delete": "🗑 Delete",
+  "multiTools.cancel": "Clear selection",
 
   "iconPicker.placeholder": "Custom emoji...",
   "iconPicker.hint": "On PC: Win + . (Windows) or Ctrl+Cmd+Space (macOS), then paste here",
@@ -75,7 +78,7 @@ export const en: TranslationDictionary = {
   "page.next": "Forward ›",
   "page.scrollUp": "Top",
   "page.scrollDown": "Bottom",
-  "page.link": "🔗 Link",
+  "page.link": "° Link",
   "page.menuTitle": "Editor menu",
   "page.sheetClose": "Close menu",
   "page.selectionPlaceholder": "«...»",
@@ -89,6 +92,8 @@ export const en: TranslationDictionary = {
   "template.heading": "🌱 Where to start?",
   "template.subtitle":
     "Choose a starter template — we'll create a section with ready-made blocks, links and tips inside.",
+  "template.confirmReplace":
+    "Replace the current library with the selected template? All current sections will be deleted.",
 
   "welcome.aria": "Welcome to Rizoma",
   "welcome.banner":
@@ -272,7 +277,7 @@ export const en: TranslationDictionary = {
 
   // ===== Marks list =====
   "marksList.title": "🏷 Marks in note",
-  "marksList.empty": "No marks yet. Select a word in the text and press \"🔗 Link\".",
+  "marksList.empty": "No marks yet. Select a word in the text and press \"° Link\".",
   "marksList.targetDeleted": "target deleted",
   "marksList.go": "Go",
   "marksList.reassign": "Reassign",
@@ -307,8 +312,9 @@ export const en: TranslationDictionary = {
   "help.basics.qs.2.text": "Enter a block — <b>nesting</b> (Russian doll).",
   "help.basics.qs.3.badge": "📄",
   "help.basics.qs.3.text": "Make a block a <b>note/text</b>; <b>⤢</b> — open the full-screen editor.",
-  "help.basics.qs.4.badge": "🔗",
-  "help.basics.qs.4.text": "In the editor, select a word → <b>Link</b> it to the needed block.",
+  "help.basics.qs.4.badge": "°",
+  "help.basics.qs.4.text":
+    "In the editor, select a word → press <b>° Link</b> and choose the needed block.",
   "help.basics.qs.5.badge": "🔍",
   "help.basics.qs.5.text": "Search by branch, section, number (#42) and emoji labels.",
 
@@ -374,7 +380,7 @@ export const en: TranslationDictionary = {
   "help.manuscript.marks.title": "Term marks and jumps",
   "help.manuscript.marks.0.badge": "select",
   "help.manuscript.marks.0.text":
-    "In the editor, select a word or phrase — a floating <b>🔗 Link</b> button appears (or via menu ≡ → \"Link\").",
+    "In the editor, select a word or phrase — a floating <b>° Link</b> button appears (or via menu ≡ → \"Link\").",
   "help.manuscript.marks.1.badge": "choice",
   "help.manuscript.marks.1.text":
     "A list of all blocks containing this word/phrase opens (with search and an \"all sections\" option). Choose a block or press \"+ Create new block\".",
@@ -491,10 +497,10 @@ export const en: TranslationDictionary = {
   "tour.step.crumbs.text": "Tap here to return one level up when you are inside a card.",
   "tour.step.terms.title": "Term marks °",
   "tour.step.terms.text":
-    "Put a ° sign before an important word, for example °Idea or °Hero, to link similar thoughts and jump to them instantly.",
+    "Open a note and select a word (on a smartphone, press and hold on it like for copying), then tap the ° button that appears. For example: Idea° or Hero°.",
   "tour.stepIndicator": "Step {current} of {total}",
   "tour.demoCard": "Card",
-  "tour.demoTerm": "°Idea → <span>jump to a linked thought</span>",
+  "tour.demoTerm": "Idea° → <span>jump to a linked thought</span>",
   "tour.start": "Take the tour (30 sec)",
   "tour.chooseTemplate": "Choose template",
   "tour.closeSkip": "Close / Skip",
@@ -512,6 +518,9 @@ export const en: TranslationDictionary = {
   "tpl.start.writer_book.description": "A ready-made writer's project: characters, locations, story arc and scene.",
   "tpl.start.diary.name": "Personal diary and notes",
   "tpl.start.diary.description": "Topic notes, mood and plans for the future.",
+  "tpl.start.novel.name": "Novel",
+  "tpl.start.novel.description":
+    "A deep novel framework: characters, world, storyline and chapters with scenes.",
 
   "tpl.empty.sectionName": "New section",
 
@@ -524,7 +533,7 @@ export const en: TranslationDictionary = {
   "tpl.story.resolution": "Resolution — how does the story end?",
   "tpl.story.notesTitle": "Notes",
   "tpl.story.notesText":
-    "Select the word \"Protagonist\" or \"Conflict\" in this text and press 🔗 Link — that's how term marks (°) work.",
+    "Select the word \"Protagonist\" or \"Conflict\" in this text and press \"° Link\" — that's how term marks (°) work.",
   "tpl.story.term.hero": "Protagonist",
   "tpl.story.term.conflict": "Conflict",
 
@@ -536,7 +545,7 @@ export const en: TranslationDictionary = {
   "tpl.knowledge.c3": "Concept 3 — definition and essence.",
   "tpl.knowledge.topicTitle": "Topic",
   "tpl.knowledge.topicText":
-    "Name the field of knowledge and link the key terms \"Concept 1\" and \"Concept 2\" via 🔗 — marks (°) will appear.",
+    "Name the field of knowledge: select the term \"Concept 1\" or \"Concept 2\" and press \"° Link\" — marks (°) will appear.",
   "tpl.knowledge.term.c1": "Concept 1",
   "tpl.knowledge.term.c2": "Concept 2",
 
@@ -548,7 +557,7 @@ export const en: TranslationDictionary = {
   "tpl.summary.questions": "Questions — what remains unclear?",
   "tpl.summary.topicTitle": "Summary topic",
   "tpl.summary.topicText":
-    "What is the material about? Link the terms \"Thesis 1\" and \"Thesis 2\" via 🔗 — marks (°) will appear.",
+    "What is the material about? Select the term \"Thesis 1\" or \"Thesis 2\" and press \"° Link\" — marks (°) will appear.",
   "tpl.summary.term.t1": "Thesis 1",
   "tpl.summary.term.t2": "Thesis 2",
 
@@ -562,7 +571,7 @@ export const en: TranslationDictionary = {
   "tpl.daily.urgent": "Important — don't forget urgent tasks!",
   "tpl.daily.notesTitle": "Important notes",
   "tpl.daily.notesText":
-    "Write down what matters today. Link the term \"Home\" or \"Shopping\" via 🔗 — marks (°) will appear.",
+    "Write down what matters today. Select the term \"Home\" or \"Shopping\" and press \"° Link\" — marks (°) will appear.",
   "tpl.daily.term.home": "Home",
   "tpl.daily.term.shopping": "Shopping",
   "tpl.daily.term.urgent": "Important",
@@ -575,7 +584,7 @@ export const en: TranslationDictionary = {
   "tpl.diary.plans": "Plans — what would you like to try?",
   "tpl.diary.todayTitle": "Today",
   "tpl.diary.todayText":
-    "Describe what happened today. Link the term \"Mood\" or \"Thoughts\" via 🔗 — marks (°) will appear.",
+    "Describe what happened today. Select the term \"Mood\" or \"Thoughts\" and press \"° Link\" — marks (°) will appear.",
   "tpl.diary.term.mood": "Mood",
   "tpl.diary.term.thoughts": "Thoughts",
 
@@ -589,7 +598,7 @@ export const en: TranslationDictionary = {
   "tpl.project.measurements": "Measurements — room and wall dimensions.",
   "tpl.project.expensesTitle": "Costs and estimates",
   "tpl.project.expensesText":
-    "Calculate the budget: materials + labor. Link the term \"Materials\" or \"Measurements\" via 🔗 — marks (°) will lead to the right blocks.",
+    "Calculate the budget: materials + labor. Select the term \"Materials\" or \"Measurements\" and press \"° Link\" — marks (°) will lead to the right blocks.",
   "tpl.project.term.materials": "Materials",
   "tpl.project.term.measurements": "Measurements",
 
@@ -601,9 +610,87 @@ export const en: TranslationDictionary = {
   "tpl.study.questions": "Questions — what remains unclear?",
   "tpl.study.topicTitle": "Subject / topic",
   "tpl.study.topicText":
-    "Write down the lesson topic. Link the term \"Term\" or \"Notes\" via 🔗 — marks (°) will appear.",
+    "Write down the lesson topic. Select the term \"Term\" or \"Notes\" and press \"° Link\" — marks (°) will appear.",
   "tpl.study.term.term": "Term",
   "tpl.study.term.notes": "Notes",
+
+  // ===== Novel template =====
+  "tpl.novel.bookName": "Novel",
+  "tpl.novel.logline.title": "Logline and book idea",
+  "tpl.novel.logline.text":
+    "What is the book about? Protagonist — who are they and what do they want? Antagonist — who stands in the way? Key world — where does it all happen?",
+
+  "tpl.novel.section.characters": "Characters",
+  "tpl.novel.section.world": "World and locations",
+  "tpl.novel.section.plot": "Storyline",
+  "tpl.novel.section.chapters": "Chapters and scenes",
+
+  "tpl.novel.characters.main": "Main characters",
+  "tpl.novel.characters.hero": "Hero",
+  "tpl.novel.characters.goal":
+    "Goal and motivation\nWhat does the hero want\nmost? What will they lose\nif they fail?",
+  "tpl.novel.characters.flaw":
+    "Inner flaw / Lie\nWhat does the hero wrongly\nbelieve? What stops\nthem from changing?",
+  "tpl.novel.characters.arc":
+    "Arc of change\nHow does the hero change\nfrom start to finish?\nWhat do they realize?",
+  "tpl.novel.characters.relations":
+    "Relations and conflicts\nWho helps, who stands\nin the way? Who do they\ntrust and argue with?",
+  "tpl.novel.characters.secondary": "Supporting characters",
+  "tpl.novel.characters.mentor": "Mentor",
+  "tpl.novel.characters.mentor.role":
+    "Role and purpose\nWhat does the mentor\nteach? What truth do\nthey show the hero?",
+  "tpl.novel.characters.mentor.method":
+    "Experience and method\nWhat path has shaped\nthem? What do they know\nthat the hero does not?",
+  "tpl.novel.characters.mentor.weakness":
+    "Weaknesses and secrets\nWhere is the mentor wrong?\nWhat do they hide?",
+  "tpl.novel.characters.mentor.bond":
+    "Bond with the hero\nWhy does the hero trust\nthem? Where do their\nviews clash?",
+  "tpl.novel.characters.antagonists": "Antagonists",
+  "tpl.novel.characters.antagonist": "Antagonist",
+  "tpl.novel.characters.antagonist.goal":
+    "Goal and motivation\nWhat do they want at\nany cost? What makes\nthem dangerous?",
+  "tpl.novel.characters.methods":
+    "Methods and means\nHow far will they go?\nWhere lies their power\nand their allies?",
+  "tpl.novel.characters.weakness":
+    "Weakness / flaw\nWhat do they hide even\nfrom themselves? What\npride ruins them?",
+  "tpl.novel.characters.opposition":
+    "Opposing the hero\nHow do their goals clash?\nWhy do they stand in\nthe hero's way?",
+
+  "tpl.novel.world.locations": "Key locations",
+  "tpl.novel.world.location": "Location",
+  "tpl.novel.world.atmosphere":
+    "Atmosphere and details\nHow does it smell, sound\nand look? What does the\nhero notice first?",
+  "tpl.novel.world.rules":
+    "World rules\nWhat works differently\nhere? Which laws can\nnever be broken?",
+  "tpl.novel.world.tension":
+    "Points of tension\nWhere is it dangerous?\nWho fights for what\nin this place?",
+
+  "tpl.novel.plot.setup":
+    "Setup\nWhat breaks the usual\norder? Which event starts\nthe story?",
+  "tpl.novel.plot.turn1":
+    "Turning point I\nWhat changes the hero's\nplan? What decision do\nthey make?",
+  "tpl.novel.plot.midpoint":
+    "Midpoint / Mirror\nWhat does the hero learn\nabout themselves? How\ndo the stakes change?",
+  "tpl.novel.plot.climax":
+    "Climax\nThe sharpest moment of\nchoice. What will the hero\nrisk for the goal?",
+  "tpl.novel.plot.resolution":
+    "Resolution\nWhere does the story end?\nWhat changes in the hero\nand the world?",
+
+  "tpl.novel.chapters.chapter1": "Chapter 1",
+  "tpl.novel.chapters.scene": "Scene",
+  "tpl.novel.chapters.goal": "Goal\nWhat should the hero\nchange in this scene?",
+  "tpl.novel.chapters.obstacle": "Obstacle\nWhat stands in the way\nof the hero's goal?",
+  "tpl.novel.chapters.outcome": "Outcome\nHow does the scene end?\nWhat changes?",
+  "tpl.novel.chapters.draftTitle": "Draft",
+  "tpl.novel.chapters.draftText":
+    "Scene draft: Hero moves toward the goal, but an obstacle appears. Location sets the mood, and the Setup leads the story to the first turn.",
+
+  "tpl.novel.term.protagonist": "Protagonist",
+  "tpl.novel.term.antagonist": "Antagonist",
+  "tpl.novel.term.keyWorld": "Key world",
+  "tpl.novel.term.hero": "Hero",
+  "tpl.novel.term.location": "Location",
+  "tpl.novel.term.setup": "Setup",
 
   // ===== Writer presets =====
   "preset.character.name": "Character",
@@ -630,7 +717,7 @@ export const en: TranslationDictionary = {
   "preset.scene.participants": "Participants — who acts here?",
   "preset.scene.draftTitle": "Text draft",
   "preset.scene.draftText":
-    "Write the scene here. Link the term \"Scene goal\" or \"Conflict\" via 🔗 — marks (°) will appear.",
+    "Write the scene here. Select the term \"Scene goal\" or \"Conflict\" and press \"° Link\" — marks (°) will appear.",
   "preset.scene.term.goal": "Scene goal",
   "preset.scene.term.conflict": "Conflict",
 
@@ -652,7 +739,7 @@ export const en: TranslationDictionary = {
   "snippet.shopping.budget": "Budget — approximate total for the shopping.",
   "snippet.shopping.listTitle": "Shopping list",
   "snippet.shopping.listText":
-    "Make a list and check off what you buy. Link the term \"Groceries\" or \"Household\" via 🔗 — marks (°) will appear.",
+    "Make a list and check off what you buy. Select the term \"Groceries\" or \"Household\" and press \"° Link\" — marks (°) will appear.",
   "snippet.shopping.term.groceries": "Groceries",
   "snippet.shopping.term.household": "Household",
 
@@ -661,14 +748,14 @@ export const en: TranslationDictionary = {
   "snippet.repair.measurements": "Measurements — dimensions and calculations.",
   "snippet.repair.expensesTitle": "Costs and budget",
   "snippet.repair.expensesText":
-    "Calculate the budget: materials + labor. Link the term \"Materials\" or \"Measurements\" via 🔗 — marks (°) will appear.",
+    "Calculate the budget: materials + labor. Select the term \"Materials\" or \"Measurements\" and press \"° Link\" — marks (°) will appear.",
 
   "snippet.day_note.events": "Today's events — what happened?",
   "snippet.day_note.mood": "Mood — what do I feel?",
   "snippet.day_note.plans": "Plans for tomorrow",
   "snippet.day_note.noteTitle": "Daily note",
   "snippet.day_note.noteText":
-    "Describe the day and link the term \"Events\" or \"Mood\" via 🔗 — marks (°) will appear.",
+    "Describe the day, select the term \"Events\" or \"Mood\" and press \"° Link\" — marks (°) will appear.",
   "snippet.day_note.term.events": "Events",
   "snippet.day_note.term.mood": "Mood",
 

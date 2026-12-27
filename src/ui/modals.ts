@@ -10,7 +10,7 @@ import {
 } from "../domain/exportText";
 import { findNodeInBook, pathStringFromIds, traverseGraph, viewOrDefault } from "../domain/graph";
 import { genBookId } from "../domain/ids";
-import { SNIPPET_TEMPLATES, WRITER_PRESETS } from "../domain/templates";
+import { SNIPPET_TEMPLATES, START_TEMPLATES, WRITER_PRESETS } from "../domain/templates";
 import type { SnippetId, WriterPresetId } from "../domain/templates";
 import type { Book, BookStatus, Graph, Node as DomainNode, SearchScope } from "../domain/types";
 import { confirmDialog } from "../storage/dialog";
@@ -18,6 +18,7 @@ import { normalizeLibrary } from "../storage/libraryNormalize";
 import * as vault from "../storage/vault";
 import type { UiContext } from "./context";
 import { $, countWords, el, escapeHtml, getEl, toast } from "./dom";
+import { menuExtensionsFor } from "./extensions";
 import { highlightMatch } from "./richtext";
 import { langSwitchHtml } from "./staticI18n";
 
@@ -107,6 +108,7 @@ export class ModalsView {
   private readonly modalOverlay: HTMLElement;
   private readonly modalContent: HTMLElement;
   private refreshHandler: (() => void) | null = null;
+  private onCloseHandler: (() => void) | null = null;
 
   constructor(ctx: UiContext) {
     this.ctx = ctx;
@@ -123,12 +125,27 @@ export class ModalsView {
     if (this.isOpen() && this.refreshHandler) this.refreshHandler();
   }
 
-  openModal(html: string): void {
+  openModal(html: string, opts?: { onClose?: () => void; refresh?: () => void }): void {
+    if (this.isOpen()) this.runOnClose();
+    else this.onCloseHandler = null;
     const active = document.activeElement;
     if (active instanceof HTMLElement && this.modalOverlay.contains(active)) active.blur();
     this.modalContent.classList.remove("vault-panel");
     this.modalContent.innerHTML = html;
     this.modalOverlay.classList.add("visible");
+    this.onCloseHandler = opts?.onClose ?? null;
+    this.refreshHandler = opts?.refresh ?? null;
+  }
+
+  private runOnClose(): void {
+    const handler = this.onCloseHandler;
+    this.onCloseHandler = null;
+    if (!handler) return;
+    try {
+      handler();
+    } catch (err) {
+      console.error("[modal] onClose error:", err);
+    }
   }
 
   closeModal(): void {
@@ -139,6 +156,7 @@ export class ModalsView {
     this.modalContent.onclick = null;
     this.modalContent.onchange = null;
     this.refreshHandler = null;
+    this.runOnClose();
   }
 
   // ===== Меню =====
@@ -204,6 +222,18 @@ export class ModalsView {
       '<div class="menu-item" data-act="restart-tour"><span class="mi-icon">🎓</span><span class="mi-label">' +
       escapeHtml(t("menu.restartTour")) +
       '</span><span class="mi-arrow">›</span></div>';
+    const menuExts = menuExtensionsFor("menu");
+    for (let i = 0; i < menuExts.length; i++) {
+      const ext = menuExts[i];
+      html +=
+        '<div class="menu-item" data-ext-idx="' +
+        i +
+        '"><span class="mi-icon">' +
+        escapeHtml(ext.icon) +
+        '</span><span class="mi-label">' +
+        escapeHtml(ext.label()) +
+        '</span><span class="mi-arrow">›</span></div>';
+    }
     html +=
       '<div class="menu-lang"><span class="mi-icon">🌐</span><span class="mi-label">' +
       escapeHtml(t("menu.language")) +
@@ -215,6 +245,12 @@ export class ModalsView {
     this.modalContent.onclick = (e) => {
       const t = e.target as HTMLElement;
       const menuEl = t.closest(".menu-item") as HTMLElement | null;
+      if (menuEl && menuEl.dataset.extIdx !== undefined) {
+        const ext = menuExts[parseInt(menuEl.dataset.extIdx, 10)];
+        this.closeModal();
+        if (ext) ext.open();
+        return;
+      }
       const el2 = menuEl || (t.dataset.act === "close" ? t : null);
       if (!el2) return;
       const act = el2.dataset.act;
@@ -574,6 +610,21 @@ export class ModalsView {
         "</span>" +
         "</button>";
     }
+    const novelMeta = START_TEMPLATES.find((tpl) => tpl.id === "novel");
+    if (novelMeta) {
+      html +=
+        '<button class="preset-card" data-template="novel">' +
+        '<span class="preset-icon">' +
+        escapeHtml(novelMeta.icon) +
+        "</span>" +
+        '<span class="preset-name">' +
+        escapeHtml(novelMeta.name) +
+        "</span>" +
+        '<span class="preset-desc">' +
+        escapeHtml(novelMeta.description) +
+        "</span>" +
+        "</button>";
+    }
     html += "</div>";
     this.openModal(html);
     this.refreshHandler = () => this.openNewBookPresetModal();
@@ -585,6 +636,15 @@ export class ModalsView {
       }
       const card = tot.closest(".preset-card") as HTMLElement | null;
       if (!card) return;
+      if (card.dataset.template === "novel") {
+        const book = store.createBookFromTemplate("novel");
+        this.ctx.viewport.applyView();
+        this.ctx.canvas.render();
+        this.ctx.panels.updatePinnedUI();
+        this.closeModal();
+        toast(t("books.createdNamed", { name: book.name }));
+        return;
+      }
       const presetId = card.dataset.preset;
       if (!presetId || presetId === "empty") {
         this.createNewBook();
@@ -848,7 +908,7 @@ export class ModalsView {
       chipsBox.innerHTML = "";
       if (keys.length === 0) {
         chipsBox.innerHTML =
-          '<span style="font-size:12px;color:#6c7c92">' + escapeHtml(t("search.noEmoji")) + "</span>";
+          '<span style="font-size:12px;color:var(--text-dim)">' + escapeHtml(t("search.noEmoji")) + "</span>";
         return;
       }
       keys.forEach((k) => {
@@ -1095,7 +1155,7 @@ export class ModalsView {
       '<div class="modal-header"><h2>' +
       escapeHtml(t("link.title", { term })) +
       '</h2><button class="modal-close" data-act="close">×</button></div>' +
-      '<p style="font-size:12px;color:#8fa3bb;margin:0 0 10px">' +
+      '<p style="font-size:12px;color:var(--text-muted);margin:0 0 10px">' +
       escapeHtml(t("link.hint")) +
       "</p>" +
       '<input type="text" class="search-input" id="linkSearchInput" value="' +
@@ -1247,7 +1307,7 @@ export class ModalsView {
         "</div></div>";
     } else {
       html +=
-        '<div class="search-empty" style="color:#ff9b9b">' +
+        '<div class="search-empty" style="color:var(--danger-text)">' +
         escapeHtml(t("markDetails.targetMissing")) +
         "</div>";
     }
@@ -1261,7 +1321,7 @@ export class ModalsView {
       '<button class="tool" id="mdReassign" style="font-size:13px;padding:7px 12px">' +
       escapeHtml(t("markDetails.reassign")) +
       "</button>" +
-      '<button class="tool" id="mdDelete" style="font-size:13px;padding:7px 12px;color:#ffb0b0">' +
+      '<button class="tool" id="mdDelete" style="font-size:13px;padding:7px 12px;color:var(--danger-text-soft)">' +
       escapeHtml(t("markDetails.delete")) +
       "</button>" +
       "</div>";

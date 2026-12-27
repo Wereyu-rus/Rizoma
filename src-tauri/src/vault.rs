@@ -458,9 +458,9 @@ fn read_picked_text(app: &AppHandle, picked: FilePath) -> Result<String, String>
     }
 }
 
-/// Записать UTF-8 текст в файл, выбранный нативным пикером.
+/// Записать байты в файл, выбранный нативным пикером (общий путь для текста и бинарных данных).
 /// На десктопе работает с `to_fs_path`; на мобильных — через `tauri-plugin-fs`.
-fn write_picked_text(app: &AppHandle, picked: FilePath, content: &str) -> Result<(), String> {
+fn write_picked_bytes(app: &AppHandle, picked: FilePath, bytes: &[u8]) -> Result<(), String> {
     let _ = app;
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
@@ -471,9 +471,7 @@ fn write_picked_text(app: &AppHandle, picked: FilePath, content: &str) -> Result
             .fs()
             .open(picked.clone(), opts)
             .map_err(|e| e.to_string())?;
-        let write_result = file
-            .write_all(content.as_bytes())
-            .map_err(|e| e.to_string());
+        let write_result = file.write_all(bytes).map_err(|e| e.to_string());
         drop(file);
         #[cfg(target_os = "ios")]
         let _ = app
@@ -484,8 +482,13 @@ fn write_picked_text(app: &AppHandle, picked: FilePath, content: &str) -> Result
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let path = picked.into_path().map_err(|e| e.to_string())?;
-        write_utf8_file(&path, content)
+        write_binary_file(&path, bytes)
     }
+}
+
+/// Записать UTF-8 текст в файл, выбранный нативным пикером.
+fn write_picked_text(app: &AppHandle, picked: FilePath, content: &str) -> Result<(), String> {
+    write_picked_bytes(app, picked, content.as_bytes())
 }
 
 #[tauri::command]
@@ -832,9 +835,22 @@ fn gen_unique_book_id(lib: &Value) -> String {
 
 // ===== Экспорт раздела / заметки в .txt / .md =====
 
+/// Записать произвольные байты (с поддержкой длинных/кириллических путей Windows).
+pub fn write_binary_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    fs::write(to_fs_path(path), bytes).map_err(|e| e.to_string())
+}
+
 /// Записать UTF-8 файл (с поддержкой длинных/кириллических путей Windows).
 pub fn write_utf8_file(path: &Path, content: &str) -> Result<(), String> {
-    fs::write(to_fs_path(path), content).map_err(|e| e.to_string())
+    write_binary_file(path, content.as_bytes())
+}
+
+/// Разрешённые форматы бинарного экспорта: имя фильтра и расширение.
+fn binary_format_spec(format: &str) -> Result<(&'static str, &'static str), String> {
+    match format.trim().to_ascii_lowercase().as_str() {
+        "epub" => Ok(("EPUB", "epub")),
+        _ => Err(format!("Неподдерживаемый формат файла: {format}")),
+    }
 }
 
 /// Прочитать UTF-8 файл (с поддержкой длинных/кириллических путей Windows).
@@ -870,6 +886,31 @@ pub async fn save_text_file(
     };
     let display = picked.to_string();
     write_picked_text(&app, picked, &content)?;
+    Ok(Some(display))
+}
+
+#[tauri::command]
+pub async fn save_binary_file(
+    app: AppHandle,
+    default_name: String,
+    data: Vec<u8>,
+    format: String,
+) -> Result<Option<String>, String> {
+    let (filter_name, ext) = binary_format_spec(&format)?;
+    let vault = ensure_vault(&app)?;
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("Сохранить файл")
+        .add_filter(filter_name, &[ext])
+        .set_directory(to_fs_path(&vault.join(EXPORTS_DIR)))
+        .set_file_name(default_name)
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let display = picked.to_string();
+    write_picked_bytes(&app, picked, &data)?;
     Ok(Some(display))
 }
 
@@ -909,6 +950,23 @@ mod tests {
         let legacy = json!({ "version": 194, "books": { "b1": {} } });
         let lib = extract_library(legacy);
         assert!(lib.get("books").is_some());
+    }
+
+    #[test]
+    fn save_binary_file_accepts_only_epub_and_preserves_bytes() {
+        assert!(binary_format_spec("epub").is_ok());
+        assert!(binary_format_spec("EPUB").is_ok());
+        assert!(binary_format_spec("pdf").is_err());
+        assert!(binary_format_spec("").is_err());
+        assert!(binary_format_spec("zip").is_err());
+
+        let dir = std::env::temp_dir().join(format!("rizoma-binary-test-{}", now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("book.epub");
+        let bytes: Vec<u8> = vec![0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0xfe, 0xc3, 0xa9];
+        write_binary_file(&path, &bytes).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

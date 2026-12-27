@@ -158,3 +158,63 @@
   - Frontend: `src/storage/vault.ts` (`flushVault`, `isMobilePlatform` с fallback на UA), `src/ui/app.ts` (`flushForSuspend`, `wireLifecycleFlush`), `src/ui/viewportMetrics.ts` + `src/main.ts`, `src/ui/viewport.ts` (touch-карта/pinch/IOS gesture guard), `src/ui/canvas.ts` (`cancelActiveGesture`, единый реестр жеста), `src/ui/panels.ts` (bottom-sheet `#edgePopup`, `--tools-h`), `src/ui/page.ts` (эффективный шрифт ≥16px на coarse, blur, selection на visualViewport), `src/ui/modals.ts` (мобильное пояснение вместо смены папки, blur модалок).
   - CSS: `base.css`, `nodes.css`, `tools.css`, `modals.css`, `page.css`, `onboarding.css` — safe-area, клавиатура, узкие экраны, touch-цели.
   - Конфиг/доки: `src-tauri/tauri.android.conf.json`, `src-tauri/tauri.ios.conf.json`, `vite.config.ts`, ADR-0009, тест `tests/mobile-metrics.test.ts`.
+
+---
+
+## v1.1.0 — термины `°`, шаблон «Роман», Pro и экспорт книги
+
+### Task 10: Термины `°`, шаблон «Роман», Pro-слой, EPUB/PDF и релиз 1.1.0
+- **Статус:** Done
+- **Цель:** Добавить кнопку `°` для меток-терминов, шаблон «Роман», необязательный Pro-слой (внешний вид и экспорт книги), экспорт в EPUB 3 и печать/PDF, не нарушив ядро, offline-first и паритет v1.9.4.
+- **Шаги:**
+  1. Термин `°`: подпись `° Связать` / `° Link`, тексты тура и примеры `Идея°`/`Герой°`.
+  2. Шаблон `novel` (`src/domain/novelTemplate.ts`) на 4 уровня вложенности.
+  3. Подключение шаблона: 4-я карточка, `createBookFromTemplate`, подтверждение замены библиотеки.
+  4. CSS-переменные тем/шрифтов и применение оформления без изменения вида по умолчанию.
+  5. Точка расширения `src/ui/extensions.ts`: `menuExtensions` в меню, `opts` у `openModal`, `uiDefaults.noteFontSize`.
+  6. Доступ Pro: ECDSA P-256 ключи (`licenseKey.ts`), `access.ts`, `rewarded.ts`, `scripts/pro-key.mjs`.
+  7. Панель «Внешний вид и Pro» с примеркой и откатом без Pro.
+  8. EPUB 3: `bookHtml.ts`, `epub.ts`, `zip.ts` (CRC32, ZIP STORE, `mimetype` первым), `save_binary_file` в Rust и `saveBinaryFile` в `src/storage/vault.ts`.
+  9. Печать/PDF: `print.ts` (`#printRoot`, `@media print`), превью первой главы в `<iframe sandbox srcdoc>` без Pro, панель экспорта.
+  10. Релиз 1.1.0: версии в `package.json`/`tauri.conf.json`/`Cargo.toml`/`Cargo.lock`, Android `versionCode +1`, документация, черновая запись в `altstore-source.json`.
+- **Критерии:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` — зелёные.
+- **Результат:**
+  - Pro: `src/pro/{index,access,licenseKey,rewarded,appearance,panel,i18n}.ts`, `src/pro/pro.css`, `scripts/pro-key.mjs`; `tests/pro-access.test.ts`, `tests/pro-appearance.test.ts`.
+  - Экспорт: `src/pro/export/{bookHtml,epub,zip,print}.ts`; `save_binary_file`, `write_picked_bytes`, `write_binary_file` в `src-tauri/src/vault.rs`; `saveBinaryFile` в `src/storage/vault.ts`; панель экспорта в `src/pro/panel.ts`, пункт меню «Экспорт книги (Pro)».
+  - Печать: `#printRoot` + `@media print` в `src/pro/pro.css`; превью первой главы в `<iframe sandbox srcdoc>` для не-Pro.
+  - Тесты: `tests/pro-epub.test.ts` (CRC32, ZIP/EPUB-структура, экранирование XML, ссылки-термины, пустая книга, превью), Rust-тест `vault::tests::save_binary_file_accepts_only_epub_and_preserves_bytes`.
+  - Документация: ADR-0010 в `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, `README.md`; версия 1.1.0 и черновик в `altstore-source.json`.
+
+### Task 11: Сетка Pro, статистика, чтение вслух и выбор раннера iOS CI
+- **Статус:** Done
+- **Цель:** Показать сетку возможностей Pro, добавить статистику книги/ветки/карточки и чтение вслух (TTS) с точкой входа в шторке заметки, а также дать ручной выбор раннера iOS-сборки.
+- **Шаги:**
+  1. `src/pro/stats.ts`: `collectStats`, `previewNumber` + тесты.
+  2. `src/pro/tts.ts`: `isTtsAvailable`, `detectSpeechLang`, `splitForSpeech`, `createTts` (очередь, поколения, пауза/продолжение, `setRate`, `stop`) + тесты.
+  3. `buildFeatureGridHtml` с 6 inline SVG, сетка 3×2/2×3 над статусом Pro.
+  4. Панели `openStatsPanel`, `openTtsPanel` по образцу `openExportPanel` (флаг `rendering`, класс `pro-tool-panel`, `requirePro`, `syncEditorToNode`, `tts.stop()` при закрытии).
+  5. `MenuExtension.inPage`, пункты Pro в `buildPageSheet`.
+  6. `.github/workflows/ios-build.yml`: `workflow_dispatch.inputs.runner` (choice) и fallback `macos-15-intel`.
+- **Критерии:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` зелёные; ru/en; 360px и десктоп; ручной запуск iOS workflow до тега.
+- **Результат:**
+  - Логика: `src/pro/stats.ts`, `src/pro/tts.ts`; тесты `tests/pro-stats.test.ts`, `tests/pro-tts.test.ts`, `tests/pro-features.test.ts`.
+  - UI: сетка `.pro-feature-grid` в панели внешнего вида, панели статистики и TTS в `src/pro/panel.ts`, стили в `src/pro/pro.css`, ключи ru/en в `src/pro/i18n.ts`, пункты меню/шторки в `src/pro/index.ts` и `src/ui/page.ts`.
+  - CI: выбор раннера `macos-15-intel`/`macos-15`/`macos-26` в `ios-build.yml`.
+  - Документация: ADR-0011 в `docs/DECISIONS.md`.
+
+### Task 12: Групповое выделение, «Роман» 2.0, 6 тем с OFL-шрифтами, точечный TTS
+- **Статус:** Done
+- **Цель:** Завершить UX мультивыбора и группового перетаскивания, переработать шаблон «Роман», добавить темы с SVG-паттернами и локальные шрифты, ограничить TTS выделением/заметкой/карточкой.
+- **Шаги:**
+  1. `nodesInRect`, `Store.moveNodes` (без save), `Store.deleteNodes` (одно сохранение); capture-жест на `.node` с порогом 4 px, групповая рамка Shift/☑️, `body.select-mode`, `#btnMultiDelete` + подтверждение.
+  2. «Роман»: логлайн-`page` с 3 метками в центре, 4 ветки звездой, живые карточки-примеры, лимит строк; чистка ключей ru/en.
+  3. Темы: удалить `oled`/`forest`, добавить `bamboo`/`polyhedra`/`topography` с SVG-паттернами; локальные `Caveat`, `Lora`, `JetBrains Mono`, `Patrick Hand` + OFL.
+  4. TTS: `cleanForSpeech`, `speechParagraphs`, язык по абзацу, `onParagraph`, панель абзацев с `.is-reading` без полного `render()`; источник выделение → заметка → карточка; 🔊 через `inCard`.
+  5. Тесты: `tests/selection.test.ts`, обновления novel/templates/pro-appearance/pro-tts/pro-features.
+- **Критерии:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` зелёные; ru/en; проверка рамки при zoom 0.5/2, тач-перенос, pinch, офлайн-шрифты.
+- **Результат:**
+  - Домен/состояние: `src/domain/graph.ts`, `src/state/store.ts`, `src/domain/novelTemplate.ts`.
+  - UI: `src/ui/{canvas,viewport,app,panels,page,extensions}.ts`, `index.html`, `src/ui/styles/nodes.css`.
+  - Pro: `src/pro/{appearance,tts,panel,index,i18n}.ts`, `src/pro/pro.css`, `public/fonts/*`.
+  - Тесты: `tests/selection.test.ts` + обновлённые `tests/{novel-template,templates,pro-appearance,pro-tts,pro-features}.test.ts`.
+  - Документация: ADR-0012 в `docs/DECISIONS.md`.

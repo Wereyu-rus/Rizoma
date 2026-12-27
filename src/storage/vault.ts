@@ -75,3 +75,16 @@ export async function saveTextFile(
     format,
   });
 }
+
+/** Сохранить бинарный файл (EPUB) через нативный диалог сохранения. */
+export async function saveBinaryFile(
+  defaultName: string,
+  data: Uint8Array,
+  format: "epub",
+): Promise<string | null> {
+  return invoke<string | null>("save_binary_file", {
+    defaultName,
+    data: Array.from(data),
+    format,
+  });
+}

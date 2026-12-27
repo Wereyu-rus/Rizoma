@@ -4,6 +4,9 @@ src-tauri/target
 src-tauri/gen
 *.local
 
+# Pro license signing key (local only)
+.pro-private-key.json
+
 # Android Release Signing
 *.jks
 *.keystore

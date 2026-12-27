@@ -69,6 +69,22 @@ export function deleteNodeFromGraph(g: Graph, id: string): void {
   g.edges = kept;
 }
 
+/** Узлы, чьи прямоугольники пересекаются с рамкой между точками a и b (в любом порядке). */
+export function nodesInRect(g: Graph, a: Point, b: Point): string[] {
+  const x1 = Math.min(a.x, b.x);
+  const x2 = Math.max(a.x, b.x);
+  const y1 = Math.min(a.y, b.y);
+  const y2 = Math.max(a.y, b.y);
+  const ids: string[] = [];
+  for (const id of Object.keys(g.nodes)) {
+    const n = g.nodes[id];
+    const w = n.w || NODE_W;
+    const h = n.h || NODE_H;
+    if (!(x2 < n.x || x1 > n.x + w || y2 < n.y || y1 > n.y + h)) ids.push(id);
+  }
+  return ids;
+}
+
 /** Рекурсивный обход всех узлов вложенного графа. */
 export function traverseGraph(
   g: Graph,

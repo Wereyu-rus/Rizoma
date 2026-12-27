@@ -14,7 +14,7 @@
 }
 #templateOverlay.visible { display:flex; }
 #templateBox {
-  background:#1b1f26; border:1px solid #2a303a; border-radius:14px;
+  background:var(--bg-bar); border:1px solid var(--border); border-radius:14px;
   padding:20px; padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px));
   max-width:560px; width:100%;
   box-shadow:0 12px 48px rgba(0,0,0,.6);
@@ -23,11 +23,11 @@
 .tm-header { position:relative; padding-right:32px; }
 .tm-header .modal-close {
   position:absolute; top:-4px; right:0;
-  background:none; border:none; color:#8fa3bb; font-size:24px;
+  background:none; border:none; color:var(--text-muted); font-size:24px;
   cursor:pointer; padding:0 4px; line-height:1;
 }
 .tm-header h2 { margin:0 0 6px; font-size:19px; }
-.tm-header p { margin:0 0 16px; font-size:13px; color:#8fa3bb; line-height:1.5; }
+.tm-header p { margin:0 0 16px; font-size:13px; color:var(--text-muted); line-height:1.5; }
 .tm-lang-row { display:flex; justify-content:flex-end; margin:-6px 0 12px; }
 #templateGrid {
   display:grid; grid-template-columns:repeat(2, 1fr); gap:10px;
@@ -37,17 +37,17 @@
 }
 .tm-card {
   display:flex; flex-direction:column; align-items:flex-start; gap:4px;
-  background:#232a34; border:1px solid #333b47; border-radius:10px;
-  padding:12px; cursor:pointer; text-align:left; color:#d7dce2;
+  background:var(--bg-panel); border:1px solid var(--border-strong); border-radius:10px;
+  padding:12px; cursor:pointer; text-align:left; color:var(--text);
 }
-.tm-card:hover { border-color:#4caf50; background:#26303c; }
-.tm-card:active { background:#2e3642; }
+.tm-card:hover { border-color:var(--accent); background:#26303c; }
+.tm-card:active { background:var(--bg-hover); }
 .tm-card .tm-icon { font-size:22px; line-height:1; }
 .tm-card .tm-name { font-size:14px; font-weight:600; }
-.tm-card .tm-desc { font-size:11.5px; color:#8fa3bb; line-height:1.4; }
+.tm-card .tm-desc { font-size:11.5px; color:var(--text-muted); line-height:1.4; }
 
 /* ===== Писательские пресеты (модальное окно нового раздела) ===== */
-.nb-hint { font-size:12px; color:#8fa3bb; margin:0 0 12px; line-height:1.5; }
+.nb-hint { font-size:12px; color:var(--text-muted); margin:0 0 12px; line-height:1.5; }
 .preset-grid {
   display:grid; grid-template-columns:repeat(2, 1fr); gap:10px;
 }
@@ -56,21 +56,21 @@
 }
 .preset-card {
   display:flex; flex-direction:column; align-items:flex-start; gap:4px;
-  background:#232a34; border:1px solid #333b47; border-radius:10px;
-  padding:12px; cursor:pointer; text-align:left; color:#d7dce2;
+  background:var(--bg-panel); border:1px solid var(--border-strong); border-radius:10px;
+  padding:12px; cursor:pointer; text-align:left; color:var(--text);
 }
-.preset-card:hover { border-color:#4caf50; background:#26303c; }
-.preset-card:active { background:#2e3642; }
+.preset-card:hover { border-color:var(--accent); background:#26303c; }
+.preset-card:active { background:var(--bg-hover); }
 .preset-card .preset-icon { font-size:20px; line-height:1; }
 .preset-card .preset-name { font-size:14px; font-weight:600; }
-.preset-card .preset-desc { font-size:11.5px; color:#8fa3bb; line-height:1.4; }
+.preset-card .preset-desc { font-size:11.5px; color:var(--text-muted); line-height:1.4; }
 
 /* ===== ПК-плашка слева от FAB (не перекрывает кнопку «+») ===== */
 #desktopOnboardingBanner {
   display:none; position:fixed;
   right:calc(env(safe-area-inset-right, 0px) + var(--fab-size, 56px) + 32px);
   bottom:calc(18px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
-  z-index:96; background:#1b1f26; border:1px solid #2a303a;
+  z-index:96; background:var(--bg-bar); border:1px solid var(--border);
   border-radius:12px; padding:12px 14px;
   width:min(340px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - var(--fab-size, 56px) - 56px));
   box-shadow:0 8px 28px rgba(0,0,0,.5);
@@ -79,20 +79,20 @@
 body.tools-visible #desktopOnboardingBanner,
 body.tools-visible #desktopOnboardingBanner.visible { display:none; }
 #desktopOnboardingBanner .dob-text {
-  font-size:12.5px; color:#b8c4d0; line-height:1.45; margin-bottom:10px;
+  font-size:12.5px; color:var(--text-soft); line-height:1.45; margin-bottom:10px;
 }
 #desktopOnboardingBanner .dob-actions {
   display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; align-items:center;
 }
 #desktopOnboardingBanner .dob-lang { margin-right:auto; display:flex; align-items:center; }
 #desktopOnboardingBanner .dob-btn {
-  background:#252b34; border:1px solid #333b47; color:#d7dce2;
+  background:var(--bg-btn); border:1px solid var(--border-strong); color:var(--text);
   border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer;
   white-space:nowrap;
 }
-#desktopOnboardingBanner .dob-btn:hover { background:#2e3642; border-color:#4caf50; }
+#desktopOnboardingBanner .dob-btn:hover { background:var(--bg-hover); border-color:var(--accent); }
 #desktopOnboardingBanner .dob-btn.primary {
-  background:#2a4a7a; border-color:#5b8def; color:#eaf1ff;
+  background:#2a4a7a; border-color:var(--accent-2); color:#eaf1ff;
 }
 #desktopOnboardingBanner .dob-btn.primary:hover { background:#33578c; }
 
@@ -104,15 +104,15 @@ body.tools-visible #desktopOnboardingBanner.visible { display:none; }
 #tourOverlay.visible { display:block; }
 #tourSpotlight {
   display:none; position:fixed; z-index:1; pointer-events:none;
-  border:2px solid #5b8def; border-radius:12px;
+  border:2px solid var(--accent-2); border-radius:12px;
   box-shadow:0 0 0 9999px rgba(0,0,0,.75);
   transition:left .2s ease, top .2s ease, width .2s ease, height .2s ease;
 }
 #tourSpotlight.visible { display:block; }
 #tourTooltip {
   position:fixed; z-index:2; pointer-events:auto;
-  background:#1b1f26; border:1px solid #2a303a; border-radius:14px;
-  padding:16px; color:#d7dce2;
+  background:var(--bg-bar); border:1px solid var(--border); border-radius:14px;
+  padding:16px; color:var(--text);
   max-width:min(340px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
   max-height:calc(var(--viz-h, 100vh) - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y:auto; overscroll-behavior:contain;
@@ -127,49 +127,49 @@ body.tools-visible #desktopOnboardingBanner.visible { display:none; }
   gap:8px; margin-bottom:6px;
 }
 #tourTooltip .tour-step-indicator {
-  font-size:11px; color:#6c7c92; text-transform:uppercase;
+  font-size:11px; color:var(--text-dim); text-transform:uppercase;
   letter-spacing:.5px; margin-bottom:0;
 }
 #tourTooltip h3 {
   margin:0 0 8px; font-size:16px; line-height:1.3;
 }
 #tourTooltip .tour-text {
-  margin:0 0 12px; font-size:13px; color:#b8c4d0; line-height:1.5;
+  margin:0 0 12px; font-size:13px; color:var(--text-soft); line-height:1.5;
 }
 #tourTooltip .tour-actions {
   display:flex; flex-wrap:wrap; gap:8px; align-items:center;
 }
 #tourTooltip .tour-btn {
-  background:#252b34; border:1px solid #333b47; color:#d7dce2;
+  background:var(--bg-btn); border:1px solid var(--border-strong); color:var(--text);
   border-radius:9px; padding:8px 12px; font-size:13px; cursor:pointer;
   min-height:40px;
 }
-#tourTooltip .tour-btn:hover { background:#2e3642; border-color:#4caf50; }
+#tourTooltip .tour-btn:hover { background:var(--bg-hover); border-color:var(--accent); }
 #tourTooltip .tour-btn.primary {
-  background:#2a4a7a; border-color:#5b8def; color:#eaf1ff;
+  background:#2a4a7a; border-color:var(--accent-2); color:#eaf1ff;
 }
 #tourTooltip .tour-btn.primary:hover { background:#33578c; }
 #tourTooltip .tour-link {
-  background:none; border:none; color:#8fa3bb; font-size:12px;
+  background:none; border:none; color:var(--text-muted); font-size:12px;
   cursor:pointer; padding:8px 4px; text-decoration:underline;
   min-height:36px;
 }
 #tourTooltip .tour-demo-card {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
-  background:#232a34; border:1px solid #333b47; border-radius:10px;
-  padding:10px 12px; margin-bottom:12px; font-size:13px; color:#d7dce2;
+  background:var(--bg-panel); border:1px solid var(--border-strong); border-radius:10px;
+  padding:10px 12px; margin-bottom:12px; font-size:13px; color:var(--text);
 }
 #tourTooltip .tour-demo-badge {
   display:inline-flex; align-items:center; justify-content:center;
   width:26px; height:26px; border-radius:50%;
-  background:#1e3320; border:1px solid #4caf50; color:#a5e8ad;
+  background:#1e3320; border:1px solid var(--accent); color:#a5e8ad;
   font-size:14px; font-weight:600;
 }
 #tourTooltip .tour-demo-term {
-  background:#232a34; border:1px solid #333b47; border-radius:10px;
+  background:var(--bg-panel); border:1px solid var(--border-strong); border-radius:10px;
   padding:10px 12px; margin-bottom:12px; font-size:13px; color:#a5e8ad;
 }
-#tourTooltip .tour-demo-term span { color:#8fa3bb; font-size:12px; }
+#tourTooltip .tour-demo-term span { color:var(--text-muted); font-size:12px; }
 
 @media (max-width:480px) {
   #templateOverlay {

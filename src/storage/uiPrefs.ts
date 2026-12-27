@@ -26,20 +26,21 @@ function lsSet(key: string, value: string): void {
   }
 }
 
-async function readFlag(key: string): Promise<boolean> {
+/** Прочитать произвольное значение UI-предпочтения (SQLite app_state или localStorage). */
+export async function readPref(key: string): Promise<string | null> {
   if (isTauri()) {
     try {
       const value = await invoke<string>("get_app_state", { key });
-      return value === "1";
+      return value === "" || value === null || value === undefined ? null : String(value);
     } catch {
-      return lsGet(key) === "1";
+      return lsGet(key);
     }
   }
-  return lsGet(key) === "1";
+  return lsGet(key);
 }
 
-async function writeFlag(key: string, on: boolean): Promise<void> {
-  const value = on ? "1" : "0";
+/** Записать произвольное значение UI-предпочтения (SQLite app_state или localStorage). */
+export async function writePref(key: string, value: string): Promise<void> {
   if (isTauri()) {
     try {
       await invoke("set_app_state", { key, value });
@@ -49,6 +50,14 @@ async function writeFlag(key: string, on: boolean): Promise<void> {
     }
   }
   lsSet(key, value);
+}
+
+async function readFlag(key: string): Promise<boolean> {
+  return (await readPref(key)) === "1";
+}
+
+async function writeFlag(key: string, on: boolean): Promise<void> {
+  await writePref(key, on ? "1" : "0");
 }
 
 /** Скрыта ли карточка быстрого старта (кнопка «Понятно, скрыть»). */

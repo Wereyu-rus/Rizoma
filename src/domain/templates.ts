@@ -6,8 +6,14 @@
 
 import { t } from "../i18n";
 import type { TranslationKey } from "../i18n";
-import { genBookId, genId } from "./ids";
-import type { Book, Edge, Graph, Node, TermMark } from "./types";
+import { genBookId } from "./ids";
+import { buildNovelBook } from "./novelTemplate";
+import { collectAllNodes, makeBook, mk, page } from "./templateBuilder";
+import type { RawGraph } from "./templateBuilder";
+import type { Book, Edge, Graph, Node } from "./types";
+
+export { makeBook, mk, page };
+export type { RawGraph };
 
 export type StartTemplateId =
   | "empty"
@@ -16,6 +22,7 @@ export type StartTemplateId =
   | "project"
   | "study"
   | "writer_book"
+  | "novel"
   | "story"
   | "knowledge"
   | "summary";
@@ -49,65 +56,8 @@ export const START_TEMPLATES: StartTemplateMeta[] = [
   startMeta("empty", "🌱", "tpl.start.empty.name", "tpl.start.empty.description"),
   startMeta("writer_book", "📚", "tpl.start.writer_book.name", "tpl.start.writer_book.description"),
   startMeta("diary", "📔", "tpl.start.diary.name", "tpl.start.diary.description"),
+  startMeta("novel", "📖", "tpl.start.novel.name", "tpl.start.novel.description"),
 ];
-
-/** Создать узел без номера (номер присвоит `makeBook`). */
-function mk(text: string, x: number, y: number, extra: Partial<Node> = {}): Node {
-  return { id: genId(), num: 0, text, x, y, w: 240, h: 56, ...extra };
-}
-
-function page(
-  pageTitle: string,
-  text: string,
-  x: number,
-  y: number,
-  marks: TermMark[],
-  extra: Partial<Node> = {},
-): Node {
-  return mk(text, x, y, {
-    type: "page",
-    pageTitle,
-    w: 252,
-    h: 84,
-    termMarks: marks,
-    ...extra,
-  });
-}
-
-function collectAllNodes(rootNodes: Node[]): Node[] {
-  const all: Node[] = [];
-  const collect = (list: Node[]): void => {
-    for (const n of list) {
-      all.push(n);
-      if (n.child) collect(Object.values(n.child.nodes));
-    }
-  };
-  collect(rootNodes);
-  return all;
-}
-
-interface RawGraph {
-  rootNodes: Node[];
-  edges: Edge[];
-}
-
-function makeBook(name: string, build: (bookId: string) => RawGraph): Book {
-  const bookId = genBookId();
-  const { rootNodes, edges } = build(bookId);
-  const all = collectAllNodes(rootNodes);
-  for (let i = 0; i < all.length; i++) all[i].num = i + 1;
-
-  const nodes: Record<string, Node> = {};
-  for (const n of rootNodes) nodes[n.id] = n;
-  return {
-    id: bookId,
-    name,
-    root: { nodes, edges },
-    nextNum: all.length + 1,
-    status: "progress",
-    pinnedEmojis: [],
-  };
-}
 
 function emptyBook(): Book {
   return {
@@ -410,6 +360,8 @@ export function buildStartTemplate(templateId: StartTemplateId): Book {
       return studyBook();
     case "writer_book":
       return writerBookTemplate();
+    case "novel":
+      return buildNovelBook();
     case "story":
       return storyBook();
     case "knowledge":
