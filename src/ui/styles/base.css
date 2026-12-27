@@ -57,7 +57,7 @@ html, body {
 }
 #crumbs {
   display:flex; gap:2px; align-items:center; overflow-x:auto;
-  white-space:nowrap; flex:1; height:100%; scrollbar-width:none;
+  white-space:nowrap; flex:1; min-width:0; height:100%; scrollbar-width:none;
 }
 #crumbs::-webkit-scrollbar { display:none; }
 #crumbs button {
@@ -85,6 +85,23 @@ html, body {
   .tool { min-width:40px; min-height:40px; height:40px; padding:5px 8px; font-size:15px; }
   button, input, select, textarea { touch-action:manipulation; }
   #bar { gap:3px; }
+}
+@media (max-width:480px) {
+  #bar {
+    gap:2px;
+    padding-left:calc(4px + env(safe-area-inset-left));
+    padding-right:calc(4px + env(safe-area-inset-right));
+  }
+  .tool { min-width:30px; height:32px; padding:3px 4px; font-size:14px; border-radius:5px; }
+  #crumbs { gap:1px; padding-left:2px; }
+  #crumbs button { padding:4px 5px; max-width:118px; }
+}
+@media (pointer: coarse) and (max-width:480px) {
+  .tool {
+    min-width:30px; min-height:32px; height:32px;
+    padding:3px 4px; font-size:14px;
+  }
+  #bar { gap:2px; }
 }
 #viewport {
   position:fixed; top:0; right:0; bottom:0; left:0;
