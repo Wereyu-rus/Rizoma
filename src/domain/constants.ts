@@ -92,6 +92,16 @@ export const NODE_COLORS: ReadonlyArray<{ key: string; hex: string }> = [
   { key: "purple", hex: "#a55bd4" },
 ];
 
+/** Цвет линии по умолчанию (совпадает с `.edge` в base.css). */
+export const DEFAULT_EDGE_COLOR = "#4a5a70";
+
+/** Hex цвета ребра по ключу NODE_COLORS; неизвестный/пустой ключ — цвет по умолчанию. */
+export function resolveEdgeColor(key: string | null | undefined): string {
+  if (!key) return DEFAULT_EDGE_COLOR;
+  const found = NODE_COLORS.find((c) => c.key === key);
+  return found ? found.hex : DEFAULT_EDGE_COLOR;
+}
+
 export const PAGE_NODE_W = 252;
 export const PAGE_NODE_H = 84;
 export const NODE_W = 240;

@@ -261,3 +261,18 @@ body.empty-graph #emptyHint { display:block; }
     bottom:max(24px, calc(12px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px))));
   }
 }
+
+/* ===== Цвета линии (#edgePopup) ===== */
+#edgePopup .btn-row .color-dot[data-color="red"] { border-color:#e05252; }
+#edgePopup .btn-row .color-dot[data-color="orange"] { border-color:#e0954b; }
+#edgePopup .btn-row .color-dot[data-color="yellow"] { border-color:#d4b83a; }
+#edgePopup .btn-row .color-dot[data-color="green"] { border-color:#5cb85c; }
+#edgePopup .btn-row .color-dot[data-color="blue"] { border-color:#5b8def; }
+#edgePopup .btn-row .color-dot[data-color="purple"] { border-color:#a55bd4; }
+#edgePopup .btn-row .color-dot[data-color="red"].active { background:#e05252; border-color:#e05252; color:#fff; }
+#edgePopup .btn-row .color-dot[data-color="orange"].active { background:#e0954b; border-color:#e0954b; color:#fff; }
+#edgePopup .btn-row .color-dot[data-color="yellow"].active { background:#d4b83a; border-color:#d4b83a; color:#fff; }
+#edgePopup .btn-row .color-dot[data-color="green"].active { background:#5cb85c; border-color:#5cb85c; color:#fff; }
+#edgePopup .btn-row .color-dot[data-color="blue"].active { background:#5b8def; border-color:#5b8def; color:#fff; }
+#edgePopup .btn-row .color-dot[data-color="purple"].active { background:#a55bd4; border-color:#a55bd4; color:#fff; }
+#edgePopup .btn-row .edge-color-reset { min-width:0; font-size:11px; padding:5px 8px; }

@@ -1,4 +1,4 @@
-# Rizoma 1.1.1
+# Rizoma 1.2.0
 
 [English](#english) | [Русский](#русский)
 
@@ -9,6 +9,13 @@
 **Rizoma** is an offline-first application for plot blueprints, a personal knowledge base and notes. It is a graph of blocks with arbitrary nesting, links, term marks, an archive and a full-screen note editor. All data is stored locally on your device.
 
 **Stack:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). The UI is built with Vanilla TS/CSS and no UI frameworks.
+
+### What's new in 1.2.0
+
+- **Edge colors:** 6 colors plus reset for graph links, preserved across undo, copy/paste and restart.
+- **User templates:** save selected blocks or text as custom templates and insert/delete them from the "Mine" tab.
+- **Sandbox onboarding:** 5 interactive tutorial steps in an isolated in-memory library that never touches SQLite, Vault backups or the clipboard.
+- **Unified icons:** Rizoma logo on `#1B1F26` for Android (adaptive/round/legacy), iOS and desktop.
 
 ### What's new in 1.1.1
 
@@ -178,6 +185,13 @@ The contents of the `src/pro/` directory are a proprietary extension of the auth
 **Rizoma** — offline-first приложение для сюжетного блупринта, базы знаний и личных заметок. Это граф блоков с вложенностью любого уровня, связями, метками-терминами, архивом и полноэкранным редактором заметок. Все данные хранятся локально.
 
 **Стек:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). Интерфейс — Vanilla TS/CSS, без фреймворков.
+
+### Что нового в 1.2.0
+
+- **Цвет связей:** 6 цветов и сброс для линий графа; сохраняются в undo, копировании/вставке и после перезапуска.
+- **Пользовательские шаблоны:** сохранение выделенных блоков или текста в свои шаблоны, вставка и удаление во вкладке «Мои».
+- **Обучение в песочнице:** 5 интерактивных шагов в изолированной библиотеке в памяти, не затрагивающих SQLite, бэкапы Vault и буфер обмена.
+- **Единые иконки:** логотип Rizoma на фоне `#1B1F26` для Android (adaptive/round/legacy), iOS и desktop.
 
 ### Что нового в 1.1.1
 

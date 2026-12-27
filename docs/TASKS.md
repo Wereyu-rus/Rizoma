@@ -236,6 +236,24 @@
   - Rust: `src-tauri/src/vault.rs`, тесты в `src-tauri/tests/windows_audit.rs`.
   - Меню: `src/pro/index.ts`, тест в `tests/pro-features.test.ts`.
 
+### Task 14: Цвет связей, пользовательские шаблоны и обучение в песочнице
+- **Статус:** Done
+- **Цель:** Добавить выбор цвета линии, сохранение своих шаблонов из блоков/текста и интерактивное обучение в изолированной песочнице без записи в БД и бэкапы.
+- **Шаги:**
+  1. `edges.color` в SQLite (`001_schema.sql`, `migrate_soft_links`, `ALTER TABLE` для старых баз, запись в `insert_edges`).
+  2. 6 цветов + сброс в `#edgePopup`; `applyEdgeStyle` задаёт `path.style.stroke` (неизвестный ключ — цвет по умолчанию), выделение линии остаётся заметным.
+  3. `Library.userTemplates`, нормализация не-массива в `[]`, кнопки «В шаблоны» в тулбарах и модалка ввода имени, вкладка «Мои» в панели заготовок (вставка, удаление с подтверждением, пустое состояние).
+  4. Песочница `Store`: `beginSandbox`/`endSandbox`/`isSandbox`, блокировка записи, буфера и `reloadFromDisk`, отказ при несохранённых изменениях.
+  5. Обучение: общие 5 шагов для ПК и смартфона, сцена `tutorialScene.ts` с фиксированными координатами и слотами, `Viewport.focusRect`, плашка `#tutorialBanner`, Pro одной строкой на шаге 5, блокировка импорта/восстановления/смены Vault.
+  6. ПК-плашка «Пройти обучение / Справка / Пропустить», смартфон — сразу шаг 1; финал и пропуск ведут к выбору каркаса нового раздела с удалением пустого стартового раздела.
+- **Критерии:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` — зелёные; старая БД мигрирует дважды; цвет переживает перезапуск, undo и копирование; закрытие/сворачивание во время обучения не меняет БД и бэкапы; смена языка сохраняет шаг.
+- **Результат:**
+  - Домен/хранение: `src/domain/{types,constants,library}.ts`, `src/storage/libraryNormalize.ts`, `src-tauri/migrations/001_schema.sql`, `src-tauri/src/db.rs`, `docs/DATA_SCHEMA.md` (`edges.color`, миграция, проекция, тесты).
+  - Состояние: `src/state/store.ts` (`setEdgeStyle`, шаблоны, песочница, блокировка `scheduleSave`/`doSave`/`persistClipboard`/`reloadFromDisk`).
+  - UI: `src/ui/{canvas,panels,modals,page,viewport,onboarding,tutorialScene,app}.ts`, `index.html`, `src/ui/styles/{base,tools,onboarding}.css`, `src/i18n/{ru,en}.ts`.
+  - Закрытие: `src-tauri/src/lib.rs` (`finish_close` с `skip_backup` для обучения) и `src/ui/app.ts` (пропуск `flushVault` и бэкапа в песочнице).
+  - Тесты: `tests/{edge-color,user-templates,tutorial-sandbox,tutorial-flow}.test.ts`, обновлён `tests/onboarding.test.ts`.
+
 ---
 
 ## Ближайшие фиксы / UX-полировка
@@ -250,6 +268,9 @@
 - [x] **Иконка окна и приложения на ПК (Windows):**
   - Проверить `src-tauri/icons/source.png` и `tauri.conf.json` → `bundle.icon`, перегенерировать десктопные иконки и синхронизировать `icon.ico`.
   - **Результат:** иконки перегенерированы через `pnpm.cmd tauri icon src-tauri/icons/source.png`; `bundle.icon` ссылается на `icons/icon.ico` и PNG/ICNS.
+- [x] **Иконка Android и iOS (логотип Rizoma вместо заглушки Tauri):**
+  - Причина: `source.png` и все PNG в `icons/android`, `icons/ios`, `gen/android/.../mipmap-*` содержали зелёно-жёлтый placeholder Tauri; в `gen/android/.../res` оставались дефолтные векторные `drawable/ic_launcher_background.xml` и `drawable-v24/ic_launcher_foreground.xml`.
+  - **Результат:** логотип Rizoma извлечён из `docs/store/social-preview.svg`, на тёмном фоне `#1B1F26` перегенерированы `src-tauri/icons/source.png`, десктопные PNG/ICO/ICNS, все Android `mipmap-*` (legacy, round, transparent foreground) и все iOS PNG (квадратные, без альфа-канала, `Format24bppRgb`); PNG синхронизированы с `src-tauri/gen/android/app/src/main/res/`; дефолтные векторные drawable удалены; `mipmap-anydpi-v26/ic_launcher*.xml` ссылаются на `@mipmap/ic_launcher_foreground` и `@color/ic_launcher_background` (`#1B1F26`); `docs/store/icon.png` обновлён тем же логотипом; `src-tauri/gen` остаётся в `.gitignore`, поэтому актуальные исходники лежат в `src-tauri/icons/`.
 - [x] **Undo / Redo:**
   - Добавить откат/повтор текста, геометрии, узлов, рёбер, разделов, архива и меток: стек снимков до 40 шагов, coalesce ввода 600 мс, кнопки `↶`/`↷` и `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`, `Ctrl+Y`.
   - **Результат:** `src/state/history.ts` (`HistoryStack`), `src/state/{store,index}.ts` (снимки, API, сброс), `src/ui/{app,canvas,page,panels,modals}.ts`, `index.html`, `src/ui/styles/base.css`, `src/i18n/{ru,en}.ts`, тест `tests/history.test.ts`.

@@ -1,12 +1,19 @@
 import { t } from "../i18n";
 import { START_TEMPLATES } from "../domain/templates";
 import type { StartTemplateId } from "../domain/templates";
+import type { Book } from "../domain/types";
 import { confirmDialog } from "../storage/dialog";
 import { isOnboardingDone, resetOnboarding, setOnboardingDone, setTemplateChosen } from "../storage/uiPrefs";
 import type { UiContext } from "./context";
 import { detectDeviceMode } from "./device";
 import { $, el, escapeHtml, toast } from "./dom";
 import { langSwitchHtml } from "./staticI18n";
+import {
+  TUTORIAL_STEP_IDS,
+  applyTutorialScene,
+  tutorialSlot,
+} from "./tutorialScene";
+import type { TutorialRect, TutorialStepId } from "./tutorialScene";
 
 export interface TourStep {
   id: string;
@@ -14,45 +21,57 @@ export interface TourStep {
   text: string;
   /** CSS-селектор подсвечиваемого элемента или null для центрированного шага. */
   target: string | null;
+  /** Необязательная одна строка про Pro (только шаг 5). */
+  proLine?: string | null;
 }
 
-/** Шаги spotlight-тура на активном языке (пересобираются при смене локали). */
-export function getMobileTourSteps(): TourStep[] {
+/** Общие шаги обучения для ПК и смартфона (на активном языке). */
+export function getTutorialSteps(): TourStep[] {
   return [
     {
       id: "welcome",
       title: t("tour.step.welcome.title"),
       text: t("tour.step.welcome.text"),
       target: null,
+      proLine: null,
     },
     {
       id: "fab",
       title: t("tour.step.fab.title"),
       text: t("tour.step.fab.text"),
       target: '[data-tour="fab"]',
+      proLine: null,
     },
     {
       id: "nesting",
       title: t("tour.step.nesting.title"),
       text: t("tour.step.nesting.text"),
       target: '[data-tour="badge-child"]',
+      proLine: null,
     },
     {
       id: "crumbs",
       title: t("tour.step.crumbs.title"),
       text: t("tour.step.crumbs.text"),
       target: '[data-tour="crumbs"]',
+      proLine: null,
     },
     {
       id: "terms",
       title: t("tour.step.terms.title"),
       text: t("tour.step.terms.text"),
       target: null,
+      proLine: t("tour.step.terms.pro"),
     },
   ];
 }
 
-export const MOBILE_TOUR_STEPS: TourStep[] = getMobileTourSteps();
+/** Совместимый алиас: шаги теперь общие для ПК и смартфона. */
+export function getMobileTourSteps(): TourStep[] {
+  return getTutorialSteps();
+}
+
+export const MOBILE_TOUR_STEPS: TourStep[] = getTutorialSteps();
 
 /** Чистое состояние пошагового тура (без DOM) — используется UI и тестами. */
 export class TourController {
@@ -60,7 +79,7 @@ export class TourController {
   index = 0;
   active = true;
 
-  constructor(steps: TourStep[] = getMobileTourSteps()) {
+  constructor(steps: TourStep[] = getTutorialSteps()) {
     this.steps = steps;
   }
 
@@ -110,15 +129,26 @@ export class TourController {
   }
 }
 
+function isTutorialStepId(id: string): id is TutorialStepId {
+  return (TUTORIAL_STEP_IDS as readonly string[]).includes(id);
+}
+
+function isBookEmpty(book: Book): boolean {
+  return !book.root || !book.root.nodes || Object.keys(book.root.nodes).length === 0;
+}
+
 /**
  * Адаптивный онбординг:
- * 1) на смартфонах — пошаговый spotlight-тур поверх UI;
- * 2) на ПК — ненавязчивая плашка в правом нижнем углу.
- * Стартовые шаблоны открываются по запросу из тура/плашки/справки.
+ * 1) общие 5 шагов обучения в песочнице (сцена tutorialScene) для ПК и смартфона;
+ * 2) на ПК — стартовая плашка «Пройти обучение / Справка / Пропустить»;
+ * 3) на смартфоне — сразу шаг 1.
  */
 export class OnboardingView {
   private readonly ctx: UiContext;
   private tour: TourController | null = null;
+  private slotStep: TutorialStepId | null = null;
+  private slotIndex = 0;
+  private pendingEmptySectionId: string | null = null;
 
   private readonly handleTourViewportChange = (): void => {
     this.positionTour();
@@ -137,10 +167,18 @@ export class OnboardingView {
       const btn = target.closest("[data-act]") as HTMLElement | null;
       if (!btn) return;
       const act = btn.dataset.act;
+      if (act === "tutorial") {
+        void this.startTutorial();
+        return;
+      }
       this.hideDesktopBanner();
       void setOnboardingDone(true);
-      if (act === "guide") this.ctx.modals.openHelp();
-      else if (act === "templates") this.openTemplateChooser();
+      if (act === "guide") {
+        this.ctx.modals.openHelp();
+      } else if (act === "skip") {
+        this.captureEmptyStarter();
+        this.ctx.modals.openNewBookPresetModal();
+      }
     });
 
     $("tourTooltip").addEventListener("click", (e) => {
@@ -149,16 +187,13 @@ export class OnboardingView {
       if (!btn || !this.tour) return;
       const act = btn.dataset.tourAct;
       if (act === "next") {
-        if (this.tour.next()) this.renderTourStep();
+        if (this.tour.next()) this.showCurrentStep();
       } else if (act === "prev") {
-        if (this.tour.prev()) this.renderTourStep();
+        if (this.tour.prev()) this.showCurrentStep();
       } else if (act === "skip") {
         this.skipTour();
       } else if (act === "finish") {
         this.finishTour();
-      } else if (act === "templates") {
-        this.closeTour(true);
-        this.openTemplateChooser();
       }
     });
   }
@@ -167,7 +202,7 @@ export class OnboardingView {
   async maybeShow(): Promise<void> {
     if (await isOnboardingDone()) return;
     const mode = await detectDeviceMode();
-    if (mode === "mobile") this.startTour();
+    if (mode === "mobile") await this.startTutorial();
     else this.showDesktopBanner();
   }
 
@@ -177,21 +212,64 @@ export class OnboardingView {
     this.hideDesktopBanner();
     this.closeTour(false);
     const mode = await detectDeviceMode();
-    if (mode === "mobile") this.startTour();
+    if (mode === "mobile") await this.startTutorial();
     else this.showDesktopBanner();
   }
 
-  // ===== Мобильный spotlight-тур =====
+  // ===== Обучение в песочнице =====
 
-  startTour(): void {
+  isTutorialActive(): boolean {
+    return !!this.tour && this.tour.active;
+  }
+
+  /** Координаты следующего слота для нового блока текущего шага обучения. */
+  takeTutorialSlot(): TutorialRect | null {
+    const tour = this.tour;
+    if (!tour || !tour.active) return null;
+    const stepId = tour.current.id;
+    if (!isTutorialStepId(stepId)) return null;
+    if (this.slotStep !== stepId) {
+      this.slotStep = stepId;
+      this.slotIndex = 0;
+    }
+    const slot = tutorialSlot(stepId, this.slotIndex);
+    if (!slot) return null;
+    this.slotIndex += 1;
+    return slot;
+  }
+
+  async startTutorial(): Promise<void> {
     this.closeTour(false);
-    this.tour = new TourController();
+    const ok = await this.ctx.store.beginSandbox();
+    if (!ok) {
+      toast(t("tutorial.saveBlocked"), 3200);
+      return;
+    }
+    this.hideDesktopBanner();
+    this.tour = new TourController(getTutorialSteps());
+    this.slotStep = null;
+    this.slotIndex = 0;
     const overlay = $("tourOverlay");
     overlay.classList.add("visible");
     overlay.setAttribute("aria-hidden", "false");
+    document.getElementById("tutorialBanner")?.classList.add("visible");
     window.addEventListener("resize", this.handleTourViewportChange);
     window.addEventListener("scroll", this.handleTourViewportChange, true);
     window.addEventListener("orientationchange", this.handleTourViewportChange);
+    this.showCurrentStep();
+  }
+
+  private showCurrentStep(): void {
+    const tour = this.tour;
+    if (!tour || !tour.active) return;
+    const stepId = tour.current.id;
+    if (!isTutorialStepId(stepId)) return;
+    this.slotStep = stepId;
+    this.slotIndex = 0;
+    const scene = applyTutorialScene(this.ctx.store, stepId);
+    this.ctx.store.navigateTo(scene.path);
+    this.ctx.canvas.render();
+    this.ctx.viewport.focusRect(scene.focus);
     this.renderTourStep();
   }
 
@@ -200,6 +278,7 @@ export class OnboardingView {
     overlay.classList.remove("visible");
     overlay.setAttribute("aria-hidden", "true");
     $("tourSpotlight").classList.remove("visible");
+    document.getElementById("tutorialBanner")?.classList.remove("visible");
     const tooltip = $("tourTooltip");
     tooltip.innerHTML = "";
     tooltip.classList.remove("centered");
@@ -210,16 +289,57 @@ export class OnboardingView {
     window.removeEventListener("orientationchange", this.handleTourViewportChange);
     if (this.tour) this.tour.skip();
     this.tour = null;
+    this.slotStep = null;
+    this.slotIndex = 0;
+    if (this.ctx.store.isSandbox) this.ctx.store.endSandbox();
     if (markDone) void setOnboardingDone(true);
   }
 
   private skipTour(): void {
-    this.closeTour(true);
+    this.finishTutorial();
   }
 
   private finishTour(): void {
     if (this.tour) this.tour.finish();
-    this.closeTour(true);
+    this.finishTutorial();
+  }
+
+  /** Финал и пропуск: endSandbox → setOnboardingDone → выбор каркаса нового раздела. */
+  private finishTutorial(): void {
+    this.closeTour(false);
+    void setOnboardingDone(true);
+    this.captureEmptyStarter();
+    this.ctx.modals.openNewBookPresetModal();
+  }
+
+  /** Запомнить пустой стартовый раздел, чтобы удалить его после создания нового. */
+  private captureEmptyStarter(): void {
+    const store = this.ctx.store;
+    const ids = Object.keys(store.library.books);
+    this.pendingEmptySectionId = null;
+    if (ids.length !== 1) return;
+    const book = store.library.books[ids[0]];
+    if (book && isBookEmpty(book)) this.pendingEmptySectionId = ids[0];
+  }
+
+  /** Удалить пустой стартовый раздел после создания нового (вызывает модалка разделов). */
+  pruneEmptyStarterSection(): void {
+    const id = this.pendingEmptySectionId;
+    if (!id) return;
+    const store = this.ctx.store;
+    const book = store.library.books[id];
+    if (!book) {
+      this.pendingEmptySectionId = null;
+      return;
+    }
+    if (Object.keys(store.library.books).length <= 1) return;
+    if (store.library.currentBookId === id) return;
+    if (!isBookEmpty(book)) {
+      this.pendingEmptySectionId = null;
+      return;
+    }
+    store.deleteBook(id);
+    this.pendingEmptySectionId = null;
   }
 
   private renderTourStep(): void {
@@ -249,15 +369,15 @@ export class OnboardingView {
     } else if (step.id === "terms") {
       html += '<div class="tour-demo-term">' + t("tour.demoTerm") + "</div>";
     }
+    if (step.proLine) {
+      html += '<p class="tour-pro-line">' + escapeHtml(step.proLine) + "</p>";
+    }
 
     html += '<div class="tour-actions">';
     if (step.id === "welcome") {
       html +=
         '<button class="tour-btn primary" data-tour-act="next">' +
         escapeHtml(t("tour.start")) +
-        "</button>" +
-        '<button class="tour-btn" data-tour-act="templates">' +
-        escapeHtml(t("tour.chooseTemplate")) +
         "</button>" +
         '<button class="tour-link" data-tour-act="skip">' +
         escapeHtml(t("tour.closeSkip")) +
@@ -267,11 +387,11 @@ export class OnboardingView {
         '<button class="tour-btn primary" data-tour-act="finish">' +
         escapeHtml(t("tour.finish")) +
         "</button>" +
-        '<button class="tour-btn" data-tour-act="templates">' +
-        escapeHtml(t("tour.chooseTemplate")) +
-        "</button>" +
         '<button class="tour-btn" data-tour-act="prev">' +
         escapeHtml(t("tour.prev")) +
+        "</button>" +
+        '<button class="tour-link" data-tour-act="skip">' +
+        escapeHtml(t("tour.skip")) +
         "</button>";
     } else {
       html +=
@@ -291,14 +411,14 @@ export class OnboardingView {
     this.positionTour();
   }
 
-  /** Мгновенно перерисовать онбординг/шаблоны при смене языка. */
+  /** Мгновенно перерисовать онбординг/шаблоны при смене языка, сохранив шаг. */
   refreshLocale(): void {
     if ($("templateOverlay").classList.contains("visible")) this.renderTemplateChooser();
     if (this.tour && this.tour.active) {
       const idx = this.tour.index;
-      this.tour = new TourController(getMobileTourSteps());
+      this.tour = new TourController(getTutorialSteps());
       this.tour.goTo(idx);
-      this.renderTourStep();
+      this.showCurrentStep();
     }
   }
 

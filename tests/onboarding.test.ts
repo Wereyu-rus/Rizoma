@@ -17,7 +17,7 @@ import {
   isMobileSignals,
   isMobileUserAgent,
 } from "../src/ui/device";
-import { MOBILE_TOUR_STEPS, TourController } from "../src/ui/onboarding";
+import { MOBILE_TOUR_STEPS, TourController, getTutorialSteps } from "../src/ui/onboarding";
 
 describe("Определение типа устройства", () => {
   const desktopSignals = {
@@ -160,6 +160,17 @@ describe("Состояние spotlight-тура", () => {
 
     expect(tour.prev()).toBe(true);
     expect(tour.stepNumber).toBe(4);
+  });
+
+  it("шаги общие для ПК и смартфона; Pro — одна строка только на шаге 5", () => {
+    const steps = getTutorialSteps();
+    expect(steps).toHaveLength(5);
+    expect(steps.map((s) => s.id)).toEqual(["welcome", "fab", "nesting", "crumbs", "terms"]);
+    expect(steps.filter((s) => !!s.proLine).map((s) => s.id)).toEqual(["terms"]);
+    expect(steps[4].proLine).toContain("Pro");
+    for (const step of steps.slice(0, 4)) {
+      expect(step.proLine).toBeFalsy();
+    }
   });
 
   it("пропуск и завершение деактивируют тур", () => {

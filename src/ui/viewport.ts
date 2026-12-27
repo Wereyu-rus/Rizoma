@@ -75,6 +75,28 @@ export class Viewport {
     this.applyView();
   }
 
+  /** Показать прямоугольник мира в видимой области полотна (для сцены обучения). */
+  focusRect(r: { x: number; y: number; w: number; h: number }): void {
+    const rect = this.viewportEl.getBoundingClientRect();
+    const barH = $("bar").offsetHeight || 0;
+    const bannerEl = document.getElementById("tutorialBanner");
+    const bannerH =
+      bannerEl && bannerEl.classList.contains("visible") ? bannerEl.offsetHeight + 12 : 0;
+    const topInset = barH + bannerH;
+    const pad = 36;
+    const availW = Math.max(120, rect.width - pad * 2);
+    const availH = Math.max(100, rect.height - topInset - pad * 2);
+    const z = Math.min(
+      1.2,
+      Math.max(0.25, Math.min(availW / Math.max(1, r.w), availH / Math.max(1, r.h))),
+    );
+    const v = this.ctx.store.view;
+    v.z = z;
+    v.x = rect.width / 2 - (r.x + r.w / 2) * z;
+    v.y = topInset + (rect.height - topInset) / 2 - (r.y + r.h / 2) * z;
+    this.applyView();
+  }
+
   private cancelSelBox(): void {
     const s = this.selBoxStart;
     this.selBox.style.display = "none";

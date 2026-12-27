@@ -5,6 +5,7 @@ import {
   NODE_W,
   PAGE_NODE_H,
   PAGE_NODE_W,
+  resolveEdgeColor,
   resolveIcon,
   statusOf,
 } from "../domain/constants";
@@ -178,6 +179,13 @@ export class CanvasView {
   // ===== Узлы =====
 
   createNodeAt(x: number, y: number, type?: "page"): Node {
+    if (this.ctx.store.isSandbox) {
+      const slot = this.ctx.onboarding?.takeTutorialSlot?.();
+      if (slot) {
+        x = slot.x;
+        y = slot.y;
+      }
+    }
     const node = this.ctx.store.createNode(x, y, type);
     this.addNodeEl(node);
     this.selectNode(node.id);
@@ -854,6 +862,7 @@ export function applyEdgeStyle(path: SVGPathElement, style: Edge["style"]): void
   const s = style || {};
   const thickness = s.thickness || 1.5;
   path.setAttribute("stroke-width", String(thickness));
+  path.style.stroke = resolveEdgeColor(s.color);
   const dashKey = s.dash || "solid";
   const dash = DASH_STYLES[dashKey];
   if (dash) path.setAttribute("stroke-dasharray", dash);

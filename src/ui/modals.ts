@@ -243,15 +243,15 @@ export class ModalsView {
     this.openModal(html);
     this.refreshHandler = () => this.openMenu();
     this.modalContent.onclick = (e) => {
-      const t = e.target as HTMLElement;
-      const menuEl = t.closest(".menu-item") as HTMLElement | null;
+      const tgt = e.target as HTMLElement;
+      const menuEl = tgt.closest(".menu-item") as HTMLElement | null;
       if (menuEl && menuEl.dataset.extIdx !== undefined) {
         const ext = menuExts[parseInt(menuEl.dataset.extIdx, 10)];
         this.closeModal();
         if (ext) ext.open();
         return;
       }
-      const el2 = menuEl || (t.dataset.act === "close" ? t : null);
+      const el2 = menuEl || (tgt.dataset.act === "close" ? tgt : null);
       if (!el2) return;
       const act = el2.dataset.act;
       if (act === "close") this.closeModal();
@@ -272,6 +272,10 @@ export class ModalsView {
         this.closeModal();
         window.setTimeout(() => this.openArchivePanel(), 50);
       } else if (act === "import") {
+        if (store.isSandbox) {
+          toast(t("tutorial.blocked"));
+          return;
+        }
         this.closeModal();
         $("fileInput").click();
       } else if (act === "export") {
@@ -567,6 +571,7 @@ export class ModalsView {
 
   private createNewBook(): void {
     this.ctx.store.createBook();
+    this.ctx.onboarding.pruneEmptyStarterSection();
     this.ctx.viewport.applyView();
     this.ctx.canvas.render();
     this.ctx.panels.updatePinnedUI();
@@ -575,7 +580,7 @@ export class ModalsView {
   }
 
   /** Диалог выбора каркаса нового раздела: пустой или один из писательских пресетов. */
-  private openNewBookPresetModal(): void {
+  openNewBookPresetModal(): void {
     const store = this.ctx.store;
     let html =
       '<div class="modal-header"><h2>' +
@@ -638,6 +643,7 @@ export class ModalsView {
       if (!card) return;
       if (card.dataset.template === "novel") {
         const book = store.createBookFromTemplate("novel");
+        this.ctx.onboarding.pruneEmptyStarterSection();
         this.ctx.viewport.applyView();
         this.ctx.canvas.render();
         this.ctx.panels.updatePinnedUI();
@@ -651,6 +657,7 @@ export class ModalsView {
         return;
       }
       const book = store.createBookFromPreset(presetId as WriterPresetId);
+      this.ctx.onboarding.pruneEmptyStarterSection();
       this.ctx.viewport.applyView();
       this.ctx.canvas.render();
       this.ctx.panels.updatePinnedUI();
@@ -663,13 +670,14 @@ export class ModalsView {
 
   openSnippetPanel(): void {
     const store = this.ctx.store;
-    let filter: "all" | "writer" | "everyday" = "all";
+    let filter: "all" | "writer" | "everyday" | "mine" = "all";
 
     const render = (): void => {
-      const tabs: Array<{ k: "all" | "writer" | "everyday"; label: string }> = [
+      const tabs: Array<{ k: "all" | "writer" | "everyday" | "mine"; label: string }> = [
         { k: "all", label: t("snippets.tabAll") },
         { k: "writer", label: t("snippets.tabWriter") },
         { k: "everyday", label: t("snippets.tabEveryday") },
+        { k: "mine", label: t("snippets.tabMine") },
       ];
       let tabsHtml = '<div class="scope-tabs snippet-tabs">';
       for (const tab of tabs) {
@@ -692,30 +700,60 @@ export class ModalsView {
         '<p class="nb-hint">' +
         escapeHtml(t("snippets.hint")) +
         "</p>" +
-        tabsHtml +
-        '<div class="preset-grid snippet-grid">';
-      for (const s of items) {
-        html +=
-          '<button class="preset-card snippet-card" data-snippet="' +
-          s.id +
-          '" data-category="' +
-          s.category +
-          '">' +
-          '<span class="preset-icon">' +
-          escapeHtml(s.icon) +
-          "</span>" +
-          '<span class="preset-name">' +
-          escapeHtml(s.name) +
-          "</span>" +
-          '<span class="preset-desc">' +
-          escapeHtml(s.description) +
-          "</span></button>";
+        tabsHtml;
+      if (filter === "mine") {
+        const mine = Array.isArray(store.library.userTemplates) ? store.library.userTemplates : [];
+        if (mine.length === 0) {
+          html += '<div class="search-empty">' + escapeHtml(t("snippets.mineEmpty")) + "</div>";
+        } else {
+          html += '<div class="preset-grid snippet-grid">';
+          for (const tpl of mine) {
+            const count = Object.keys(tpl.fragment && tpl.fragment.nodes ? tpl.fragment.nodes : {}).length;
+            html +=
+              '<div class="preset-card snippet-card user-template-card" data-user-template="' +
+              escapeHtml(tpl.id) +
+              '" role="button" tabindex="0">' +
+              '<span class="preset-icon">💾</span>' +
+              '<span class="preset-name">' +
+              escapeHtml(tpl.name) +
+              "</span>" +
+              '<span class="preset-desc">' +
+              escapeHtml(t("snippets.mineDesc", { count })) +
+              "</span>" +
+              '<button type="button" class="ut-delete" data-act="delete-template" data-template-id="' +
+              escapeHtml(tpl.id) +
+              '" title="' +
+              escapeHtml(t("common.delete")) +
+              '">🗑</button>' +
+              "</div>";
+          }
+          html += "</div>";
+        }
+      } else {
+        html += '<div class="preset-grid snippet-grid">';
+        for (const s of items) {
+          html +=
+            '<button class="preset-card snippet-card" data-snippet="' +
+            s.id +
+            '" data-category="' +
+            s.category +
+            '">' +
+            '<span class="preset-icon">' +
+            escapeHtml(s.icon) +
+            "</span>" +
+            '<span class="preset-name">' +
+            escapeHtml(s.name) +
+            "</span>" +
+            '<span class="preset-desc">' +
+            escapeHtml(s.description) +
+            "</span></button>";
+        }
+        html += "</div>";
       }
-      html += "</div>";
       this.openModal(html);
       this.refreshHandler = () => render();
 
-      this.modalContent.onclick = (e) => {
+      this.modalContent.onclick = async (e) => {
         const tgt = e.target as HTMLElement;
         if (tgt.closest('[data-act="close"]')) {
           this.closeModal();
@@ -723,8 +761,35 @@ export class ModalsView {
         }
         const tab = tgt.closest(".snippet-tab") as HTMLElement | null;
         if (tab) {
-          filter = (tab.dataset.filter ?? "all") as "all" | "writer" | "everyday";
+          filter = (tab.dataset.filter ?? "all") as "all" | "writer" | "everyday" | "mine";
           render();
+          return;
+        }
+        const delBtn = tgt.closest('[data-act="delete-template"]') as HTMLElement | null;
+        if (delBtn) {
+          const tplId = delBtn.dataset.templateId ?? "";
+          const tpl = (store.library.userTemplates || []).find((item) => item.id === tplId);
+          if (!tpl) return;
+          if (!(await confirmDialog(t("snippets.confirmDelete", { name: tpl.name })))) return;
+          store.deleteUserTemplate(tplId);
+          toast(t("snippets.deleted"));
+          render();
+          return;
+        }
+        const userCard = tgt.closest(".user-template-card") as HTMLElement | null;
+        if (userCard) {
+          const tplId = userCard.dataset.userTemplate ?? "";
+          const tpl = (store.library.userTemplates || []).find((item) => item.id === tplId);
+          if (!tpl) return;
+          const c = this.ctx.viewport.worldCenter();
+          const nodes = store.insertUserTemplate(tplId, c.x, c.y);
+          if (nodes.length === 0) return;
+          this.ctx.viewport.applyView();
+          this.ctx.canvas.render();
+          this.ctx.canvas.updateEmptyHint();
+          this.ctx.panels.updatePinnedUI();
+          this.closeModal();
+          toast(t("snippets.inserted", { name: tpl.name }));
           return;
         }
         const card = tgt.closest(".snippet-card") as HTMLElement | null;
@@ -743,6 +808,81 @@ export class ModalsView {
     };
 
     render();
+  }
+
+  /** Модалка ввода имени и сохранения выделения/текста в пользовательские шаблоны. */
+  openSaveTemplateModal(mode: "selection" | "text", text?: string): void {
+    const store = this.ctx.store;
+    if (mode === "selection") {
+      const g = store.currentGraph();
+      const ids = store.isSelectMode
+        ? Array.from(store.selectedNodes)
+        : store.selected
+          ? [store.selected]
+          : [];
+      if (!ids.some((id) => !!g.nodes[id])) {
+        toast(t("templateSave.emptySelection"));
+        return;
+      }
+    } else if (!text || !text.trim()) {
+      toast(t("page.selectFirst"));
+      return;
+    }
+    const html =
+      '<div class="modal-header"><h2>' +
+      escapeHtml(t("templateSave.title")) +
+      '</h2><button class="modal-close" data-act="cancel">×</button></div>' +
+      '<input type="text" class="search-input" id="templateNameInput" placeholder="' +
+      escapeHtml(t("templateSave.placeholder")) +
+      '" autocomplete="off">' +
+      '<div class="book-actions">' +
+      '<button class="tool" id="templateSaveApply" style="font-size:13px;padding:7px 12px">' +
+      escapeHtml(t("common.save")) +
+      "</button>" +
+      '<button class="tool" id="templateSaveCancel" style="font-size:13px;padding:7px 12px">' +
+      escapeHtml(t("common.cancel")) +
+      "</button>" +
+      "</div>";
+    this.openModal(html);
+    this.refreshHandler = () => this.openSaveTemplateModal(mode, text);
+    const input = getEl<HTMLInputElement>("templateNameInput");
+    const apply = (): void => {
+      const name = ((input && input.value) || "").trim() || t("templateSave.untitled");
+      const tpl =
+        mode === "text"
+          ? store.saveTextAsTemplate(name, text || "")
+          : store.saveSelectionAsTemplate(name);
+      if (!tpl) {
+        toast(t("templateSave.emptySelection"));
+        return;
+      }
+      this.closeModal();
+      toast(t("templateSave.saved", { name: tpl.name }));
+    };
+    const cancel = (): void => {
+      this.closeModal();
+    };
+    if (input) {
+      input.addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          apply();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          cancel();
+        }
+      });
+      input.focus();
+      input.select();
+    }
+    const applyBtn = getEl("templateSaveApply");
+    if (applyBtn) applyBtn.onclick = apply;
+    const cancelBtn = getEl("templateSaveCancel");
+    if (cancelBtn) cancelBtn.onclick = cancel;
+    this.modalContent.onclick = (e) => {
+      if ((e.target as HTMLElement).closest('[data-act="cancel"]')) cancel();
+    };
   }
 
   /** Встроенное окно переименования (не зависит от window.prompt в WebView2/WebKitGTK). */
@@ -1692,6 +1832,10 @@ export class ModalsView {
 
   importBookFromFile(file: File): void {
     const store = this.ctx.store;
+    if (store.isSandbox) {
+      toast(t("tutorial.blocked"));
+      return;
+    }
     const reader = new FileReader();
     reader.onerror = () => {
       toast(
@@ -1847,6 +1991,13 @@ export class ModalsView {
       this.closeModal();
       return;
     }
+    if (
+      this.ctx.store.isSandbox &&
+      (act === "choose-vault" || act === "restore-backup" || act === "import-riz")
+    ) {
+      toast(t("tutorial.blocked"));
+      return;
+    }
     if (act === "choose-vault") {
       try {
         const path = await vault.chooseVaultFolder();
@@ -1965,6 +2116,10 @@ export class ModalsView {
       const f = input.files && input.files[0];
       if (!f) return;
       input.value = "";
+      if (this.ctx.store.isSandbox) {
+        toast(t("tutorial.blocked"));
+        return;
+      }
       this.importBookFromFile(f);
     });
   }

@@ -25,6 +25,16 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.2.0",
+          "buildVersion": "1.2.0",
+          "marketingVersion": "1.2.0",
+          "date": "2026-12-27",
+          "localizedDescription": "Версия 1.2.0: цвет связей, пользовательские шаблоны, обучение в песочнице и единые иконки Rizoma для Android и iOS.",
+          "downloadURL": "https://github.com/Wereyu-rus/Rizoma/releases/download/v1.2.0/Rizoma-ios-unsigned.ipa",
+          "size": 4331311,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "1.1.1",
           "buildVersion": "1.1.1",
           "marketingVersion": "1.1.1",
@@ -41,7 +51,7 @@
           "date": "2026-12-26",
           "localizedDescription": "Версия 1.0.2: поддержка русского и английского языков с автоопределением, пошаговое обучение для смартфонов и стартовый гид для ПК, двухуровневые шаблоны и заготовки, улучшенный поиск по номеру #N и тексту на больших базах (1 500+ узлов).",
           "downloadURL": "https://github.com/Wereyu-rus/Rizoma/releases/download/v1.0.2/Rizoma-ios-unsigned.ipa",
-          "size": 4335138,
+          "size": 4335246,
           "minOSVersion": "15.0"
         }
       ],

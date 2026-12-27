@@ -10,22 +10,25 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 
 /// Финализировать закрытие: сделать автобэкап по актуальному снимку и уничтожить окно.
 /// Вызывается фронтендом после того, как `save_library` (flush) реально завершился.
+/// `skip_backup` используется во время обучения (песочница), чтобы не трогать БД и бэкапы.
 #[tauri::command]
-async fn finish_close(app: tauri::AppHandle) -> Result<(), String> {
-    let backup_app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        match crate::vault::db_path(&backup_app) {
-            Ok(path) => {
-                if let Err(e) = crate::db::checkpoint_db_file(&path) {
-                    eprintln!("[rizoma] checkpoint before close failed: {e}");
+async fn finish_close(app: tauri::AppHandle, skip_backup: Option<bool>) -> Result<(), String> {
+    if !skip_backup.unwrap_or(false) {
+        let backup_app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            match crate::vault::db_path(&backup_app) {
+                Ok(path) => {
+                    if let Err(e) = crate::db::checkpoint_db_file(&path) {
+                        eprintln!("[rizoma] checkpoint before close failed: {e}");
+                    }
                 }
+                Err(e) => eprintln!("[rizoma] db path before close failed: {e}"),
             }
-            Err(e) => eprintln!("[rizoma] db path before close failed: {e}"),
-        }
-        crate::vault::auto_backup(&backup_app);
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+            crate::vault::auto_backup(&backup_app);
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
     if let Some(window) = app.get_webview_window("main") {
         window.destroy().map_err(|e| e.to_string())?;
     }

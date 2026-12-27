@@ -1,4 +1,4 @@
-/* ===== ОНБОРДИНГ: стартовые шаблоны, spotlight-тур, ПК-плашка ===== */
+/* ===== ОНБОРДИНГ: ѝтартовые шаблоны, spotlight-тур, ПК-плашка ===== */
 
 #templateOverlay {
   display:none; position:fixed; top:var(--viz-top, 0px); left:0; right:0;
@@ -46,7 +46,7 @@
 .tm-card .tm-name { font-size:14px; font-weight:600; }
 .tm-card .tm-desc { font-size:11.5px; color:var(--text-muted); line-height:1.4; }
 
-/* ===== Писательские пресеты (модальное окно нового раздела) ===== */
+/* ===== Пиѝательѝкие преѝеты (модальное окно нового раздела) ===== */
 .nb-hint { font-size:12px; color:var(--text-muted); margin:0 0 12px; line-height:1.5; }
 .preset-grid {
   display:grid; grid-template-columns:repeat(2, 1fr); gap:10px;
@@ -65,7 +65,7 @@
 .preset-card .preset-name { font-size:14px; font-weight:600; }
 .preset-card .preset-desc { font-size:11.5px; color:var(--text-muted); line-height:1.4; }
 
-/* ===== ПК-плашка слева от FAB (не перекрывает кнопку «+») ===== */
+/* ===== ПК-плашка ѝлева от FAB (не перекрывает кнопку «+») ===== */
 #desktopOnboardingBanner {
   display:none; position:fixed;
   right:calc(env(safe-area-inset-right, 0px) + var(--fab-size, 56px) + 32px);
@@ -197,4 +197,61 @@ body.tools-visible #desktopOnboardingBanner.visible { display:none; }
     width:auto;
     bottom:calc(18px + var(--fab-size, 56px) + 16px + max(var(--kb-inset, 0px), env(safe-area-inset-bottom, 0px)));
   }
+}
+
+/* ===== ������ �������� (���������) ===== */
+#tutorialBanner {
+  display:none;
+  position:fixed;
+  top:calc(46px + env(safe-area-inset-top, 0px) + 8px);
+  left:50%;
+  transform:translateX(-50%);
+  z-index:1150;
+  align-items:center;
+  gap:10px;
+  max-width:calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  padding:7px 12px;
+  background:var(--bg-bar);
+  border:1px solid var(--accent);
+  border-radius:999px;
+  box-shadow:0 6px 20px rgba(0,0,0,.45);
+  font-size:12px;
+  color:var(--text-soft);
+  pointer-events:auto;
+}
+#tutorialBanner.visible { display:flex; }
+#tutorialBanner .tb-text { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#tutorialBanner .lang-compact { flex:0 0 auto; }
+#tourTooltip .tour-pro-line {
+  margin:0 0 12px;
+  padding:8px 10px;
+  border-radius:9px;
+  background:var(--bg-panel);
+  border:1px solid var(--border-strong);
+  font-size:12px;
+  line-height:1.45;
+  color:var(--text-accent);
+}
+@media (max-width:480px) {
+  #tutorialBanner {
+    top:calc(46px + env(safe-area-inset-top, 0px) + 6px);
+    padding:5px 9px;
+    gap:6px;
+    font-size:11px;
+  }
+}
+@media (pointer: coarse) and (max-width:480px) {
+  #tutorialBanner { top:calc(46px + env(safe-area-inset-top, 0px) + 6px); }
+}
+
+/* ===== ���������������� ������� (������� ����) ===== */
+.user-template-card { position:relative; padding-right:40px; cursor:pointer; }
+.user-template-card .ut-delete {
+  position:absolute; top:8px; right:8px;
+  background:var(--bg-btn); border:1px solid var(--border-strong); color:var(--text);
+  border-radius:7px; min-width:28px; min-height:28px; cursor:pointer; font-size:13px;
+}
+.user-template-card .ut-delete:hover { border-color:var(--accent); background:var(--bg-hover); }
+@media (pointer: coarse) {
+  .user-template-card .ut-delete { min-width:40px; min-height:40px; }
 }

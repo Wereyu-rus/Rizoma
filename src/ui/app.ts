@@ -105,13 +105,14 @@ export class App {
   private async wireCloseFlush(): Promise<void> {
     if (!isTauri()) return;
     await listen("flush-and-close", async () => {
+      const skipBackup = this.store.isSandbox;
       try {
         await this.store.saveNow();
       } catch (err) {
         console.error(t("app.closeSaveConsole"), err);
       }
       try {
-        await invoke("finish_close");
+        await invoke("finish_close", { skipBackup });
       } catch (err) {
         console.error(t("app.closeFinishConsole"), err);
       }
@@ -127,7 +128,7 @@ export class App {
       } catch (err) {
         console.error(t("app.suspendSaveConsole"), err);
       }
-      if (isTauri()) {
+      if (isTauri() && !this.store.isSandbox) {
         try {
           await vault.flushVault();
         } catch (err) {
@@ -296,8 +297,14 @@ export class App {
     $("btnDelete").addEventListener("click", () => {
       if (store.selected) this.deleteSelectedNode();
     });
+    $("btnSaveTemplate").addEventListener("click", () => {
+      this.modals.openSaveTemplateModal("selection");
+    });
     $("btnMultiArchive").addEventListener("click", () => this.archiveSelection());
     $("btnMultiCopy").addEventListener("click", () => this.copySelection());
+    $("btnMultiTemplate").addEventListener("click", () => {
+      this.modals.openSaveTemplateModal("selection");
+    });
     $("btnMultiDelete").addEventListener("click", () => void this.deleteSelectedNodes());
     $("btnMultiCancel").addEventListener("click", () => this.canvas.clearMultiSelection());
     $("btnReturnPage").addEventListener("click", () => this.page.returnToPage());

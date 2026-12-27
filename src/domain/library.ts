@@ -9,5 +9,6 @@ export function createEmptyLibrary(): Library {
     currentPath: [],
     recentBlocks: [],
     lastEdited: null,
+    userTemplates: [],
   };
 }

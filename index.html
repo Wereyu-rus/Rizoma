@@ -13,7 +13,7 @@
   }
   .hidden { display:none !important; }
   #multiSelectBar, #multiTools, #blockTools, #modalOverlay, #pageMode,
-  #pageSheet, #templateOverlay, #desktopOnboardingBanner, #tourOverlay,
+  #pageSheet, #templateOverlay, #desktopOnboardingBanner, #tutorialBanner, #tourOverlay,
   #tourSpotlight, #iconPicker, #edgePopup, #pinnedPopup, #emojiFilterPill,
   #selBox, #pageSelectionBar, #pageMarkedView, #pagePageControls,
   #emptyHint, #fileInput { display:none; }
@@ -66,6 +66,7 @@
   <button class="tool" id="btnPageToggle" title="Режим текста / заметки" data-i18n-title="toolbar.pageToggle">📄</button>
   <button class="tool" id="btnPageOpen" title="Открыть текст" data-i18n-title="toolbar.openPage" style="display:none">⤢</button>
   <button class="tool" id="btnCopy" title="Копировать блок" data-i18n-title="toolbar.copy">📋</button>
+  <button class="tool" id="btnSaveTemplate" title="В шаблоны" aria-label="В шаблоны" data-i18n-title="toolbar.saveTemplate" data-i18n-aria-label="toolbar.saveTemplate">💾</button>
   <button class="tool" id="btnDelete" title="Удалить" data-i18n-title="toolbar.delete">🗑</button>
 </div>
 
@@ -73,6 +74,7 @@
   <div class="mt-label" id="multiLabel">Выбрано: 0</div>
   <button class="tool" id="btnMultiArchive" data-i18n="multiTools.archive" style="padding:8px 14px;font-size:14px;height:auto">📦 В архив</button>
   <button class="tool" id="btnMultiCopy" data-i18n="multiTools.copy" style="padding:8px 14px;font-size:14px;height:auto">📋 Копировать</button>
+  <button class="tool" id="btnMultiTemplate" data-i18n="multiTools.saveTemplate" style="padding:8px 14px;font-size:14px;height:auto">💾 В шаблоны</button>
   <button class="tool" id="btnMultiDelete" data-i18n="multiTools.delete" style="padding:8px 14px;font-size:14px;height:auto">🗑 Удалить</button>
   <button class="tool" id="btnMultiCancel" data-i18n="multiTools.cancel" style="padding:8px 14px;font-size:14px;height:auto;background:var(--bg-danger-soft);border-color:#6a2a2a;color:var(--danger-text-soft)">Снять выделение</button>
 </div>
@@ -97,6 +99,10 @@
   <div class="section">
     <div class="section-label" data-i18n="edgePopup.style">Вид линии</div>
     <div class="btn-row" id="styleRow"></div>
+  </div>
+  <div class="section">
+    <div class="section-label" data-i18n="edgePopup.color">Цвет</div>
+    <div class="btn-row color-row" id="edgeColorRow"></div>
   </div>
   <div class="section" style="margin-bottom:0;margin-top:12px">
     <div class="btn-row">
@@ -130,6 +136,7 @@
   <div id="pageSelectionBar">
     <span id="pageSelectionText">«...»</span>
     <button id="pageLinkSelectionBtn" data-i18n="page.link">° Связать</button>
+    <button id="pageSaveTemplateBtn" data-i18n="page.saveTemplate">💾 В шаблоны</button>
   </div>
   <button id="pageMenuBtn" title="Меню редактора" data-i18n-title="page.menuTitle">≡</button>
 </div>
@@ -161,8 +168,17 @@
   </div>
 </div>
 
+<div id="tutorialBanner" role="status">
+  <span class="tb-text" data-i18n="tutorial.banner">🎓 Обучение: изменения не сохраняются в библиотеку</span>
+  <div class="lang-compact" data-lang-switch role="group" aria-label="Язык интерфейса">
+    <button type="button" class="lang-btn active" data-lang="ru" aria-pressed="true">RU</button>
+    <span class="lang-sep" aria-hidden="true">|</span>
+    <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+  </div>
+</div>
+
 <div id="desktopOnboardingBanner" role="dialog" aria-label="Добро пожаловать в Rizoma" data-i18n-aria-label="welcome.aria">
-  <div class="dob-text" data-i18n="welcome.banner">Добро пожаловать в Rizoma! Посмотрите краткую сводку по горячим клавишам и значкам ↳ / ° или начните с готового шаблона.</div>
+  <div class="dob-text" data-i18n="welcome.banner">Добро пожаловать в Rizoma! Пройдите короткое обучение, откройте справку или начните с готового шаблона.</div>
   <div class="dob-actions">
     <div class="dob-lang">
       <div class="lang-compact" data-lang-switch role="group" aria-label="Язык интерфейса">
@@ -171,9 +187,9 @@
         <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
       </div>
     </div>
-    <button class="dob-btn primary" data-act="guide" data-i18n="welcome.guide">Открыть гид</button>
-    <button class="dob-btn" data-act="templates" data-i18n="welcome.templates">Шаблоны</button>
-    <button class="dob-btn" data-act="dismiss" data-i18n="welcome.dismiss">Понятно</button>
+    <button class="dob-btn primary" data-act="tutorial" data-i18n="welcome.startTutorial">Пройти обучение</button>
+    <button class="dob-btn" data-act="guide" data-i18n="welcome.guide">Справка</button>
+    <button class="dob-btn" data-act="skip" data-i18n="welcome.skip">Пропустить</button>
   </div>
 </div>
 

@@ -82,6 +82,22 @@ export function normalizeLibrary(library: Library): Library {
   if (!Array.isArray(library.recentBlocks)) library.recentBlocks = [];
   if (typeof library.lastEdited === "undefined") library.lastEdited = null;
   if (!Array.isArray(library.currentPath)) library.currentPath = [];
+  if (!Array.isArray(library.userTemplates)) library.userTemplates = [];
+  library.userTemplates = library.userTemplates.filter(
+    (tpl) =>
+      !!tpl &&
+      typeof tpl === "object" &&
+      typeof tpl.id === "string" &&
+      typeof tpl.name === "string" &&
+      !!tpl.fragment &&
+      typeof tpl.fragment === "object",
+  );
+  for (const tpl of library.userTemplates) {
+    normalizeGraph(tpl.fragment);
+    if (typeof tpl.createdAt !== "number" || !Number.isFinite(tpl.createdAt)) {
+      tpl.createdAt = 0;
+    }
+  }
   library.version = 194;
 
   ensureDefaultBook(library);
@@ -107,6 +123,7 @@ function createNormalizedEmptyLibrary(): Library {
     currentPath: [],
     recentBlocks: [],
     lastEdited: null,
+    userTemplates: [],
   };
   return normalizeLibrary(lib);
 }

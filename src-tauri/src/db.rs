@@ -62,7 +62,8 @@ pub fn migrate_path(path: &Path) -> Result<(), String> {
 
 fn migrate_conn(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(MIGRATIONS).map_err(|e| e.to_string())?;
-    migrate_soft_links(conn)
+    migrate_soft_links(conn)?;
+    migrate_edge_color(conn)
 }
 
 /// Выполняется в блокирующем пуле, чтобы не вешать главный поток WebView.
@@ -120,6 +121,7 @@ fn migrate_soft_links(conn: &Connection) -> Result<(), String> {
                thickness REAL NOT NULL DEFAULT 1.5, \
                dash TEXT NOT NULL DEFAULT 'solid' \
                  CHECK (dash IN ('solid', 'dashed', 'dotted', 'dashdot', 'chain')), \
+               color TEXT DEFAULT NULL, \
                FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE, \
                FOREIGN KEY (parent_id) REFERENCES nodes(id) ON DELETE CASCADE \
              ); \
@@ -129,6 +131,29 @@ fn migrate_soft_links(conn: &Connection) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+/// Добавить `edges.color`, если колонки ещё нет (базы беты). Идемпотентно.
+fn migrate_edge_color(conn: &Connection) -> Result<(), String> {
+    if !table_columns(conn, "edges")?.iter().any(|c| c == "color") {
+        conn.execute_batch("ALTER TABLE edges ADD COLUMN color TEXT DEFAULT NULL;")
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn table_columns(conn: &Connection, table: &str) -> Result<Vec<String>, String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info(\"{table}\")"))
+        .map_err(|e| e.to_string())?;
+    let mut cols = Vec::new();
+    let rows = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| e.to_string())?;
+    for r in rows {
+        cols.push(r.map_err(|e| e.to_string())?);
+    }
+    Ok(cols)
 }
 
 fn foreign_key_columns(conn: &Connection, table: &str) -> Result<Vec<String>, String> {
@@ -676,11 +701,12 @@ fn insert_edges(
                 .and_then(Value::as_f64)
                 .unwrap_or(1.5);
             let dash = sanitize_dash(style.and_then(|s| s.get("dash")).and_then(Value::as_str));
+            let color = style.and_then(|s| s.get("color")).and_then(Value::as_str);
             let edge_id = next_proj_id("e");
             tx.execute(
-                "INSERT INTO edges(id, book_id, parent_id, from_node_id, to_node_id, thickness, dash) \
-                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![edge_id, book_id, parent_id, from, to, thickness, dash],
+                "INSERT INTO edges(id, book_id, parent_id, from_node_id, to_node_id, thickness, dash, color) \
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![edge_id, book_id, parent_id, from, to, thickness, dash, color],
             )?;
         }
     }
@@ -1108,6 +1134,53 @@ mod tests {
         let mut conn = mem_conn();
         write_library(&mut conn, &lib).unwrap();
         assert_eq!(count(&conn, "edges"), 1);
+    }
+
+    #[test]
+    fn write_library_persists_edge_color() {
+        let mut lib = sample_library();
+        lib["books"]["b1"]["root"]["edges"] = json!([
+            { "from": "n1", "to": "n1", "style": { "thickness": 2, "dash": "solid", "color": "purple" } }
+        ]);
+        let mut conn = mem_conn();
+        write_library(&mut conn, &lib).unwrap();
+        let color: Option<String> = conn
+            .query_row("SELECT color FROM edges", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(color.as_deref(), Some("purple"));
+    }
+
+    #[test]
+    fn migrate_twice_is_idempotent_and_adds_missing_edge_color() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        migrate_conn(&conn).unwrap();
+        migrate_conn(&conn).unwrap();
+        assert!(table_columns(&conn, "edges")
+            .unwrap()
+            .iter()
+            .any(|c| c == "color"));
+
+        // Старая база: таблица edges без колонки color.
+        conn.execute_batch(
+            "DROP TABLE edges; \
+             CREATE TABLE edges ( \
+               id TEXT PRIMARY KEY NOT NULL, \
+               book_id TEXT NOT NULL, \
+               parent_id TEXT DEFAULT NULL, \
+               from_node_id TEXT NOT NULL, \
+               to_node_id TEXT NOT NULL, \
+               thickness REAL NOT NULL DEFAULT 1.5, \
+               dash TEXT NOT NULL DEFAULT 'solid' \
+             );",
+        )
+        .unwrap();
+        migrate_conn(&conn).unwrap();
+        migrate_conn(&conn).unwrap();
+        assert!(table_columns(&conn, "edges")
+            .unwrap()
+            .iter()
+            .any(|c| c == "color"));
     }
 
     #[test]

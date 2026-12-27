@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS edges (
     thickness REAL NOT NULL DEFAULT 1.5,
     dash TEXT NOT NULL DEFAULT 'solid'         -- solid|dashed|dotted|dashdot|chain
         CHECK (dash IN ('solid', 'dashed', 'dotted', 'dashdot', 'chain')),
+    color TEXT DEFAULT NULL,                   -- ключ NODE_COLORS или NULL
 
     FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
     FOREIGN KEY (parent_id) REFERENCES nodes(id) ON DELETE CASCADE

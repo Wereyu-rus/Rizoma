@@ -36,6 +36,7 @@ import type {
   Book,
   BookStatus,
   Edge,
+  EdgeStyle,
   Graph,
   Library,
   Node,
@@ -44,6 +45,7 @@ import type {
   PageTheme,
   SearchQuery,
   SearchResult,
+  UserTemplate,
   ViewState,
 } from "../domain/types";
 import type { Point } from "../domain/graph";
@@ -83,6 +85,13 @@ export class Store {
   private saveSeq = 0;
   private editVersion = 0;
   private hasUnsavedChanges = false;
+  private sandbox = false;
+  private savedSandbox: {
+    library: Library;
+    path: string[];
+    view: ViewState;
+    clipboard: Graph | null;
+  } | null = null;
   private readonly history: HistoryStack;
 
   library: Library = createEmptyLibrary();
@@ -127,8 +136,14 @@ export class Store {
     this.resetHistory();
   }
 
+  /** Активен ли режим обучения (песочница в памяти, запись на диск закрыта). */
+  get isSandbox(): boolean {
+    return this.sandbox;
+  }
+
   /** Перечитать библиотеку с диска после внешнего изменения (восстановление бэкапа, импорт .riz). */
   async reloadFromDisk(): Promise<void> {
+    if (this.sandbox) return;
     if (!this.adapter) return;
     this.library = await this.adapter.reload();
     this.ensureCurrentBook();
@@ -324,10 +339,16 @@ export class Store {
     this.scheduleSave();
   }
 
-  setEdgeStyle(edge: Edge, patch: { thickness?: number; dash?: string }): void {
+  setEdgeStyle(edge: Edge, patch: Partial<EdgeStyle>): void {
     if (!edge) return;
     this.flushHistory();
-    edge.style = { ...(edge.style || {}), ...patch };
+    const next = { ...(edge.style || {}) } as Record<string, unknown>;
+    for (const key of Object.keys(patch) as Array<keyof EdgeStyle>) {
+      const value = patch[key];
+      if (value === undefined) delete next[key];
+      else next[key] = value;
+    }
+    edge.style = Object.keys(next).length > 0 ? (next as EdgeStyle) : null;
     this.recordHistory();
     this.scheduleSave();
   }
@@ -369,6 +390,154 @@ export class Store {
     this.recordHistory();
     this.scheduleSave();
     return nodes;
+  }
+
+  // ===== Пользовательские шаблоны =====
+
+  private ensureUserTemplates(): UserTemplate[] {
+    if (!Array.isArray(this.library.userTemplates)) this.library.userTemplates = [];
+    return this.library.userTemplates;
+  }
+
+  /** Сохранить выделенные блоки в пользовательский шаблон (в undo не входит). */
+  saveSelectionAsTemplate(name: string): UserTemplate | null {
+    const clean = (name || "").trim();
+    if (!clean) return null;
+    const g = this.currentGraph();
+    const rawIds = this.isSelectMode
+      ? Array.from(this.selectedNodes)
+      : this.selected
+        ? [this.selected]
+        : [];
+    const ids = rawIds.filter((id) => !!g.nodes[id]);
+    if (ids.length === 0) return null;
+    const frag = cloneGraphFragment(g, ids, () => 0);
+    let minX = Infinity;
+    let minY = Infinity;
+    for (const id of Object.keys(frag.nodes)) {
+      if (frag.nodes[id].x < minX) minX = frag.nodes[id].x;
+      if (frag.nodes[id].y < minY) minY = frag.nodes[id].y;
+    }
+    if (!Number.isFinite(minX)) minX = 0;
+    if (!Number.isFinite(minY)) minY = 0;
+    for (const id of Object.keys(frag.nodes)) {
+      frag.nodes[id].x -= minX;
+      frag.nodes[id].y -= minY;
+      frag.nodes[id].num = 0;
+    }
+    const tpl: UserTemplate = {
+      id: genId(),
+      name: clean,
+      createdAt: Date.now(),
+      fragment: frag,
+    };
+    this.ensureUserTemplates().push(tpl);
+    this.scheduleSave();
+    return tpl;
+  }
+
+  /** Сохранить текст как одно-блочный пользовательский шаблон. */
+  saveTextAsTemplate(name: string, text: string): UserTemplate | null {
+    const clean = (name || "").trim();
+    if (!clean) return null;
+    const nodeId = genId();
+    const node: Node = {
+      id: nodeId,
+      num: 0,
+      text: text || "",
+      x: 0,
+      y: 0,
+      w: NODE_W,
+      h: NODE_H,
+    };
+    const tpl: UserTemplate = {
+      id: genId(),
+      name: clean,
+      createdAt: Date.now(),
+      fragment: { nodes: { [nodeId]: node }, edges: [] },
+    };
+    this.ensureUserTemplates().push(tpl);
+    this.scheduleSave();
+    return tpl;
+  }
+
+  /** Вставить пользовательский шаблон в текущий граф через insertGraph. */
+  insertUserTemplate(id: string, x: number, y: number): Node[] {
+    const tpl = this.ensureUserTemplates().find((item) => item.id === id);
+    if (!tpl || !this.currentBook()) return [];
+    const g = this.currentGraph();
+    this.flushHistory();
+    const nodes = this.insertGraph(g, tpl.fragment, x, y, 0, 0);
+    this.recordHistory();
+    this.scheduleSave();
+    return nodes;
+  }
+
+  deleteUserTemplate(id: string): void {
+    const list = this.ensureUserTemplates();
+    const next = list.filter((item) => item.id !== id);
+    if (next.length === list.length) return;
+    this.library.userTemplates = next;
+    this.scheduleSave();
+  }
+
+  // ===== Обучение (песочница) =====
+
+  /** Войти в песочницу обучения: сохранить библиотеку и подменить её пустым разделом в памяти. */
+  async beginSandbox(): Promise<boolean> {
+    if (this.sandbox) return true;
+    await this.saveNow();
+    if (this.hasUnsavedChanges) return false;
+    this.savedSandbox = {
+      library: this.library,
+      path: this.path.slice(),
+      view: { x: this.view.x, y: this.view.y, z: this.view.z },
+      clipboard: this.clipboard,
+    };
+    const lib = createEmptyLibrary();
+    const bookId = genBookId();
+    lib.books[bookId] = {
+      id: bookId,
+      name: t("tutorial.sectionName"),
+      root: newGraph(),
+      nextNum: 1,
+      status: "progress",
+      pinnedEmojis: [],
+    };
+    lib.currentBookId = bookId;
+    this.library = lib;
+    this.path = [];
+    this.view = { x: 120, y: 120, z: 1 };
+    this.clipboard = null;
+    this.selected = null;
+    this.selectedEdge = null;
+    this.selectedNodes.clear();
+    this.isSelectMode = false;
+    this.activeEmojiFilter = null;
+    this.sandbox = true;
+    this.resetHistory();
+    return true;
+  }
+
+  /** Выйти из песочницы: вернуть исходные library/path/view/clipboard и сбросить историю. */
+  endSandbox(): void {
+    if (!this.sandbox) return;
+    this.sandbox = false;
+    const saved = this.savedSandbox;
+    this.savedSandbox = null;
+    if (saved) {
+      this.library = saved.library;
+      this.path = saved.path;
+      this.view = saved.view;
+      this.clipboard = saved.clipboard;
+    }
+    this.selected = null;
+    this.selectedEdge = null;
+    this.selectedNodes.clear();
+    this.isSelectMode = false;
+    this.activeEmojiFilter = null;
+    this.hasUnsavedChanges = false;
+    this.resetHistory();
   }
 
   // ===== Архив =====
@@ -839,6 +1008,7 @@ export class Store {
   }
 
   scheduleSave(): void {
+    if (this.sandbox) return;
     this.editVersion += 1;
     this.hasUnsavedChanges = true;
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
@@ -863,6 +1033,7 @@ export class Store {
   }
 
   private async doSave(): Promise<void> {
+    if (this.sandbox) return;
     if (!this.adapter) return;
     const adapter = this.adapter;
     const seq = ++this.saveSeq;
@@ -968,6 +1139,7 @@ export class Store {
   }
 
   private persistClipboard(): void {
+    if (this.sandbox) return;
     const storage = clipboardStorage();
     if (!storage) return;
     try {

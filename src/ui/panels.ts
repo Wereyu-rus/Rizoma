@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import { ICONS, ICON_KEYS, resolveIcon } from "../domain/constants";
+import { ICONS, ICON_KEYS, NODE_COLORS, resolveIcon } from "../domain/constants";
 import type { Edge, NodeColor } from "../domain/types";
 import { applyEdgeStyle } from "./canvas";
 import type { UiContext } from "./context";
@@ -144,6 +144,33 @@ export class PanelsView {
       });
       sr.appendChild(b);
     });
+    const cr = $("edgeColorRow");
+    cr.innerHTML = "";
+    const currentColor = style.color;
+    const colorKnown = !!currentColor && NODE_COLORS.some((c) => c.key === currentColor);
+    NODE_COLORS.forEach((c) => {
+      const b = el<HTMLButtonElement>("button", "color-dot");
+      b.dataset.color = c.key;
+      b.title = c.key;
+      if (currentColor === c.key) b.classList.add("active");
+      b.addEventListener("click", () => {
+        store.setEdgeStyle(edge, { color: c.key });
+        const els = this.ctx.canvas.edgeEls.get(edge);
+        if (els) applyEdgeStyle(els.vis, edge.style);
+        this.showEdgePopup(edge, clientX, clientY);
+      });
+      cr.appendChild(b);
+    });
+    const resetBtn = el<HTMLButtonElement>("button", "edge-color-reset", t("edgePopup.colorReset"));
+    resetBtn.title = t("edgePopup.colorReset");
+    if (!colorKnown) resetBtn.classList.add("active");
+    resetBtn.addEventListener("click", () => {
+      store.setEdgeStyle(edge, { color: undefined });
+      const els = this.ctx.canvas.edgeEls.get(edge);
+      if (els) applyEdgeStyle(els.vis, edge.style);
+      this.showEdgePopup(edge, clientX, clientY);
+    });
+    cr.appendChild(resetBtn);
     $("btnDeleteEdge").onclick = () => {
       store.deleteEdge(edge);
       const els = this.ctx.canvas.edgeEls.get(edge);

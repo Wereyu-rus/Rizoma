@@ -743,6 +743,18 @@ export class PageEditorView {
       e.preventDefault();
       this.openLinkTermFromSelection();
     });
+    $("pageSaveTemplateBtn").addEventListener("pointerdown", (e) => e.preventDefault());
+    $("pageSaveTemplateBtn").addEventListener("mousedown", (e) => e.preventDefault());
+    $("pageSaveTemplateBtn").addEventListener("click", (e) => {
+      e.preventDefault();
+      const txt = this.getEditorSelectionText() || this.lastSelectedTerm;
+      if (!txt || !txt.trim()) {
+        toast(t("page.selectFirst"));
+        return;
+      }
+      this.syncEditorToNode();
+      this.ctx.modals.openSaveTemplateModal("text", txt.trim());
+    });
 
     window.addEventListener("rizoma:appearance", () => {
       if (this.node && !this.node.pageFontSize) {

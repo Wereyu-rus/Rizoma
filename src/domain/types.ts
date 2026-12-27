@@ -45,10 +45,11 @@ export interface Node {
   termMarks?: TermMark[] | null;
 }
 
-/** Стиль ребра (толщина и вид штриховки). */
+/** Стиль ребра (толщина, вид штриховки и цвет — ключ NODE_COLORS). */
 export interface EdgeStyle {
   thickness?: number;
   dash?: EdgeDash | string;
+  color?: string;
 }
 
 /** Ориентированная связь from -> to. */
@@ -102,6 +103,14 @@ export interface RecentBlock {
   ts: number;
 }
 
+/** Пользовательский шаблон (фрагмент графа, сохранённый из выделения или текста). */
+export interface UserTemplate {
+  id: string;
+  name: string;
+  createdAt: number;
+  fragment: Graph;
+}
+
 /** Ссылка на последний отредактированный блок (пункт «Продолжить»). */
 export interface LastEditedRef {
   bookId: string;
@@ -119,6 +128,7 @@ export interface Library {
   currentPath: string[];
   recentBlocks: RecentBlock[];
   lastEdited: LastEditedRef | null;
+  userTemplates?: UserTemplate[];
 }
 
 export type SearchScope = "branch" | "book" | "all";
