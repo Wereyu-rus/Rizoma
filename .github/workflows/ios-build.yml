@@ -11,9 +11,6 @@ on:
           - macos-15-intel
           - macos-15
           - macos-26
-  push:
-    tags:
-      - "v*"
 
 permissions:
   contents: read
