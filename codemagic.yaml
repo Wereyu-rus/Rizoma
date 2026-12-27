@@ -10,6 +10,8 @@ workflows:
         CI: "true"
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
+        CARGO_HOME: $HOME/.cargo
+        RUSTUP_HOME: $HOME/.rustup
     scripts:
       - name: Install pnpm 12
         script: |
@@ -23,15 +25,18 @@ workflows:
       - name: Setup Rust and iOS targets
         script: |
           set -euo pipefail
+          export CARGO_HOME="$HOME/.cargo"
+          export RUSTUP_HOME="$HOME/.rustup"
+          export PATH="$HOME/.cargo/bin:$PATH"
           if ! command -v rustup >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
               | sh -s -- -y --default-toolchain stable --profile minimal
           fi
-          source "$HOME/.cargo/env"
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           rustc --version
+          cargo --version
       - name: Ensure XcodeGen
         script: |
           set -euo pipefail
@@ -70,11 +75,14 @@ workflows:
       - name: Initialize iOS project
         script: |
           set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
           pnpm tauri ios init --ci
       - name: Build unsigned iOS app and package IPA
         script: |
           set -euo pipefail
-          source "$HOME/.cargo/env"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          export CARGO_HOME="$HOME/.cargo"
+          export RUSTUP_HOME="$HOME/.rustup"
           export CI="true"
           export CODE_SIGN_IDENTITY=""
           export CODE_SIGNING_REQUIRED="NO"
