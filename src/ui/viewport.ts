@@ -2,6 +2,8 @@ import { nodesInRect } from "../domain/graph";
 import type { Point } from "../domain/graph";
 import type { UiContext } from "./context";
 import { $, svgEl } from "./dom";
+import { fitCamera } from "./tutorialLayout";
+import type { ScreenRect, WorldRect } from "./tutorialLayout";
 
 /**
  * Полотно: матрица трансформации translate(x,y) scale(z), панорамирование,
@@ -47,6 +49,7 @@ export class Viewport {
       g.view = { x: v.x, y: v.y, z: v.z };
       this.ctx.store.scheduleSave();
     }
+    this.ctx.store.events.emit({ type: "viewChanged" });
   }
 
   /** Экранные координаты -> мировые. */
@@ -75,25 +78,18 @@ export class Viewport {
     this.applyView();
   }
 
-  /** Показать прямоугольник мира в видимой области полотна (для сцены обучения). */
-  focusRect(r: { x: number; y: number; w: number; h: number }): void {
+  /** Показать прямоугольник мира в свободной области экрана (для обучения). */
+  focusRectIn(
+    world: WorldRect,
+    free: ScreenRect,
+    opts?: { minZ?: number; maxZ?: number; pad?: number },
+  ): void {
     const rect = this.viewportEl.getBoundingClientRect();
-    const barH = $("bar").offsetHeight || 0;
-    const bannerEl = document.getElementById("tutorialBanner");
-    const bannerH =
-      bannerEl && bannerEl.classList.contains("visible") ? bannerEl.offsetHeight + 12 : 0;
-    const topInset = barH + bannerH;
-    const pad = 36;
-    const availW = Math.max(120, rect.width - pad * 2);
-    const availH = Math.max(100, rect.height - topInset - pad * 2);
-    const z = Math.min(
-      1.2,
-      Math.max(0.25, Math.min(availW / Math.max(1, r.w), availH / Math.max(1, r.h))),
-    );
+    const cam = fitCamera(world, free, { left: rect.left, top: rect.top }, opts);
     const v = this.ctx.store.view;
-    v.z = z;
-    v.x = rect.width / 2 - (r.x + r.w / 2) * z;
-    v.y = topInset + (rect.height - topInset) / 2 - (r.y + r.h / 2) * z;
+    v.x = cam.x;
+    v.y = cam.y;
+    v.z = cam.z;
     this.applyView();
   }
 

@@ -52,6 +52,8 @@ import type { Point } from "../domain/graph";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
 import { HistoryStack } from "./history";
 import type { HistorySnapshot } from "./history";
+import { Emitter } from "./events";
+import type { AppEvent } from "./events";
 
 /** Совпадение эмодзи внутри вложенных подграфов (для пилюли «⬇ Внутри: N»). */
 export interface EmojiMatch {
@@ -86,6 +88,7 @@ export class Store {
   private editVersion = 0;
   private hasUnsavedChanges = false;
   private sandbox = false;
+  readonly events = new Emitter<AppEvent>();
   private savedSandbox: {
     library: Library;
     path: string[];
@@ -176,11 +179,13 @@ export class Store {
   }
 
   navigateTo(path: string[]): void {
+    const from = this.path.slice();
     this.saveView();
     this.path = path.slice();
     const g = this.currentGraph();
     this.view = viewOrDefault(g.view);
     this.scheduleSave();
+    this.events.emit({ type: "pathChanged", from, to: this.path.slice() });
   }
 
   enterNode(nodeId: string): void {
@@ -211,6 +216,7 @@ export class Store {
     const node = createNodeInGraph(g, book, x, y, type);
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "nodeCreated", nodeId: node.id });
     return node;
   }
 
@@ -232,6 +238,7 @@ export class Store {
     g.nodes[node.id] = node;
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "nodeCreated", nodeId: node.id });
     return node;
   }
 
@@ -243,15 +250,16 @@ export class Store {
   deleteNodes(ids: string[]): number {
     const g = this.currentGraph();
     const unique = new Set(ids);
-    let removed = 0;
+    const removedIds: string[] = [];
     this.flushHistory();
     for (const id of unique) {
       this.selectedNodes.delete(id);
       if (!g.nodes[id]) continue;
       delete g.nodes[id];
       if (this.selected === id) this.selected = null;
-      removed++;
+      removedIds.push(id);
     }
+    const removed = removedIds.length;
     if (removed === 0) return 0;
     g.edges = g.edges.filter((e) => !unique.has(e.from) && !unique.has(e.to));
     if (
@@ -263,6 +271,7 @@ export class Store {
     renumberAll(this.library);
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "nodesDeleted", nodeIds: removedIds });
     return removed;
   }
 
@@ -304,6 +313,7 @@ export class Store {
     n.color = color;
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "nodeColored", nodeId: id, color });
   }
 
   setNodeIcon(id: string, icon: string | null): void {
@@ -328,6 +338,7 @@ export class Store {
     g.edges.push(edge);
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "edgeCreated", edge });
     return edge;
   }
 
@@ -351,6 +362,7 @@ export class Store {
     edge.style = Object.keys(next).length > 0 ? (next as EdgeStyle) : null;
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "edgeStyled", edge, patch });
   }
 
   // ===== Копирование / Вставка =====
@@ -433,6 +445,7 @@ export class Store {
     };
     this.ensureUserTemplates().push(tpl);
     this.scheduleSave();
+    this.events.emit({ type: "templateSaved", templateId: tpl.id });
     return tpl;
   }
 
@@ -458,6 +471,7 @@ export class Store {
     };
     this.ensureUserTemplates().push(tpl);
     this.scheduleSave();
+    this.events.emit({ type: "templateSaved", templateId: tpl.id });
     return tpl;
   }
 
@@ -470,6 +484,7 @@ export class Store {
     const nodes = this.insertGraph(g, tpl.fragment, x, y, 0, 0);
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "templateInserted" });
     return nodes;
   }
 
@@ -590,6 +605,7 @@ export class Store {
     renumberAll(this.library);
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "archived", count: ids.length });
     return title || untitled;
   }
 
@@ -807,6 +823,7 @@ export class Store {
     renumberBook(book);
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "templateInserted" });
   }
 
   // ===== Эмодзи и фильтры =====
@@ -887,6 +904,7 @@ export class Store {
     applyTermMarkDomain(node, term, targetBookId, targetPath, targetNodeId, existingIdx ?? null);
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "termMarked", nodeId: node.id, term });
   }
 
   removeTermMark(node: Node, idx: number): void {
@@ -965,6 +983,12 @@ export class Store {
     const key = book.id + ":" + this.path.join("/") + ":" + node.id + ":" + field;
     this.history.record(key);
     this.scheduleSave();
+    this.events.emit({
+      type: "nodeEdited",
+      nodeId: node.id,
+      field,
+      length: (node[field] ?? "").length,
+    });
   }
 
   private restoreSnapshot(raw: string): boolean {
@@ -989,6 +1013,7 @@ export class Store {
       g.view = { x: this.view.x, y: this.view.y, z: this.view.z };
     }
     this.scheduleSave();
+    this.events.emit({ type: "historyRestored" });
     return true;
   }
 

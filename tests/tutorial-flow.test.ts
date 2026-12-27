@@ -7,7 +7,6 @@ import { createEmptyLibrary } from "../src/domain/library";
 import type { Book, Library } from "../src/domain/types";
 import type { IStorageAdapter } from "../src/storage/IStorageAdapter";
 import { App } from "../src/ui/app";
-import { tutorialSlot } from "../src/ui/tutorialScene";
 
 const tauriMocks = vi.hoisted(() => ({
   isTauri: vi.fn(() => false),
@@ -121,7 +120,7 @@ describe("Обучение в песочнице: UI-поток", () => {
     vi.unstubAllGlobals();
   });
 
-  it("запускает шаг 1, кладёт блок в слот, сохраняет шаг при смене языка и чистит пустой старт", async () => {
+  it("запускает шаг 1, создаёт блок, сохраняет шаг при смене языка и чистит пустой старт", async () => {
     const adapter = fakeAdapter(makeLibrary());
     const app = new App();
     await app.init(adapter);
@@ -135,34 +134,32 @@ describe("Обучение в песочнице: UI-поток", () => {
     expect(app.store.isSandbox).toBe(true);
     expect(document.getElementById("tourOverlay")!.classList.contains("visible")).toBe(true);
     expect(document.getElementById("tutorialBanner")!.classList.contains("visible")).toBe(true);
-    expect(document.getElementById("tourTooltip")!.textContent).toContain("Шаг 1 из 5");
-    expect(app.store.currentGraph().nodes["tut-welcome"]).toBeTruthy();
+    expect(document.getElementById("tourTooltip")!.textContent).toContain("Шаг 1 из 8");
+    expect(Object.keys(app.store.currentGraph().nodes)).toHaveLength(0);
 
     (document.querySelector('[data-tour-act="next"]') as HTMLElement).click();
-    expect(document.getElementById("tourTooltip")!.textContent).toContain("Шаг 2 из 5");
-    expect(app.store.currentGraph().nodes["tut-first"]).toBeTruthy();
+    await tick();
+    expect(document.getElementById("tourTooltip")!.textContent).toContain("Шаг 2 из 8");
 
     (document.getElementById("fab") as HTMLElement).click();
-    const slot = tutorialSlot("fab", 0)!;
-    const created = Object.values(app.store.currentGraph().nodes).find((n) => n.id !== "tut-first");
+    await tick();
+    const created = Object.values(app.store.currentGraph().nodes)[0];
     expect(created).toBeTruthy();
-    expect(created!.x).toBe(slot.x);
-    expect(created!.y).toBe(slot.y);
-
+    const nodeEl = app.canvas.elMap[created.id];
+    expect(nodeEl).toBeTruthy();
+    const ta = nodeEl.querySelector("textarea") as HTMLTextAreaElement;
+    ta.value = "абв";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
     (document.querySelector('[data-tour-act="next"]') as HTMLElement).click();
-    (document.querySelector('[data-tour-act="next"]') as HTMLElement).click();
-    expect(document.getElementById("tourTooltip")!.textContent).toContain("Шаг 4 из 5");
-    expect(app.store.path).toEqual(["tut-parent"]);
+    await tick();
+    expect(document.getElementById("tourTooltip")!.textContent).toContain("Шаг 3 из 8");
 
     (document.querySelector('[data-lang="en"]') as HTMLElement).click();
-    expect(document.getElementById("tourTooltip")!.textContent).toContain("Step 4 of 5");
-    expect(document.getElementById("tourTooltip")!.textContent).toContain("Going back");
-    expect(app.store.path).toEqual(["tut-parent"]);
-
-    (document.querySelector('[data-tour-act="next"]') as HTMLElement).click();
-    expect(document.getElementById("tourTooltip")!.textContent).toContain("Step 5 of 5");
-    expect(document.querySelectorAll(".tour-pro-line")).toHaveLength(1);
-    expect(document.querySelector(".tour-pro-line")!.textContent).toContain("Pro");
+    await tick();
+    expect(document.getElementById("tourTooltip")!.textContent).toContain("Step 3 of 8");
+    expect(document.getElementById("tourTooltip")!.textContent).toContain("Go inside the block");
+    expect(Object.keys(app.store.currentGraph().nodes)).toHaveLength(1);
 
     (document.querySelector('[data-tour-act="finish"]') as HTMLElement).click();
     await tick();

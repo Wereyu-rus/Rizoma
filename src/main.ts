@@ -4,6 +4,7 @@ import "./ui/styles/tools.css";
 import "./ui/styles/modals.css";
 import "./ui/styles/page.css";
 import "./ui/styles/onboarding.css";
+import "./ui/styles/tutorial.css";
 import "./pro/pro.css";
 import { t } from "./i18n";
 import { installPro } from "./pro";

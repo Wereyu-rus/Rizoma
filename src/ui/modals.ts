@@ -10,7 +10,7 @@ import {
 } from "../domain/exportText";
 import { findNodeInBook, pathStringFromIds, traverseGraph, viewOrDefault } from "../domain/graph";
 import { SNIPPET_TEMPLATES, START_TEMPLATES, WRITER_PRESETS } from "../domain/templates";
-import type { SnippetId, WriterPresetId } from "../domain/templates";
+import type { SnippetId, StartTemplateId, WriterPresetId } from "../domain/templates";
 import type { Book, BookStatus, Graph, Node as DomainNode, SearchScope } from "../domain/types";
 import { applyBookImport } from "../storage/bookIO";
 import { confirmDialog } from "../storage/dialog";
@@ -134,6 +134,7 @@ export class ModalsView {
     this.modalOverlay.classList.add("visible");
     this.onCloseHandler = opts?.onClose ?? null;
     this.refreshHandler = opts?.refresh ?? null;
+    this.ctx.store.events.emit({ type: "modalVisibilityChanged", open: true });
   }
 
   private runOnClose(): void {
@@ -156,6 +157,7 @@ export class ModalsView {
     this.modalContent.onchange = null;
     this.refreshHandler = null;
     this.runOnClose();
+    this.ctx.store.events.emit({ type: "modalVisibilityChanged", open: false });
   }
 
   // ===== Меню =====
@@ -599,6 +601,25 @@ export class ModalsView {
       escapeHtml(t("books.emptyCardDesc")) +
       "</span>" +
       "</button>";
+    const templateIds: StartTemplateId[] = ["novel", "diary"];
+    for (const templateId of templateIds) {
+      const meta = START_TEMPLATES.find((tpl) => tpl.id === templateId);
+      if (!meta) continue;
+      html +=
+        '<button class="preset-card" data-template="' +
+        escapeHtml(meta.id) +
+        '">' +
+        '<span class="preset-icon">' +
+        escapeHtml(meta.icon) +
+        "</span>" +
+        '<span class="preset-name">' +
+        escapeHtml(meta.name) +
+        "</span>" +
+        '<span class="preset-desc">' +
+        escapeHtml(meta.description) +
+        "</span>" +
+        "</button>";
+    }
     for (const p of WRITER_PRESETS) {
       html +=
         '<button class="preset-card" data-preset="' +
@@ -615,21 +636,6 @@ export class ModalsView {
         "</span>" +
         "</button>";
     }
-    const novelMeta = START_TEMPLATES.find((tpl) => tpl.id === "novel");
-    if (novelMeta) {
-      html +=
-        '<button class="preset-card" data-template="novel">' +
-        '<span class="preset-icon">' +
-        escapeHtml(novelMeta.icon) +
-        "</span>" +
-        '<span class="preset-name">' +
-        escapeHtml(novelMeta.name) +
-        "</span>" +
-        '<span class="preset-desc">' +
-        escapeHtml(novelMeta.description) +
-        "</span>" +
-        "</button>";
-    }
     html += "</div>";
     this.openModal(html);
     this.refreshHandler = () => this.openNewBookPresetModal();
@@ -641,8 +647,8 @@ export class ModalsView {
       }
       const card = tot.closest(".preset-card") as HTMLElement | null;
       if (!card) return;
-      if (card.dataset.template === "novel") {
-        const book = store.createBookFromTemplate("novel");
+      if (card.dataset.template) {
+        const book = store.createBookFromTemplate(card.dataset.template as StartTemplateId);
         this.ctx.onboarding.pruneEmptyStarterSection();
         this.ctx.viewport.applyView();
         this.ctx.canvas.render();

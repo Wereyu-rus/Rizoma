@@ -101,6 +101,15 @@ export class PageEditorView {
     return this.pageMode.classList.contains("visible");
   }
 
+  /** Сбросить транзиентный контекст редактора после обучения. */
+  resetTransient(): void {
+    this.returnCtx = null;
+    this.lastNote = null;
+    this.lastSelectedTerm = "";
+    const btn = getEl("btnReturnPage");
+    if (btn) btn.style.display = "none";
+  }
+
   private usesCoarsePointer(): boolean {
     return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
   }
@@ -146,6 +155,7 @@ export class PageEditorView {
     this.renderEditorContent();
     this.buildPageSheet();
     this.pageScrollWrap.scrollTop = 0;
+    this.ctx.store.events.emit({ type: "pageVisibilityChanged", open: true });
   }
 
   closePageMode(): void {
@@ -161,6 +171,7 @@ export class PageEditorView {
     this.bookId = null;
     this.path = [];
     this.ctx.canvas.render();
+    this.ctx.store.events.emit({ type: "pageVisibilityChanged", open: false });
   }
 
   syncEditorToNode(): void {
@@ -237,6 +248,7 @@ export class PageEditorView {
     this.returnCtx = null;
     const btn = getEl("btnReturnPage");
     if (btn) btn.style.display = "none";
+    this.ctx.store.events.emit({ type: "pageVisibilityChanged", open: false });
   }
 
   // ===== Контент =====
@@ -340,6 +352,7 @@ export class PageEditorView {
     this.bookId = null;
     this.path = [];
     this.lastNote = null;
+    store.events.emit({ type: "pageVisibilityChanged", open: false });
     store.saveView();
     store.library.currentBookId = mark.targetBookId;
     store.path = sanitizePath(tb, found.path);
@@ -410,16 +423,20 @@ export class PageEditorView {
   updateSelectionBar(): void {
     if (!this.pageMode.classList.contains("visible") || this.pagesMode) {
       this.hideSelectionBar();
+      this.ctx.store.events.emit({ type: "termSelectionChanged", text: "" });
       return;
     }
     const txt = this.getEditorSelectionText();
+    let selected = "";
     if (txt && txt.length <= 80) {
+      selected = txt;
       this.lastSelectedTerm = txt;
       this.pageSelectionText.textContent = "«" + (txt.length > 24 ? txt.slice(0, 24) + "…" : txt) + "»";
       this.pageSelectionBar.classList.add("visible");
     } else {
       this.hideSelectionBar();
     }
+    this.ctx.store.events.emit({ type: "termSelectionChanged", text: selected });
   }
 
   openLinkTermFromSelection(): void {

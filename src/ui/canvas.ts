@@ -156,6 +156,7 @@ export class CanvasView {
     bookBtn.style.maxWidth = "150px";
     bookBtn.title = book.name + " (" + st.label + ")";
     bookBtn.onclick = () => this.navigateTo([]);
+    if (store.path.length === 1) bookBtn.dataset.tour = "crumb-parent";
     this.crumbs.appendChild(bookBtn);
     let g: Graph = book.root;
     for (let i = 0; i < store.path.length; i++) {
@@ -170,6 +171,9 @@ export class CanvasView {
       if (i === store.path.length - 1) b.style.color = "var(--text)";
       const idx = i;
       b.onclick = () => this.navigateTo(store.path.slice(0, idx + 1));
+      if (store.path.length >= 2 && i === store.path.length - 2) {
+        b.dataset.tour = "crumb-parent";
+      }
       this.crumbs.appendChild(b);
       g = n.child ?? { nodes: {}, edges: [] };
     }
@@ -179,13 +183,6 @@ export class CanvasView {
   // ===== Узлы =====
 
   createNodeAt(x: number, y: number, type?: "page"): Node {
-    if (this.ctx.store.isSandbox) {
-      const slot = this.ctx.onboarding?.takeTutorialSlot?.();
-      if (slot) {
-        x = slot.x;
-        y = slot.y;
-      }
-    }
     const node = this.ctx.store.createNode(x, y, type);
     this.addNodeEl(node);
     this.selectNode(node.id);
@@ -694,6 +691,7 @@ export class CanvasView {
     store.selectedEdge = null;
     for (const els of this.edgeEls.values()) els.vis.classList.remove("sel");
     this.ctx.panels.hideEdgePopup();
+    store.events.emit({ type: "edgeSelectionChanged", open: false });
   }
 
   selectEdge(edge: Edge, clientX: number, clientY: number): void {
@@ -709,6 +707,7 @@ export class CanvasView {
       else els.vis.classList.remove("sel");
     }
     this.ctx.panels.showEdgePopup(edge, clientX, clientY);
+    store.events.emit({ type: "edgeSelectionChanged", open: true });
   }
 
   // ===== Мультивыделение =====
@@ -733,6 +732,7 @@ export class CanvasView {
       this.ctx.panels.updateMultiTools();
     }
     this.syncSelectModeUi();
+    store.events.emit({ type: "selectModeChanged", on: store.isSelectMode });
   }
 
   syncSelectModeUi(): void {

@@ -5,13 +5,6 @@ import type { Book, Library } from "../src/domain/types";
 import type { IStorageAdapter } from "../src/storage/IStorageAdapter";
 import { Store } from "../src/state/store";
 import { t } from "../src/i18n";
-import {
-  TUTORIAL_STEP_IDS,
-  applyTutorialScene,
-  buildTutorialScene,
-  getTutorialSlots,
-  tutorialSlot,
-} from "../src/ui/tutorialScene";
 
 class MemoryStorage {
   map = new Map<string, string>();
@@ -190,50 +183,6 @@ describe("Песочница обучения", () => {
     expect(store.view).toEqual(originalView);
     expect(store.clipboard).toBe(originalClipboard);
     expect(store.canUndo()).toBe(false);
-    expect(adapter.saves).toHaveLength(1);
-  });
-
-  it("tutorialScene: фиксированные координаты, путь к вложению и слоты новых блоков", () => {
-    const welcome = buildTutorialScene("welcome");
-    const welcomeAgain = buildTutorialScene("welcome");
-    expect(welcome.graph.nodes["tut-welcome"].x).toBe(140);
-    expect(welcome.graph.nodes["tut-welcome"].y).toBe(160);
-    expect(welcomeAgain.graph.nodes["tut-welcome"].x).toBe(welcome.graph.nodes["tut-welcome"].x);
-    expect(welcomeAgain.graph.nodes["tut-welcome"].y).toBe(welcome.graph.nodes["tut-welcome"].y);
-
-    const nesting = buildTutorialScene("nesting");
-    expect(nesting.graph.nodes["tut-parent"].child?.nodes["tut-child"].x).toBe(60);
-    const crumbs = buildTutorialScene("crumbs");
-    expect(crumbs.path).toEqual(["tut-parent"]);
-    const terms = buildTutorialScene("terms", "b-test");
-    expect(terms.graph.nodes["tut-note"].type).toBe("page");
-    expect(terms.graph.nodes["tut-note"].termMarks?.[0].targetBookId).toBe("b-test");
-    expect(terms.graph.nodes["tut-note"].termMarks?.[0].targetNodeId).toBe("tut-idea");
-
-    expect(getTutorialSlots("fab")).toHaveLength(3);
-    expect(tutorialSlot("fab", 0)).toEqual({ x: 460, y: 140, w: 240, h: 56 });
-    expect(tutorialSlot("fab", 99)).toBeNull();
-    for (const id of TUTORIAL_STEP_IDS) {
-      const scene = buildTutorialScene(id);
-      expect(scene.slots.length).toBeGreaterThan(0);
-      expect(scene.focus.w).toBeGreaterThan(0);
-    }
-  });
-
-  it("applyTutorialScene заполняет песочный раздел; новый блок встаёт в слот", async () => {
-    const adapter = new RecordingAdapter(makeLibrary());
-    const store = new Store();
-    await store.init(adapter);
-    await store.beginSandbox();
-    const scene = applyTutorialScene(store, "fab");
-    store.navigateTo(scene.path);
-    const slot = tutorialSlot("fab", 0)!;
-    const node = store.createNode(slot.x, slot.y);
-    expect(node.x).toBe(slot.x);
-    expect(node.y).toBe(slot.y);
-    expect(node.num).toBe(2);
-    store.endSandbox();
-    expect(store.currentBook()?.root.nodes.n1.text).toBe("Реальный блок");
     expect(adapter.saves).toHaveLength(1);
   });
 });

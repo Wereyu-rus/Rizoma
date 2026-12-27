@@ -100,6 +100,7 @@ export class PanelsView {
       if (!store.selected) document.body.classList.remove("tools-visible");
     }
     if (wasVisible !== visible) this.updateToolsHeight();
+    store.events.emit({ type: "selectionChanged", count });
   }
 
   // ===== Попап линии =====

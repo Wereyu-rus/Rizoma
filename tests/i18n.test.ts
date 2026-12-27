@@ -21,7 +21,7 @@ import {
   buildWriterBookSections,
 } from "../src/domain/templates";
 import type { Book, Graph } from "../src/domain/types";
-import { getMobileTourSteps } from "../src/ui/onboarding";
+import { getTutorialSteps } from "../src/ui/onboarding";
 
 class MemoryStorage {
   private map = new Map<string, string>();
@@ -107,13 +107,11 @@ describe("Словарь i18n", () => {
 
     expect(ru["page.link"]).toBe("° Связать");
     expect(en["page.link"]).toBe("° Link");
-    expect(ru["tour.demoTerm"]).toContain("Идея°");
-    expect(en["tour.demoTerm"]).toContain("Idea°");
 
-    expect(ru["tour.step.terms.text"]).toContain("выдели");
-    expect(ru["tour.step.terms.text"]).toContain("удерживай");
-    expect(en["tour.step.terms.text"].toLowerCase()).toContain("select");
-    expect(en["tour.step.terms.text"].toLowerCase()).toContain("hold");
+    expect(ru["tour.selectWord.textTouch"]).toContain("Удерживайте");
+    expect(ru["tour.selectWord.textMouse"]).toContain("Дважды");
+    expect(en["tour.selectWord.textTouch"].toLowerCase()).toContain("hold");
+    expect(en["tour.selectWord.textMouse"].toLowerCase()).toContain("double-click");
   });
 });
 
@@ -303,22 +301,25 @@ describe("Шаблоны и заготовки на английском язы�
     expect(shoppingText).toContain("Shopping list");
   });
 
-  it("шаги мобильного обучения используют выбранный язык", () => {
+  it("шаги обучения используют выбранный язык", () => {
     setLocale("en", { persist: false });
-    const steps = getMobileTourSteps();
-    expect(steps).toHaveLength(5);
-    expect(steps[0].title).toContain("Rizoma");
-    expect(steps[4].text).toContain("Idea°");
-    expect(steps[4].text).toContain("Hero°");
-    expect(steps[4].text.toLowerCase()).toContain("select");
-    expect(steps[4].text.toLowerCase()).toContain("hold");
-    for (const step of steps) {
-      expect(CYRILLIC.test(step.title + " " + step.text), step.id).toBe(false);
-    }
+    const steps = getTutorialSteps();
+    expect(steps).toHaveLength(8);
+    expect(steps.map((s) => s.id)).toEqual([
+      "welcome",
+      "create",
+      "nesting",
+      "back",
+      "link",
+      "templates",
+      "terms",
+      "compare",
+    ]);
+    expect(t("tour.welcome.title")).toContain("Rizoma");
+    expect(t("tour.selectWord.textTouch").toLowerCase()).toContain("hold");
+    expect(CYRILLIC.test(t("tour.welcome.title"))).toBe(false);
 
     setLocale("ru", { persist: false });
-    const ruSteps = getMobileTourSteps();
-    expect(ruSteps[4].text).toContain("Идея°");
-    expect(ruSteps[4].text).toContain("Герой°");
+    expect(t("tour.selectWord.textTouch")).toContain("Герой");
   });
 });

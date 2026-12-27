@@ -274,3 +274,7 @@
 - [x] **Undo / Redo:**
   - Добавить откат/повтор текста, геометрии, узлов, рёбер, разделов, архива и меток: стек снимков до 40 шагов, coalesce ввода 600 мс, кнопки `↶`/`↷` и `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`, `Ctrl+Y`.
   - **Результат:** `src/state/history.ts` (`HistoryStack`), `src/state/{store,index}.ts` (снимки, API, сброс), `src/ui/{app,canvas,page,panels,modals}.ts`, `index.html`, `src/ui/styles/base.css`, `src/i18n/{ru,en}.ts`, тест `tests/history.test.ts`.
+- [x] **Полная переработка интерактивного обучения (8-шаговый квест):**
+  - Заменить фиксированную сцену с подсказками на 8-шаговый интерактивный квест с реальными действиями (создание и ввод блока, вложенность, возврат по крошкам, связь, цвет, шаблоны, термины `°`) и финальным сравнением «Бесплатно / Pro».
+  - Добавить шину событий приложения, перерасчёт геометрии карточки и камеры, адаптивные вырезки, автопереходы и возможность пропустить шаг или завершить обучение на любом шаге.
+  - **Результат:** `src/state/events.ts` (`Emitter`, `AppEvent`), `src/ui/tutorialLayout.ts`, `src/ui/tutorialScene.ts`, `src/ui/onboarding.ts`, `src/ui/styles/tutorial.css`, `src/main.ts`, события в `src/state/store.ts` и `src/ui/{canvas,panels,page,modals,viewport}.ts`, ключи в `src/i18n/{ru,en}.ts`; тесты `tests/tutorial-layout.test.ts`, `tests/tutorial-quest.test.ts` и обновлённые тесты обучения.
