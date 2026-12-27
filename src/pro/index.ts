@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Wereyu-rus. All rights reserved. Proprietary — see src/pro/LICENSE
 import type { App } from "../ui/app";
 import { menuExtensions } from "../ui/extensions";
 import { createProAccess } from "./access";

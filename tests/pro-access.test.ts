@@ -217,6 +217,48 @@ describe("Pro-доступ", () => {
     expect(access.isProActive()).toBe(false);
   });
 
+  it("при чистом хранилище Pro выключен до и после init", async () => {
+    installStorage();
+    const access = createProAccess(productionRewardedAds);
+    expect(access.isProActive()).toBe(false);
+    expect(access.getProStatus()).toEqual({ active: false, source: "none" });
+
+    await access.init();
+    expect(access.isProActive()).toBe(false);
+    expect(access.getProStatus()).toEqual({ active: false, source: "none" });
+  });
+
+  it("пустой, повреждённый или подписанный чужим ключом ключ не открывает Pro", async () => {
+    const badKeys = [
+      "",
+      "   ",
+      "garbage",
+      "RZM1",
+      "RZM1..",
+      "RZM1.eyJ2IjoxLCJ0aWVyIjoicHJvIn0.AAAA",
+      await makeLicense('{"v":1,"tier":"pro"}'),
+    ];
+    for (const bad of badKeys) {
+      const storage = installStorage();
+      storage.setItem(prefKey(PRO_LICENSE_PREF_KEY), bad);
+      const access = createProAccess(productionRewardedAds, () => 1000);
+      await access.init();
+      expect(access.isProActive(), JSON.stringify(bad)).toBe(false);
+      expect(access.getProStatus()).toEqual({ active: false, source: "none" });
+    }
+  });
+
+  it("повреждённое значение срока рекламного Pro не открывает доступ", async () => {
+    for (const raw of ["NaN", "Infinity", "", "   ", "0", "-1", "abc", "0x10", "1e12"]) {
+      const storage = installStorage();
+      storage.setItem(prefKey(PRO_REWARDED_PREF_KEY), raw);
+      const access = createProAccess(productionRewardedAds, () => 1000);
+      await access.init();
+      expect(access.isProActive(), JSON.stringify(raw)).toBe(false);
+      expect(access.getProStatus()).toEqual({ active: false, source: "none" });
+    }
+  });
+
   it("requirePro и subscribe работают по статусу и при активации", async () => {
     installStorage();
     const access = createProAccess(createMockRewardedAds(), () => 1000, verifyWithTestKey);

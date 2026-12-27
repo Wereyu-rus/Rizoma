@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Wereyu-rus. All rights reserved. Proprietary — see src/pro/LICENSE
 const LICENSE_PREFIX = "RZM1";
 const P256_SIGNATURE_BYTES = 64;
 
@@ -57,11 +58,13 @@ export async function verifyLicenseKey(
       false,
       ["verify"],
     );
-    return await subtle.verify(
-      { name: "ECDSA", hash: "SHA-256" },
-      cryptoKey,
-      signature,
-      payload,
+    return (
+      (await subtle.verify(
+        { name: "ECDSA", hash: "SHA-256" },
+        cryptoKey,
+        signature,
+        payload,
+      )) === true
     );
   } catch {
     return false;

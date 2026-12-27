@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Wereyu-rus. All rights reserved. Proprietary — see src/pro/LICENSE
 import { sanitizeFileName } from "../domain/exportText";
 import { getLocale } from "../i18n";
 import * as vault from "../storage/vault";

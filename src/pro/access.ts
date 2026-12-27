@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Wereyu-rus. All rights reserved. Proprietary — see src/pro/LICENSE
 import { readPref, writePref } from "../storage/uiPrefs";
 import { verifyLicenseKey } from "./licenseKey";
 import type { RewardedAdAdapter, RewardedAdResult } from "./rewarded";
@@ -24,9 +25,9 @@ export const PRO_REWARDED_PREF_KEY = "pro_rewarded_until_v1";
 export const PRO_REWARDED_MS = 24 * 60 * 60 * 1000;
 
 function parseRewardedUntil(raw: string | null): number | null {
-  if (raw === null || raw === "") return null;
+  if (raw === null || !/^[0-9]+$/.test(raw)) return null;
   const value = Number(raw);
-  return Number.isFinite(value) && value > 0 ? value : null;
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
 function isValidRewarded(until: number, nowMs: number): boolean {
@@ -63,14 +64,16 @@ export function createProAccess(
 
   return {
     async init(): Promise<void> {
+      keyActive = false;
+      rewardedUntil = null;
       const [rawKey, rawRewarded] = await Promise.all([
         readPref(PRO_LICENSE_PREF_KEY),
         readPref(PRO_REWARDED_PREF_KEY),
       ]);
-      keyActive = false;
-      if (rawKey && rawKey.trim()) {
+      const trimmedKey = typeof rawKey === "string" ? rawKey.trim() : "";
+      if (trimmedKey) {
         try {
-          keyActive = await verifyKey(rawKey.trim());
+          keyActive = (await verifyKey(trimmedKey)) === true;
         } catch {
           keyActive = false;
         }

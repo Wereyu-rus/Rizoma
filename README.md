@@ -161,7 +161,9 @@ Report issues and suggestions via GitHub Issues of the Rizoma repository.
 
 ### License
 
-Licensed under the [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.
+The open core of Rizoma is licensed under the [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.
+
+The contents of the `src/pro/` directory are a proprietary extension of the author and are NOT covered by Apache License 2.0. They are licensed under the terms in [`src/pro/LICENSE`](src/pro/LICENSE); copying, modification, and distribution in third-party builds or commercial products without the author's written permission are prohibited.
 
 ---
 
@@ -322,4 +324,6 @@ cargo test
 
 ### Лицензия
 
-Проект распространяется под лицензией [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.
+Открытое ядро Rizoma распространяется под лицензией [Apache License 2.0](LICENSE). Copyright © 2026 Wereyu-rus.
+
+Содержимое директории `src/pro/` является проприетарным расширением автора и НЕ покрывается Apache License 2.0. Оно распространяется на условиях файла [`src/pro/LICENSE`](src/pro/LICENSE): копирование, модификация и распространение в сторонних сборках или коммерческих продуктах без письменного разрешения автора запрещены.
