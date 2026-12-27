@@ -25,12 +25,12 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "1.1.0",
-          "buildVersion": "1.1.0",
-          "marketingVersion": "1.1.0",
+          "version": "1.1.1",
+          "buildVersion": "1.1.1",
+          "marketingVersion": "1.1.1",
           "date": "2026-12-27",
-          "localizedDescription": "Версия 1.1.0 (черновик): кнопка ° для меток-терминов, шаблон «Роман», Pro-оформление (темы и шрифты), экспорт книги в EPUB 3 и печать/PDF.",
-          "downloadURL": "https://github.com/Wereyu-rus/Rizoma/releases/download/v1.1.0/Rizoma-ios-unsigned.ipa",
+          "localizedDescription": "Версия 1.1.1: Undo/Redo, исправление вёрстки при ресайзе карточек, порядок пунктов меню, стресс- и UI-тесты.",
+          "downloadURL": "https://github.com/Wereyu-rus/Rizoma/releases/download/v1.1.1/Rizoma-ios-unsigned.ipa",
           "size": 4331311,
           "minOSVersion": "15.0"
         },

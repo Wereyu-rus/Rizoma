@@ -74,6 +74,8 @@ html, body {
   min-width:34px; height:32px;
 }
 .tool:active { background:var(--bg-hover); }
+.tool:disabled { opacity:.4; cursor:default; }
+.tool:disabled:active { background:var(--bg-btn); }
 .tool.active { background:#d4b83a; color:var(--bg); border-color:#d4b83a; }
 .tool.pinned-active { background:var(--bg-accent-soft); border-color:var(--accent); color:var(--text-accent); }
 @media (max-width:420px) {

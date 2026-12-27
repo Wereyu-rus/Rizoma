@@ -10,7 +10,8 @@ import type { UiContext } from "./context";
 import { $, toast } from "./dom";
 import { ModalsView } from "./modals";
 import { OnboardingView } from "./onboarding";
-import { PageEditorView } from "./page";
+import { PageEditorView, clampInputSelection, getEditorSelectionOffsets } from "./page";
+import type { PageHistoryFocus } from "./page";
 import { PanelsView } from "./panels";
 import { applyStaticI18n, syncLanguageSwitchers, wireLanguageSwitcher } from "./staticI18n";
 import { Viewport } from "./viewport";
@@ -64,10 +65,19 @@ export class App {
     this.page.refreshLocale();
     this.onboarding.refreshLocale();
     this.modals.refreshLocale();
+    this.syncHistoryButtons();
     syncLanguageSwitchers();
   }
 
+  private syncHistoryButtons(): void {
+    const undo = $("btnUndo") as HTMLButtonElement;
+    const redo = $("btnRedo") as HTMLButtonElement;
+    undo.disabled = !this.store.canUndo();
+    redo.disabled = !this.store.canRedo();
+  }
+
   async init(adapter: IStorageAdapter): Promise<void> {
+    this.store.onHistoryChange = () => this.syncHistoryButtons();
     await this.store.init(adapter);
     this.store.onSaveError = (message) => {
       toast(t("app.saveFailedToast", { message }), 4200);
@@ -85,6 +95,7 @@ export class App {
     this.panels.updatePinnedUI();
     this.panels.updateEmojiFilterPill();
     this.page.refreshLocale();
+    this.syncHistoryButtons();
     this.store.scheduleSave();
     await this.onboarding.maybeShow();
   }
@@ -200,12 +211,82 @@ export class App {
     toast(t("app.deletedCount", { count }));
   }
 
+  // ===== Undo / Redo =====
+
+  private captureHistoryFocus(): PageHistoryFocus | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return null;
+    if (active.id === "pageTitleInput") {
+      const inp = active as HTMLInputElement;
+      const len = inp.value.length;
+      return {
+        kind: "page-title",
+        start: inp.selectionStart ?? len,
+        end: inp.selectionEnd ?? len,
+      };
+    }
+    const pageEditor = $("pageEditor");
+    if (active === pageEditor || pageEditor.contains(active)) {
+      const offsets = getEditorSelectionOffsets(pageEditor);
+      return { kind: "page-editor", start: offsets.start, end: offsets.end };
+    }
+    if (active.tagName === "TEXTAREA") {
+      const nodeEl = active.closest(".node") as HTMLElement | null;
+      const nodeId = nodeEl?.dataset.id;
+      if (nodeId) {
+        const ta = active as HTMLTextAreaElement;
+        const len = ta.value.length;
+        return {
+          kind: "node-textarea",
+          nodeId,
+          start: ta.selectionStart ?? len,
+          end: ta.selectionEnd ?? len,
+        };
+      }
+    }
+    return null;
+  }
+
+  private undoHistory(): void {
+    const focus = this.captureHistoryFocus();
+    if (!this.store.undo()) return;
+    this.refreshAfterHistory(focus);
+  }
+
+  private redoHistory(): void {
+    const focus = this.captureHistoryFocus();
+    if (!this.store.redo()) return;
+    this.refreshAfterHistory(focus);
+  }
+
+  /** Обновить UI после восстановления снимка истории. */
+  refreshAfterHistory(focus?: PageHistoryFocus | null): void {
+    this.canvas.render();
+    this.page.refreshAfterHistory(focus);
+    this.panels.updatePinnedUI();
+    this.panels.updatePasteBtn();
+    this.panels.updateEmojiFilterPill();
+    this.syncHistoryButtons();
+    if (focus?.kind === "node-textarea" && !this.page.isVisible()) {
+      const nodeEl = this.canvas.elMap[focus.nodeId ?? ""];
+      const ta = nodeEl?.querySelector("textarea") as HTMLTextAreaElement | null;
+      if (ta) {
+        ta.focus();
+        clampInputSelection(ta, focus.start, focus.end);
+      }
+    }
+  }
+
   // ===== Разводка верхней панели и глобальных событий =====
 
   private wireTopBar(): void {
     const store = this.store;
 
     $("btnMenu").addEventListener("click", () => this.modals.openMenu());
+    $("btnUndo").addEventListener("click", () => this.undoHistory());
+    $("btnRedo").addEventListener("click", () => this.redoHistory());
+    $("btnUndo").addEventListener("pointerdown", (e) => e.preventDefault());
+    $("btnRedo").addEventListener("pointerdown", (e) => e.preventDefault());
     $("btnSearch").addEventListener("click", () => this.modals.openSearchPanel());
     $("btnPaste").addEventListener("click", () => this.pasteBlock());
     $("btnSelectMode").addEventListener("click", () => this.canvas.toggleSelectMode());
@@ -262,6 +343,34 @@ export class App {
         else if ($("pinnedPopup").classList.contains("visible")) $("pinnedPopup").classList.remove("visible");
         else this.canvas.selectNode(null);
         return;
+      }
+      const targetEl = e.target instanceof Element ? e.target : null;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && e.keyCode !== 229) {
+        const hKey = e.key.toLowerCase();
+        const isUndo = hKey === "z" && !e.shiftKey;
+        const isRedo = (hKey === "z" && e.shiftKey) || (hKey === "y" && e.ctrlKey);
+        if (isUndo || isRedo) {
+          const pageEditorEl = $("pageEditor");
+          const projectEditor =
+            !!targetEl &&
+            (targetEl.id === "pageEditor" ||
+              targetEl.id === "pageTitleInput" ||
+              targetEl === pageEditorEl ||
+              pageEditorEl.contains(targetEl) ||
+              !!targetEl.closest(".node textarea"));
+          const editable =
+            !!targetEl &&
+            (targetEl.tagName === "TEXTAREA" ||
+              targetEl.tagName === "INPUT" ||
+              (targetEl as HTMLElement).isContentEditable ||
+              !!targetEl.closest("[contenteditable='true']"));
+          if (!editable || projectEditor) {
+            e.preventDefault();
+            if (isUndo) this.undoHistory();
+            else this.redoHistory();
+            return;
+          }
+        }
       }
       const target = e.target as HTMLElement;
       if (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable) return;

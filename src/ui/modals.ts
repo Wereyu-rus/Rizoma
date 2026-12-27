@@ -166,6 +166,16 @@ export class ModalsView {
       '<div class="modal-header"><h2>' +
       escapeHtml(t("menu.appTitle")) +
       '</h2><button class="modal-close" data-act="close">×</button></div>';
+    html +=
+      '<div class="menu-item" data-act="books"><span class="mi-icon">🗂</span><span class="mi-label">' +
+      escapeHtml(t("menu.books")) +
+      '</span><span class="mi-arrow">›</span></div>';
+    if (store.library.recentBlocks && store.library.recentBlocks.length > 0) {
+      html +=
+        '<div class="menu-item" data-act="recent"><span class="mi-icon">🕘</span><span class="mi-label">' +
+        escapeHtml(t("menu.recent", { count: store.library.recentBlocks.length })) +
+        '</span><span class="mi-arrow">›</span></div>';
+    }
     if (store.library.lastEdited) {
       const ref = store.library.lastEdited;
       const book = store.library.books[ref.bookId];
@@ -186,16 +196,7 @@ export class ModalsView {
         escapeHtml(t("menu.continue", { title })) +
         '</span><span class="mi-arrow">›</span></div>';
     }
-    if (store.library.recentBlocks && store.library.recentBlocks.length > 0) {
-      html +=
-        '<div class="menu-item" data-act="recent"><span class="mi-icon">🕘</span><span class="mi-label">' +
-        escapeHtml(t("menu.recent", { count: store.library.recentBlocks.length })) +
-        '</span><span class="mi-arrow">›</span></div>';
-    }
     html +=
-      '<div class="menu-item" data-act="books"><span class="mi-icon">🗂</span><span class="mi-label">' +
-      escapeHtml(t("menu.books")) +
-      '</span><span class="mi-arrow">›</span></div>' +
       '<div class="menu-item" data-act="snippets"><span class="mi-icon">🪄</span><span class="mi-label">' +
       escapeHtml(t("menu.snippets")) +
       '</span><span class="mi-arrow">›</span></div>' +
@@ -1710,6 +1711,7 @@ export class ModalsView {
         this.ctx.panels.setEmojiFilter(null);
         this.ctx.viewport.applyView();
         this.ctx.canvas.render();
+        store.resetHistory();
         store.scheduleSave();
         this.ctx.panels.updatePinnedUI();
         if (result.kind === "section") toast(t("io.importedSection"));

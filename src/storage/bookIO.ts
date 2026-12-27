@@ -102,6 +102,13 @@ function freshNodeId(used: Set<string>): string {
   return id;
 }
 
+function freshBookId(used: Set<string>): string {
+  let id = genBookId();
+  while (used.has(id)) id = genBookId();
+  used.add(id);
+  return id;
+}
+
 function regenerateGraph(
   value: unknown,
   used: Set<string>,
@@ -251,9 +258,10 @@ export function applyBookImport(
   let kind: ImportResult["kind"];
   let entries: ImportedBookEntry[] = [];
   let archive: ArchiveItem[] = [];
+  const usedBookIds = new Set<string>(Object.keys(lib.books ?? {}));
 
   if (obj.format === "plot-blueprint-book" && asObject(obj.root)) {
-    const id = genBookId();
+    const id = freshBookId(usedBookIds);
     const book: Book = {
       id,
       name:
@@ -274,7 +282,7 @@ export function applyBookImport(
     for (const bid of keys) {
       const raw = asObject(books[bid]);
       if (!raw) continue;
-      const nid = genBookId();
+      const nid = freshBookId(usedBookIds);
       const rootRaw = asObject(raw.root);
       const book: Book = {
         id: nid,
@@ -294,7 +302,7 @@ export function applyBookImport(
     }
     kind = "sections";
   } else if (asObject(obj.nodes) && Array.isArray(obj.edges)) {
-    const id = genBookId();
+    const id = freshBookId(usedBookIds);
     const root: Graph = {
       nodes: asObject(obj.nodes) as Record<string, Node>,
       edges: obj.edges as Edge[],

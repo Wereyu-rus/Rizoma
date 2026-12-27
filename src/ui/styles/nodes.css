@@ -3,7 +3,7 @@
   border:1px solid var(--border-node); border-radius:10px;
   box-shadow:0 2px 10px rgba(0,0,0,.35);
   transition:border-color .15s, outline .15s, opacity .2s;
-  min-width:150px; min-height:56px;
+  min-width:150px; min-height:78px;
 }
 .node.type-page {
   background:var(--bg-node-page); border-color:var(--border-node-page);
@@ -36,7 +36,8 @@
 .node textarea {
   display:block; width:100%; border:none; outline:none; resize:none;
   background:transparent; color:var(--text); font:inherit;
-  padding:8px 12px 24px; min-height:44px;
+  padding:8px 12px 24px; min-height:54px;
+  overflow:hidden; overflow-wrap:anywhere; word-break:break-word;
   -webkit-user-select:text; user-select:text;
 }
 .node .page-preview {
@@ -98,12 +99,12 @@ body.select-mode .node textarea { pointer-events:none; }
 .node:hover .resize-handle::after { opacity:1; }
 
 @media (pointer: coarse) {
-  .node { -webkit-user-drag:none; }
+  .node { -webkit-user-drag:none; min-height:90px; }
   .node .grip { height:28px; touch-action:none; }
   .node .badge { width:36px; height:36px; top:-14px; right:-14px; }
   .node.has-child .badge { opacity:1; }
   .node .port { width:32px; height:32px; right:-16px; margin-top:-16px; touch-action:none; }
   .node .icon-badge { width:32px; height:32px; top:-14px; left:-14px; }
   .node .resize-handle { width:32px; height:28px; touch-action:none; }
-  .node textarea { font-size:16px; touch-action:pan-y; }
+  .node textarea { font-size:16px; min-height:56px; touch-action:pan-y; }
 }

@@ -37,6 +37,8 @@ export const en: TranslationDictionary = {
 
   // ===== Top bar and static elements =====
   "toolbar.menu": "Menu",
+  "toolbar.undo": "Undo",
+  "toolbar.redo": "Redo",
   "toolbar.snippets": "Insert template",
   "toolbar.returnPage": "Back to text",
   "toolbar.pinned": "Pinned section labels",

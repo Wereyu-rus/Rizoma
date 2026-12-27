@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import {
   findNodeInBook,
+  resolveGraphByPath,
   sanitizePath,
   traverseGraph,
   viewOrDefault,
@@ -21,6 +22,13 @@ interface PageReturnCtx {
   path: string[];
   nodeId: string;
   scrollTop: number;
+}
+
+export interface PageHistoryFocus {
+  kind: string;
+  start: number;
+  end: number;
+  nodeId?: string;
 }
 
 /**
@@ -114,6 +122,7 @@ export class PageEditorView {
   openPageMode(n: DomainNode): void {
     if (!n) return;
     if (this.node && this.node !== n) this.syncEditorToNode();
+    this.ctx.store.flushHistory();
     const book = this.ctx.store.currentBook();
     if (!book) return;
     this.node = n;
@@ -125,7 +134,6 @@ export class PageEditorView {
     this.theme = n.pageTheme || "dark";
     this.fontSize = n.pageFontSize || uiDefaults.noteFontSize;
     this.align = n.pageAlign || "left";
-    if (!Array.isArray(n.termMarks)) n.termMarks = [];
 
     this.pageMode.className = "visible theme-" + this.theme;
     this.setTitleInput(n.pageTitle || "");
@@ -144,6 +152,7 @@ export class PageEditorView {
     if (!this.node) return;
     this.blurActiveElement();
     this.syncEditorToNode();
+    this.ctx.store.flushHistory();
     this.ctx.store.scheduleSave();
     this.pageMode.classList.remove("visible");
     this.pageSheet.classList.remove("visible");
@@ -160,6 +169,74 @@ export class PageEditorView {
       const titleInp = getEl<HTMLInputElement>("pageTitleInput");
       if (titleInp) this.node.pageTitle = titleInp.value;
     }
+  }
+
+  /** Перепривязать открытую заметку к восстановленному из истории узлу. */
+  refreshAfterHistory(focus?: PageHistoryFocus | null): void {
+    if (!this.pageMode.classList.contains("visible") || !this.node) return;
+    const bookId = this.bookId;
+    const nodeId = this.node.id;
+    let found: DomainNode | null = null;
+    let foundPath: string[] = [];
+    if (bookId) {
+      const book = this.ctx.store.library.books[bookId];
+      if (book) {
+        const safePath = sanitizePath(book, this.path);
+        const g = resolveGraphByPath(book, safePath);
+        if (g.nodes[nodeId]) {
+          found = g.nodes[nodeId];
+          foundPath = safePath;
+        } else {
+          const ref = findNodeInBook(book, nodeId);
+          if (ref) {
+            found = ref.node;
+            foundPath = ref.path;
+          }
+        }
+      }
+    }
+    if (!found) {
+      this.hidePageModeAfterHistory();
+      return;
+    }
+    this.node = found;
+    this.path = foundPath;
+    this.bookId = bookId;
+    this.lastNote = { bookId: bookId ?? "", nodeId: found.id };
+    this.theme = found.pageTheme || "dark";
+    this.fontSize = found.pageFontSize || uiDefaults.noteFontSize;
+    this.align = found.pageAlign || "left";
+    this.pageMode.className = "visible theme-" + this.theme;
+    this.applyFontSize();
+    this.pageEditor.style.textAlign = this.align;
+    this.pageMarkedView.style.textAlign = this.align;
+    this.setTitleInput(found.pageTitle || "");
+    this.renderEditorContent();
+    this.buildPageSheet();
+    if (focus?.kind === "page-title") {
+      const inp = getEl<HTMLInputElement>("pageTitleInput");
+      if (inp) {
+        inp.focus();
+        clampInputSelection(inp, focus.start, focus.end);
+      }
+    } else if (focus?.kind === "page-editor" && !this.pagesMode) {
+      this.pageEditor.focus();
+      setEditableCaret(this.pageEditor, focus.start, focus.end);
+    }
+  }
+
+  private hidePageModeAfterHistory(): void {
+    this.blurActiveElement();
+    this.pageMode.classList.remove("visible");
+    this.pageSheet.classList.remove("visible");
+    this.hideSelectionBar();
+    this.node = null;
+    this.bookId = null;
+    this.path = [];
+    this.lastNote = null;
+    this.returnCtx = null;
+    const btn = getEl("btnReturnPage");
+    if (btn) btn.style.display = "none";
   }
 
   // ===== Контент =====
@@ -226,9 +303,8 @@ export class PageEditorView {
 
   removeTermMark(idx: number): void {
     const n = this.node;
-    if (!n || !n.termMarks) return;
-    n.termMarks.splice(idx, 1);
-    this.ctx.store.scheduleSave();
+    if (!n || !n.termMarks || !n.termMarks[idx]) return;
+    this.ctx.store.removeTermMark(n, idx);
     this.renderEditorContent();
     toast(t("page.markRemoved"));
   }
@@ -246,6 +322,7 @@ export class PageEditorView {
       return;
     }
     this.syncEditorToNode();
+    this.ctx.store.flushHistory();
     if (this.node) {
       this.returnCtx = {
         bookId: this.bookId ?? "",
@@ -403,13 +480,11 @@ export class PageEditorView {
     if (act === "fontUp") {
       this.fontSize = Math.min(28, this.fontSize + 2);
       this.applyFontSize();
-      if (this.node) this.node.pageFontSize = this.fontSize;
-      this.ctx.store.scheduleSave();
+      if (this.node) this.ctx.store.setPageFontSize(this.node, this.fontSize);
     } else if (act === "fontDown") {
       this.fontSize = Math.max(13, this.fontSize - 2);
       this.applyFontSize();
-      if (this.node) this.node.pageFontSize = this.fontSize;
-      this.ctx.store.scheduleSave();
+      if (this.node) this.ctx.store.setPageFontSize(this.node, this.fontSize);
     } else if (act === "rename") {
       this.pageSheet.classList.remove("visible");
       const ti = getEl<HTMLInputElement>("pageTitleInput");
@@ -423,16 +498,14 @@ export class PageEditorView {
       this.align = order[(idx + 1) % order.length];
       this.pageEditor.style.textAlign = this.align;
       this.pageMarkedView.style.textAlign = this.align;
-      if (this.node) this.node.pageAlign = this.align;
-      this.ctx.store.scheduleSave();
+      if (this.node) this.ctx.store.setPageAlign(this.node, this.align);
       toast(t("page.alignToast", { value: t(`page.align.${this.align}` as "page.align.left" | "page.align.justify" | "page.align.center") }));
     } else if (act === "theme") {
       const themes: PageTheme[] = ["dark", "sepia", "green", "night"];
       const ti = themes.indexOf(this.theme);
       this.theme = themes[(ti + 1) % themes.length];
       this.pageMode.className = "visible theme-" + this.theme;
-      if (this.node) this.node.pageTheme = this.theme;
-      this.ctx.store.scheduleSave();
+      if (this.node) this.ctx.store.setPageTheme(this.node, this.theme);
     } else if (act === "counter") {
       this.counterMode = this.counterMode === "chars" ? "words" : "chars";
       this.updatePageCounter();
@@ -493,6 +566,7 @@ export class PageEditorView {
     }
     if (idx === -1) return;
     this.syncEditorToNode();
+    this.ctx.store.flushHistory();
     const nextIdx = (idx + delta + list.length) % list.length;
     const target = list[nextIdx];
     this.node = target.node;
@@ -549,16 +623,18 @@ export class PageEditorView {
       titleInp.addEventListener("input", () => {
         if (this.node) {
           this.node.pageTitle = titleInp.value;
-          this.ctx.store.scheduleSave();
+          this.ctx.store.recordEdit(this.node, "pageTitle");
         }
       });
+      titleInp.addEventListener("focusout", () => this.ctx.store.flushHistory());
       titleInp.addEventListener("keydown", (ev) => {
-        ev.stopPropagation();
         if (ev.key === "Enter") {
           ev.preventDefault();
+          ev.stopPropagation();
           titleInp.blur();
         } else if (ev.key === "Escape") {
           ev.preventDefault();
+          ev.stopPropagation();
           this.closePageMode();
         }
       });
@@ -608,17 +684,18 @@ export class PageEditorView {
     this.pageEditor.addEventListener("input", () => {
       if (this.node) {
         this.node.text = extractPlainText(this.pageEditor);
-        this.ctx.store.recordEdit(this.node);
+        this.ctx.store.recordEdit(this.node, "text");
       }
       this.updatePageCounter();
     });
+    this.pageEditor.addEventListener("focusout", () => this.ctx.store.flushHistory());
     this.pageEditor.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         this.insertTextAtCursor("\n");
         this.syncEditorToNode();
         this.updatePageCounter();
-        this.ctx.store.scheduleSave();
+        if (this.node) this.ctx.store.recordEdit(this.node, "text");
       }
     });
     this.pageEditor.addEventListener("paste", (e) => {
@@ -631,7 +708,7 @@ export class PageEditorView {
       this.insertTextAtCursor(text);
       this.syncEditorToNode();
       this.updatePageCounter();
-      this.ctx.store.scheduleSave();
+      if (this.node) this.ctx.store.recordEdit(this.node, "text");
     });
 
     const onTermMarkClick = (e: MouseEvent): void => {
@@ -686,5 +763,139 @@ export class PageEditorView {
     this.pageEditor.addEventListener("mouseup", () => window.setTimeout(() => this.updateSelectionBar(), 10));
     this.pageEditor.addEventListener("touchend", () => window.setTimeout(() => this.updateSelectionBar(), 10));
     this.pageEditor.addEventListener("keyup", () => this.updateSelectionBar());
+  }
+}
+
+/** Текущие смещения каретки/выделения в contenteditable относительно плоского текста. */
+export function getEditorSelectionOffsets(root: HTMLElement): { start: number; end: number } {
+  const total = extractPlainText(root).length;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return { start: total, end: total };
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
+    return { start: total, end: total };
+  }
+  const measure = (container: Node, offset: number): number => {
+    const r = document.createRange();
+    r.selectNodeContents(root);
+    try {
+      r.setEnd(container, offset);
+    } catch {
+      return total;
+    }
+    const holder = document.createElement("div");
+    holder.appendChild(r.cloneContents());
+    return extractPlainText(holder).length;
+  };
+  return {
+    start: measure(range.startContainer, range.startOffset),
+    end: measure(range.endContainer, range.endOffset),
+  };
+}
+
+function childIndex(parent: Node, child: Node): number {
+  for (let i = 0; i < parent.childNodes.length; i++) {
+    if (parent.childNodes[i] === child) return i;
+  }
+  return parent.childNodes.length;
+}
+
+/** Найти DOM-позицию каретки по смещению в плоском тексте (зеркалит extractPlainText). */
+function locateCaret(root: HTMLElement, target: number): { node: Node; offset: number } {
+  let count = 0;
+  let endsWithNewline = false;
+  let result: { node: Node; offset: number } | null = null;
+  const boundaryBefore = (node: Node): { node: Node; offset: number } => {
+    const parent = node.parentNode;
+    if (!parent) return { node: root, offset: root.childNodes.length };
+    return { node: parent, offset: childIndex(parent, node) };
+  };
+  const boundaryAfter = (node: Node): { node: Node; offset: number } => {
+    const parent = node.parentNode;
+    if (!parent) return { node: root, offset: root.childNodes.length };
+    return { node: parent, offset: childIndex(parent, node) + 1 };
+  };
+  const walk = (node: Node): void => {
+    if (result) return;
+    if (node.nodeType === 3) {
+      const value = node.nodeValue || "";
+      const len = value.length;
+      if (target <= count + len) {
+        result = { node, offset: Math.max(0, target - count) };
+        return;
+      }
+      if (len > 0) {
+        count += len;
+        endsWithNewline = value.endsWith("\n");
+      }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const elNode = node as HTMLElement;
+    const tag = elNode.tagName;
+    if (tag === "BR") {
+      if (target <= count) {
+        result = boundaryBefore(elNode);
+        return;
+      }
+      count += 1;
+      endsWithNewline = true;
+      return;
+    }
+    const isBlock = tag === "DIV" || tag === "P";
+    if (isBlock && count > 0 && !endsWithNewline) {
+      if (target <= count) {
+        result = boundaryBefore(elNode);
+        return;
+      }
+      count += 1;
+      endsWithNewline = true;
+    }
+    const children = elNode.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      walk(children[i]);
+      if (result) return;
+    }
+  };
+  walk(root);
+  if (result) return result;
+  const last = root.lastChild;
+  if (last) return boundaryAfter(last);
+  return { node: root, offset: 0 };
+}
+
+/** Восстановить каретку/выделение в contenteditable с клампингом по длине текста. */
+export function setEditableCaret(root: HTMLElement, start: number, end: number): void {
+  const len = extractPlainText(root).length;
+  const s = Math.max(0, Math.min(start, len));
+  const e = Math.max(s, Math.min(end, len));
+  const sel = window.getSelection();
+  if (!sel) return;
+  const range = document.createRange();
+  const a = locateCaret(root, s);
+  const b = locateCaret(root, e);
+  try {
+    range.setStart(a.node, a.offset);
+    range.setEnd(b.node, b.offset);
+  } catch {
+    return;
+  }
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+/** Восстановить каретку/выделение в input/textarea с клампингом по длине значения. */
+export function clampInputSelection(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  start: number,
+  end: number,
+): void {
+  const len = input.value.length;
+  const s = Math.max(0, Math.min(start, len));
+  const e = Math.max(s, Math.min(end, len));
+  try {
+    input.setSelectionRange(s, e);
+  } catch {
+    // ignore
   }
 }

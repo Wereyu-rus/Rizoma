@@ -115,11 +115,9 @@ export class PanelsView {
       const b = el<HTMLButtonElement>("button", "", String(t));
       if (Math.abs(t - thickness) < 0.3) b.classList.add("active");
       b.addEventListener("click", () => {
-        if (!edge.style) edge.style = {};
-        edge.style.thickness = t;
+        store.setEdgeStyle(edge, { thickness: t });
         const els = this.ctx.canvas.edgeEls.get(edge);
         if (els) applyEdgeStyle(els.vis, edge.style);
-        store.scheduleSave();
         this.showEdgePopup(edge, clientX, clientY);
       });
       tr.appendChild(b);
@@ -139,11 +137,9 @@ export class PanelsView {
       b.innerHTML = stylePreviewSvg(s.k);
       if (dash === s.k) b.classList.add("active");
       b.addEventListener("click", () => {
-        if (!edge.style) edge.style = {};
-        edge.style.dash = s.k;
+        store.setEdgeStyle(edge, { dash: s.k });
         const els = this.ctx.canvas.edgeEls.get(edge);
         if (els) applyEdgeStyle(els.vis, edge.style);
-        store.scheduleSave();
         this.showEdgePopup(edge, clientX, clientY);
       });
       sr.appendChild(b);
@@ -281,8 +277,7 @@ export class PanelsView {
         const n = store.currentGraph().nodes[store.selected];
         if (!n) return;
         const k = b.dataset.icon ?? "";
-        n.icon = n.icon === k ? null : k;
-        store.scheduleSave();
+        store.setNodeIcon(store.selected, n.icon === k ? null : k);
         this.rerenderKeepSelection();
         $("iconPicker").classList.remove("visible");
       });

@@ -35,6 +35,8 @@ export const ru = {
 
   // ===== Верхняя панель и статические элементы =====
   "toolbar.menu": "Меню",
+  "toolbar.undo": "Отменить",
+  "toolbar.redo": "Повторить",
   "toolbar.snippets": "Вставить шаблон",
   "toolbar.returnPage": "Вернуться к тексту",
   "toolbar.pinned": "Закреплённые метки раздела",

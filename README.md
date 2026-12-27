@@ -1,4 +1,4 @@
-# Rizoma 1.1.0
+# Rizoma 1.1.1
 
 [English](#english) | [Русский](#русский)
 
@@ -9,6 +9,12 @@
 **Rizoma** is an offline-first application for plot blueprints, a personal knowledge base and notes. It is a graph of blocks with arbitrary nesting, links, term marks, an archive and a full-screen note editor. All data is stored locally on your device.
 
 **Stack:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). The UI is built with Vanilla TS/CSS and no UI frameworks.
+
+### What's new in 1.1.1
+
+- **Undo / Redo:** toolbar buttons `↶`/`↷` and `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`, `Ctrl+Y` for text, geometry, blocks, edges, sections, archive and term marks (40-step history).
+- **UX polish:** card resize is clamped to safe minimums with contained text and non-overlapping controls, the block menu order is fixed, and the application icon is refreshed.
+- **Reliability:** 2000-node stress tests, import ID collision protection, and jsdom interactive UI tests.
 
 ### What's new in 1.1.0
 
@@ -172,6 +178,12 @@ The contents of the `src/pro/` directory are a proprietary extension of the auth
 **Rizoma** — offline-first приложение для сюжетного блупринта, базы знаний и личных заметок. Это граф блоков с вложенностью любого уровня, связями, метками-терминами, архивом и полноэкранным редактором заметок. Все данные хранятся локально.
 
 **Стек:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). Интерфейс — Vanilla TS/CSS, без фреймворков.
+
+### Что нового в 1.1.1
+
+- **Undo / Redo:** кнопки `↶`/`↷` на панели и `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`, `Ctrl+Y` для текста, геометрии, блоков, рёбер, разделов, архива и меток (история до 40 шагов).
+- **UX-полировка:** ресайз карточек зажат безопасным минимумом, текст не вылезает, кнопки не накладываются; исправлен порядок пунктов меню блока; обновлена иконка приложения.
+- **Надёжность:** стресс-тесты на 2000 узлов, защита от коллизий ID при импорте и интерактивные UI-тесты на jsdom.
 
 ### Что нового в 1.1.0
 

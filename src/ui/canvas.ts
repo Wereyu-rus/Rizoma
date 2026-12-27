@@ -2,6 +2,7 @@ import { t } from "../i18n";
 import {
   BOOK_STATUSES,
   DASH_STYLES,
+  NODE_W,
   PAGE_NODE_H,
   PAGE_NODE_W,
   resolveIcon,
@@ -18,7 +19,25 @@ import type { WriterPresetId } from "../domain/templates";
 import type { Edge, Graph, Node } from "../domain/types";
 import type { UiContext } from "./context";
 import { $, el, escapeHtml, svgEl, toast } from "./dom";
+import {
+  NODE_MIN_WIDTH,
+  clampNodeSize,
+  minNodeHeight,
+  textAreaHeightForNode,
+} from "./nodeLayout";
 import { getPageTitleText } from "./richtext";
+
+function isCoarsePointer(pointerType?: string): boolean {
+  if (pointerType === "touch") return true;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    try {
+      return window.matchMedia("(pointer: coarse)").matches;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
 
 /**
  * Рендер графа: DOM-узлы (.node), SVG-рёбра, перетаскивание, ресайз, линковка,
@@ -48,6 +67,7 @@ export class CanvasView {
 
   render(): void {
     const store = this.ctx.store;
+    store.flushHistory();
     this.worldEl.innerHTML = "";
     while (this.ctx.viewport.gEdges.firstChild) {
       this.ctx.viewport.gEdges.removeChild(this.ctx.viewport.gEdges.firstChild);
@@ -177,8 +197,9 @@ export class CanvasView {
     elNode.style.left = n.x + "px";
     elNode.style.top = n.y + "px";
     if (n.type !== "page") {
-      if (n.w) elNode.style.width = n.w + "px";
-      if (n.customSize && n.h) elNode.style.height = n.h + "px";
+      const size = clampNodeSize(n.w, n.customSize ? n.h : undefined, isCoarsePointer());
+      if (n.w) elNode.style.width = size.w + "px";
+      if (n.customSize) elNode.style.height = size.h + "px";
     }
     if (n.color) elNode.dataset.color = n.color;
     if (store.selectedNodes.has(n.id)) elNode.classList.add("multi-sel");
@@ -211,9 +232,10 @@ export class CanvasView {
       if (n.type === "page") this.updatePagePreview(n, elNode);
       else this.sizeNode(n, elNode, ta);
       this.updateNodeStats(n, elNode);
-      store.recordEdit(n);
+      store.recordEdit(n, "text");
       if (store.selected === n.id) this.ctx.panels.updateToolsBar();
     });
+    ta.addEventListener("focusout", () => store.flushHistory());
     ta.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
       this.selectNode(n.id);
@@ -310,9 +332,14 @@ export class CanvasView {
   }
 
   private sizeNode(n: Node, elNode: HTMLElement, ta: HTMLTextAreaElement): void {
+    const touch = isCoarsePointer();
     if (n.customSize) {
-      const availH = Math.max(36, (n.h || 56) - 22);
-      ta.style.height = availH + "px";
+      const size = clampNodeSize(n.w ?? NODE_W, n.h, touch);
+      n.w = size.w;
+      n.h = size.h;
+      elNode.style.width = size.w + "px";
+      elNode.style.height = size.h + "px";
+      ta.style.height = textAreaHeightForNode(size.h, touch) + "px";
       ta.style.overflowY = "auto";
     } else {
       ta.style.height = "auto";
@@ -403,6 +430,8 @@ export class CanvasView {
     if (!this.canStartGesture(e)) return;
     e.preventDefault();
     e.stopPropagation();
+    const store = this.ctx.store;
+    store.flushHistory();
     this.selectNode(n.id);
     const grip = e.currentTarget as HTMLElement;
     try {
@@ -411,11 +440,15 @@ export class CanvasView {
       // ignore
     }
     const s = { x: e.clientX, y: e.clientY, nx: n.x, ny: n.y };
-    const store = this.ctx.store;
+    let changed = false;
     const move = (ev: PointerEvent): void => {
       if (ev.pointerId !== e.pointerId) return;
-      n.x = s.nx + (ev.clientX - s.x) / store.view.z;
-      n.y = s.ny + (ev.clientY - s.y) / store.view.z;
+      const nx = s.nx + (ev.clientX - s.x) / store.view.z;
+      const ny = s.ny + (ev.clientY - s.y) / store.view.z;
+      if (nx === n.x && ny === n.y) return;
+      changed = true;
+      n.x = nx;
+      n.y = ny;
       elNode.style.left = n.x + "px";
       elNode.style.top = n.y + "px";
       this.updateEdges();
@@ -424,6 +457,7 @@ export class CanvasView {
       grip.removeEventListener("pointermove", move);
       grip.removeEventListener("pointerup", up);
       grip.removeEventListener("pointercancel", up);
+      if (changed) store.recordHistory();
       store.scheduleSave();
       this.endGesture(e.pointerId);
     };
@@ -442,6 +476,8 @@ export class CanvasView {
     if (!this.canStartGesture(e)) return;
     e.preventDefault();
     e.stopPropagation();
+    const store = this.ctx.store;
+    store.flushHistory();
     this.selectNode(n.id);
     const handle = e.currentTarget as HTMLElement;
     try {
@@ -453,19 +489,22 @@ export class CanvasView {
     const startY = e.clientY;
     const startW = n.w || elNode.offsetWidth;
     const startH = n.h || elNode.offsetHeight;
-    const store = this.ctx.store;
+    const touch = isCoarsePointer(e.pointerType);
+    const minH = minNodeHeight(touch);
+    let changed = false;
     const move = (ev: PointerEvent): void => {
       if (ev.pointerId !== e.pointerId) return;
       const dx = (ev.clientX - startX) / store.view.z;
       const dy = (ev.clientY - startY) / store.view.z;
-      const newW = Math.max(150, startW + dx);
-      const newH = Math.max(56, startH + dy);
+      const newW = Math.max(NODE_MIN_WIDTH, startW + dx);
+      const newH = Math.max(minH, startH + dy);
+      if (newW !== n.w || newH !== n.h || !n.customSize) changed = true;
       n.w = newW;
       n.h = newH;
       n.customSize = true;
       elNode.style.width = newW + "px";
       elNode.style.height = newH + "px";
-      ta.style.height = Math.max(36, newH - 22) + "px";
+      ta.style.height = textAreaHeightForNode(newH, touch) + "px";
       ta.style.overflowY = "auto";
       this.updateEdges();
     };
@@ -473,6 +512,7 @@ export class CanvasView {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", up);
       handle.removeEventListener("pointercancel", up);
+      if (changed) store.recordHistory();
       store.scheduleSave();
       this.endGesture(e.pointerId);
     };
@@ -491,6 +531,7 @@ export class CanvasView {
     e.preventDefault();
     e.stopPropagation();
     const store = this.ctx.store;
+    store.flushHistory();
     const tmp = svgEl("path", { class: "edge tmp" });
     this.ctx.viewport.gEdges.appendChild(tmp);
     const start = getPortPoint(from, "right");
@@ -554,6 +595,7 @@ export class CanvasView {
     const store = this.ctx.store;
     e.preventDefault();
     e.stopPropagation();
+    store.flushHistory();
     const modifier = e.shiftKey || e.ctrlKey || e.metaKey;
     if (!store.isSelectMode && modifier) {
       const prev = store.selected;
@@ -603,7 +645,10 @@ export class CanvasView {
       elNode.removeEventListener("pointermove", move);
       elNode.removeEventListener("pointerup", up);
       elNode.removeEventListener("pointercancel", cancel);
-      if (moved) store.scheduleSave();
+      if (moved) {
+        store.recordHistory();
+        store.scheduleSave();
+      }
       this.endGesture(e.pointerId);
     };
     const up = (ev: PointerEvent): void => {

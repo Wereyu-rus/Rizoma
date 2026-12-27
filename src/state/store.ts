@@ -28,7 +28,10 @@ import {
   buildWriterPresetBook,
 } from "../domain/templates";
 import type { SnippetId, StartTemplateId, WriterPresetId } from "../domain/templates";
-import { applyTermMark as applyTermMarkDomain } from "../domain/termMarks";
+import {
+  applyTermMark as applyTermMarkDomain,
+  removeTermMark as removeTermMarkDomain,
+} from "../domain/termMarks";
 import type {
   Book,
   BookStatus,
@@ -37,12 +40,16 @@ import type {
   Library,
   Node,
   NodeColor,
+  PageAlign,
+  PageTheme,
   SearchQuery,
   SearchResult,
   ViewState,
 } from "../domain/types";
 import type { Point } from "../domain/graph";
 import type { IStorageAdapter } from "../storage/IStorageAdapter";
+import { HistoryStack } from "./history";
+import type { HistorySnapshot } from "./history";
 
 /** Совпадение эмодзи внутри вложенных подграфов (для пилюли «⬇ Внутри: N»). */
 export interface EmojiMatch {
@@ -76,6 +83,7 @@ export class Store {
   private saveSeq = 0;
   private editVersion = 0;
   private hasUnsavedChanges = false;
+  private readonly history: HistoryStack;
 
   library: Library = createEmptyLibrary();
   path: string[] = [];
@@ -89,6 +97,24 @@ export class Store {
 
   /** Колбэк ошибки сохранения: UI показывает заметный тост/баннер. */
   onSaveError: ((message: string) => void) | null = null;
+  /** Колбэк изменения доступности Undo/Redo. */
+  onHistoryChange: (() => void) | null = null;
+
+  constructor() {
+    this.history = new HistoryStack(
+      () => this.takeSnapshot(),
+      () => this.onHistoryChange?.(),
+    );
+  }
+
+  private takeSnapshot(): string {
+    const snapshot: HistorySnapshot = {
+      books: this.library.books,
+      archive: this.library.archive,
+    };
+    // Камера (Graph.view) в историю не входит.
+    return JSON.stringify(snapshot, (key, value) => (key === "view" ? undefined : value));
+  }
 
   async init(adapter: IStorageAdapter): Promise<void> {
     this.adapter = adapter;
@@ -98,6 +124,7 @@ export class Store {
     this.path = sanitizePath(this.currentBook(), this.library.currentPath);
     this.view = viewOrDefault(this.currentGraph().view);
     this.loadClipboard();
+    this.resetHistory();
   }
 
   /** Перечитать библиотеку с диска после внешнего изменения (восстановление бэкапа, импорт .riz). */
@@ -113,6 +140,7 @@ export class Store {
     this.isSelectMode = false;
     this.activeEmojiFilter = null;
     this.hasUnsavedChanges = false;
+    this.resetHistory();
   }
 
   private ensureCurrentBook(): void {
@@ -155,6 +183,7 @@ export class Store {
     this.library.currentBookId = bookId;
     this.path = [];
     this.view = viewOrDefault(book.root.view);
+    this.scheduleSave();
   }
 
   // ===== Узлы =====
@@ -163,7 +192,9 @@ export class Store {
     const book = this.currentBook();
     if (!book) throw new Error(t("store.noBook"));
     const g = this.currentGraph();
+    this.flushHistory();
     const node = createNodeInGraph(g, book, x, y, type);
+    this.recordHistory();
     this.scheduleSave();
     return node;
   }
@@ -173,6 +204,7 @@ export class Store {
     if (!book) throw new Error(t("store.noBook"));
     const g = this.currentGraph();
     const pos = findFreePosition(g, 0, 0, NODE_W, NODE_H);
+    this.flushHistory();
     const node: Node = {
       id: genId(),
       num: getNextNum(book),
@@ -183,6 +215,7 @@ export class Store {
       h: NODE_H,
     };
     g.nodes[node.id] = node;
+    this.recordHistory();
     this.scheduleSave();
     return node;
   }
@@ -196,6 +229,7 @@ export class Store {
     const g = this.currentGraph();
     const unique = new Set(ids);
     let removed = 0;
+    this.flushHistory();
     for (const id of unique) {
       this.selectedNodes.delete(id);
       if (!g.nodes[id]) continue;
@@ -212,6 +246,7 @@ export class Store {
       this.selectedEdge = null;
     }
     renumberAll(this.library);
+    this.recordHistory();
     this.scheduleSave();
     return removed;
   }
@@ -230,6 +265,7 @@ export class Store {
   togglePageType(id: string): boolean {
     const n = this.currentGraph().nodes[id];
     if (!n) return false;
+    this.flushHistory();
     if (n.type === "page") {
       delete n.type;
       n.w = NODE_W;
@@ -241,6 +277,7 @@ export class Store {
       n.h = PAGE_NODE_H;
       n.customSize = false;
     }
+    this.recordHistory();
     this.scheduleSave();
     return n.type === "page";
   }
@@ -248,14 +285,18 @@ export class Store {
   setNodeColor(id: string, color: NodeColor | null): void {
     const n = this.currentGraph().nodes[id];
     if (!n) return;
+    this.flushHistory();
     n.color = color;
+    this.recordHistory();
     this.scheduleSave();
   }
 
   setNodeIcon(id: string, icon: string | null): void {
     const n = this.currentGraph().nodes[id];
     if (!n) return;
+    this.flushHistory();
     n.icon = icon;
+    this.recordHistory();
     this.scheduleSave();
   }
 
@@ -267,15 +308,27 @@ export class Store {
     for (const e of g.edges) {
       if (e.from === from && e.to === to) return null;
     }
+    this.flushHistory();
     const edge: Edge = { from, to };
     g.edges.push(edge);
+    this.recordHistory();
     this.scheduleSave();
     return edge;
   }
 
   deleteEdge(edge: Edge): void {
     const g = this.currentGraph();
+    this.flushHistory();
     g.edges = g.edges.filter((e) => e !== edge);
+    this.recordHistory();
+    this.scheduleSave();
+  }
+
+  setEdgeStyle(edge: Edge, patch: { thickness?: number; dash?: string }): void {
+    if (!edge) return;
+    this.flushHistory();
+    edge.style = { ...(edge.style || {}), ...patch };
+    this.recordHistory();
     this.scheduleSave();
   }
 
@@ -311,7 +364,11 @@ export class Store {
     const clip = this.clipboard;
     if (!clip || !clip.nodes) return [];
     const g = this.currentGraph();
-    return this.insertGraph(g, clip, centerX, centerY, 0, 0);
+    this.flushHistory();
+    const nodes = this.insertGraph(g, clip, centerX, centerY, 0, 0);
+    this.recordHistory();
+    this.scheduleSave();
+    return nodes;
   }
 
   // ===== Архив =====
@@ -339,6 +396,7 @@ export class Store {
         : [];
     const ids = rawIds.filter((id) => !!g.nodes[id]);
     if (ids.length === 0) return "";
+    this.flushHistory();
     const frag = cloneGraphFragment(g, ids, () => this.nextNum());
     const firstN = g.nodes[ids[0]];
     const untitled = t("store.untitledBlock");
@@ -361,6 +419,7 @@ export class Store {
     if (this.selected !== null && ids.indexOf(this.selected) !== -1) this.selected = null;
     this.isSelectMode = false;
     renumberAll(this.library);
+    this.recordHistory();
     this.scheduleSave();
     return title || untitled;
   }
@@ -370,20 +429,25 @@ export class Store {
     if (idx === -1) return;
     const archItem = this.library.archive[idx];
     const g = this.currentGraph();
+    this.flushHistory();
     this.insertGraph(g, archItem.fragment, centerX, centerY, -100, -50);
     this.library.archive.splice(idx, 1);
     renumberAll(this.library);
+    this.recordHistory();
     this.scheduleSave();
   }
 
   deleteArchiveItem(archId: string): void {
+    this.flushHistory();
     this.library.archive = this.library.archive.filter((x) => x.id !== archId);
+    this.recordHistory();
     this.scheduleSave();
   }
 
   // ===== Разделы =====
 
   createBook(): Book {
+    this.flushHistory();
     this.saveView();
     const id = genBookId();
     const book: Book = {
@@ -398,30 +462,35 @@ export class Store {
     this.library.currentBookId = id;
     this.path = [];
     this.view = { x: 120, y: 120, z: 1 };
+    this.recordHistory();
     this.scheduleSave();
     return book;
   }
 
   /** Создать новый раздел из писательского пресета и переключиться на него. */
   createBookFromPreset(presetId: WriterPresetId, name?: string): Book {
+    this.flushHistory();
     this.saveView();
     const book = buildWriterPresetBook(presetId, name);
     this.library.books[book.id] = book;
     this.library.currentBookId = book.id;
     this.path = [];
     this.view = viewOrDefault(book.root.view);
+    this.recordHistory();
     this.scheduleSave();
     return book;
   }
 
   /** Создать новый раздел из стартового шаблона, не заменяя текущую библиотеку. */
   createBookFromTemplate(templateId: StartTemplateId): Book {
+    this.flushHistory();
     this.saveView();
     const book = buildStartTemplate(templateId);
     this.library.books[book.id] = book;
     this.library.currentBookId = book.id;
     this.path = [];
     this.view = viewOrDefault(book.root.view);
+    this.recordHistory();
     this.scheduleSave();
     return book;
   }
@@ -429,12 +498,15 @@ export class Store {
   renameBook(bookId: string, name: string): void {
     const book = this.library.books[bookId];
     if (!book) return;
+    this.flushHistory();
     book.name = name;
+    this.recordHistory();
     this.scheduleSave();
   }
 
   deleteBook(bookId: string): void {
     if (Object.keys(this.library.books).length <= 1) return;
+    this.flushHistory();
     delete this.library.books[bookId];
     if (this.library.currentBookId === bookId) {
       this.library.currentBookId = Object.keys(this.library.books)[0];
@@ -442,13 +514,16 @@ export class Store {
       const book = this.currentBook();
       this.view = viewOrDefault(book ? book.root.view : undefined);
     }
+    this.recordHistory();
     this.scheduleSave();
   }
 
   setBookStatus(bookId: string, status: BookStatus): void {
     const book = this.library.books[bookId];
     if (!book) return;
+    this.flushHistory();
     book.status = status;
+    this.recordHistory();
     this.scheduleSave();
   }
 
@@ -485,6 +560,7 @@ export class Store {
     this.selectedNodes.clear();
     this.isSelectMode = false;
     this.view = viewOrDefault(book.root.view);
+    this.resetHistory();
     this.scheduleSave();
     return book;
   }
@@ -507,6 +583,7 @@ export class Store {
     const rootNodes = Object.values(built.nodes);
     if (rootNodes.length === 0) return;
 
+    this.flushHistory();
     const gap = 40;
     const existing = Object.values(g.nodes);
     if (existing.length > 0) {
@@ -559,6 +636,7 @@ export class Store {
     for (const n of rootNodes) g.nodes[n.id] = n;
     for (const e of built.edges) g.edges.push(e);
     renumberBook(book);
+    this.recordHistory();
     this.scheduleSave();
   }
 
@@ -579,10 +657,12 @@ export class Store {
     if (!emoji) return;
     const book = this.currentBook();
     if (!book) return;
+    this.flushHistory();
     if (!Array.isArray(book.pinnedEmojis)) book.pinnedEmojis = [];
     const idx = book.pinnedEmojis.indexOf(emoji);
     if (idx === -1) book.pinnedEmojis.push(emoji);
     else book.pinnedEmojis.splice(idx, 1);
+    this.recordHistory();
     this.scheduleSave();
   }
 
@@ -634,17 +714,113 @@ export class Store {
     targetNodeId: string,
     existingIdx?: number | null,
   ): void {
+    this.flushHistory();
     applyTermMarkDomain(node, term, targetBookId, targetPath, targetNodeId, existingIdx ?? null);
+    this.recordHistory();
+    this.scheduleSave();
+  }
+
+  removeTermMark(node: Node, idx: number): void {
+    if (!node || !node.termMarks || !node.termMarks[idx]) return;
+    this.flushHistory();
+    removeTermMarkDomain(node, idx);
+    this.recordHistory();
+    this.scheduleSave();
+  }
+
+  // ===== Оформление заметки =====
+
+  setPageFontSize(node: Node, size: number): void {
+    if (!node || node.pageFontSize === size) return;
+    this.flushHistory();
+    node.pageFontSize = size;
+    this.recordHistory();
+    this.scheduleSave();
+  }
+
+  setPageTheme(node: Node, theme: PageTheme): void {
+    if (!node || node.pageTheme === theme) return;
+    this.flushHistory();
+    node.pageTheme = theme;
+    this.recordHistory();
+    this.scheduleSave();
+  }
+
+  setPageAlign(node: Node, align: PageAlign): void {
+    if (!node || node.pageAlign === align) return;
+    this.flushHistory();
+    node.pageAlign = align;
+    this.recordHistory();
     this.scheduleSave();
   }
 
   // ===== История =====
 
-  recordEdit(node: Node): void {
+  canUndo(): boolean {
+    return this.history.canUndo();
+  }
+
+  canRedo(): boolean {
+    return this.history.canRedo();
+  }
+
+  undo(): boolean {
+    const raw = this.history.undo();
+    if (raw === null) return false;
+    return this.restoreSnapshot(raw);
+  }
+
+  redo(): boolean {
+    const raw = this.history.redo();
+    if (raw === null) return false;
+    return this.restoreSnapshot(raw);
+  }
+
+  flushHistory(): void {
+    this.history.flush();
+  }
+
+  resetHistory(): void {
+    this.history.reset();
+  }
+
+  /** Зафиксировать текущее состояние в истории (например, после жеста drag/resize). */
+  recordHistory(coalesceKey?: string): void {
+    this.history.record(coalesceKey);
+  }
+
+  recordEdit(node: Node, field: "text" | "pageTitle" = "text"): void {
     const book = this.currentBook();
     if (!book) return;
     recordEditHistory(this.library, book, this.path, node);
+    const key = book.id + ":" + this.path.join("/") + ":" + node.id + ":" + field;
+    this.history.record(key);
     this.scheduleSave();
+  }
+
+  private restoreSnapshot(raw: string): boolean {
+    let snapshot: HistorySnapshot;
+    try {
+      snapshot = JSON.parse(raw) as HistorySnapshot;
+    } catch {
+      return false;
+    }
+    if (!snapshot || typeof snapshot !== "object" || !snapshot.books) return false;
+    this.library.books = snapshot.books;
+    this.library.archive = Array.isArray(snapshot.archive) ? snapshot.archive : [];
+    this.ensureCurrentBook();
+    const book = this.currentBook();
+    this.path = sanitizePath(book, this.path);
+    this.selected = null;
+    this.selectedEdge = null;
+    this.selectedNodes.clear();
+    this.isSelectMode = false;
+    if (book) {
+      const g = this.currentGraph();
+      g.view = { x: this.view.x, y: this.view.y, z: this.view.z };
+    }
+    this.scheduleSave();
+    return true;
   }
 
   // ===== Сохранение =====
@@ -788,7 +964,6 @@ export class Store {
       }
     }
     renumberBook(this.currentBook());
-    this.scheduleSave();
     return newNodes;
   }
 
