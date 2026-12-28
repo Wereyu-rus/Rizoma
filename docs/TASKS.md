@@ -254,6 +254,25 @@
   - Закрытие: `src-tauri/src/lib.rs` (`finish_close` с `skip_backup` для обучения) и `src/ui/app.ts` (пропуск `flushVault` и бэкапа в песочнице).
   - Тесты: `tests/{edge-color,user-templates,tutorial-sandbox,tutorial-flow}.test.ts`, обновлён `tests/onboarding.test.ts`.
 
+### Task 15: Три Pro-функции (Справочник мира, Поиск и замена, Варианты сцены) и подшаг обучения 7.1
+- **Статус:** Done
+- **Цель:** Добавить в Pro справочник терминов с упоминаниями, поиск и замену по книге с предпросмотром и одним Undo, именованные варианты блока/ветки, а также исправить шаг 7 обучения (обычный блок → 📄 → заметка) и блокировку кнопок на шаге 6.
+- **Шаги:**
+  1. Общая основа: `Node.sceneVersions`, `Store.applyBatch` и `versionCache` вне истории, `cloneGraphFragment(..., keepVersions)`, нормализация `libraryNormalize.ts`, переназначение id снимков/меток в `bookIO.ts`, `textMatch.ts`, `toolModal.ts` с двойным гейтом `isProActive()`.
+  2. `wiki.ts` / `wikiPanel.ts`: `termKey`, `collectWiki`, `filterWiki`, `createTermCard` (перепривязка меток одним Undo), панель с фильтром, вкладками, цитатами и переходом к блоку.
+  3. `findReplace.ts` / `findReplacePanel.ts`: предпросмотр по вложенным блокам, исключения, `pageTitle`, `updateTerms`, один Undo/Redo, закрытие окна после замены.
+  4. `sceneVersions.ts` / `scenePanel.ts`: снимки `node`/`branch` без `sceneVersions` и `view`, лимит 20, сохранение id/координат/рёбер, новый id при конфликте, возврат вариантов из кэша после Undo/архива.
+  5. Обучение: фаза `convert-page` (подшаг 7.1), `pageReady`, подсветка `#btnPageToggle`, `tour-lock-tools` и перехват кликов на шаге 6, ключи ru/en.
+  6. Интеграция: сетка Pro 3×3 (`panel.ts`), меню/шторка/карточка (`index.ts`), сравнение в обучении, ключи `src/pro/i18n.ts`, стили `src/pro/pro.css`.
+  7. Тесты: `tests/{pro-text-match,pro-wiki,pro-find-replace,pro-scene-versions,pro-tools-ui}.test.ts`, обновлены `tests/{import-ids,pro-features,tutorial-layout,tutorial-quest}.test.ts`, Rust-тест round-trip `sceneVersions` в `db.rs`.
+- **Критерии:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` — зелёные; ru/en; ядро не импортирует `src/pro`; старый JSON без поля не меняется; варианты переживают перезапуск, Undo и архив.
+- **Результат:**
+  - Домен/состояние: `src/domain/{types,graph}.ts`, `src/state/{events,store}.ts`, `src/storage/{libraryNormalize,bookIO}.ts`, `src-tauri/src/db.rs` (`mod tests`).
+  - Pro: `src/pro/{textMatch,wiki,wikiPanel,findReplace,findReplacePanel,sceneVersions,scenePanel,toolModal,panel,index,i18n}.ts`, `src/pro/pro.css`.
+  - Обучение/UI: `src/ui/{tutorialScene,onboarding,canvas}.ts`, `src/ui/styles/tutorial.css`, `src/i18n/{ru,en}.ts`.
+  - Тесты: `tests/{pro-text-match,pro-wiki,pro-find-replace,pro-scene-versions,pro-tools-ui}.test.ts`, обновлены `tests/{import-ids,pro-features,tutorial-layout,tutorial-quest}.test.ts`.
+  - Документация: `docs/DATA_SCHEMA.md`, ADR-0014 в `docs/DECISIONS.md`, эта задача в `docs/TASKS.md`.
+
 ---
 
 ## Ближайшие фиксы / UX-полировка
@@ -278,3 +297,8 @@
   - Заменить фиксированную сцену с подсказками на 8-шаговый интерактивный квест с реальными действиями (создание и ввод блока, вложенность, возврат по крошкам, связь, цвет, шаблоны, термины `°`) и финальным сравнением «Бесплатно / Pro».
   - Добавить шину событий приложения, перерасчёт геометрии карточки и камеры, адаптивные вырезки, автопереходы и возможность пропустить шаг или завершить обучение на любом шаге.
   - **Результат:** `src/state/events.ts` (`Emitter`, `AppEvent`), `src/ui/tutorialLayout.ts`, `src/ui/tutorialScene.ts`, `src/ui/onboarding.ts`, `src/ui/styles/tutorial.css`, `src/main.ts`, события в `src/state/store.ts` и `src/ui/{canvas,panels,page,modals,viewport}.ts`, ключи в `src/i18n/{ru,en}.ts`; тесты `tests/tutorial-layout.test.ts`, `tests/tutorial-quest.test.ts` и обновлённые тесты обучения.
+- [ ] **Естественные голоса TTS на ПК и качественный голос на телефоне:**
+  - Добавить выбор из нескольких более естественных (менее роботизированных) голосов озвучки (TTS) на ПК.
+  - Обеспечить минимум 1 рабочий качественный голос озвучки на телефоне.
+- [ ] **Новые темы оформления (+4):**
+  - Добавить 4 новые темы оформления, включая неоновую тему с геометрическими фигурами.

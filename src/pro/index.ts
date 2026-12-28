@@ -13,8 +13,11 @@ import type { Appearance } from "./appearance";
 import { tPro } from "./i18n";
 import { openAppearancePanel, openExportPanel, openStatsPanel, openTtsPanel } from "./panel";
 import type { ExportPanelDeps, ProPanelDeps } from "./panel";
+import { openFindReplacePanel } from "./findReplacePanel";
 import { productionRewardedAds } from "./rewarded";
+import { openScenePanel } from "./scenePanel";
 import { isTtsAvailable } from "./tts";
+import { openWikiPanel } from "./wikiPanel";
 
 export async function installPro(app: App): Promise<void> {
   const access = createProAccess(productionRewardedAds);
@@ -85,6 +88,9 @@ export async function installPro(app: App): Promise<void> {
     openExport: () => openExportPanel(toolDeps),
     openStats: () => openStatsPanel(toolDeps),
     openTts: () => openTtsPanel(toolDeps),
+    openWiki: () => openWikiPanel(toolDeps),
+    openReplace: () => openFindReplacePanel(toolDeps),
+    openVersions: () => openScenePanel(toolDeps),
   };
 
   const toolDeps: ExportPanelDeps = {
@@ -102,6 +108,7 @@ export async function installPro(app: App): Promise<void> {
     icon: "📚",
     label: () => tPro("menu.export"),
     open: () => openExportPanel(toolDeps),
+    inMenu: false,
   });
   menuExtensions.push({
     icon: "📊",
@@ -117,5 +124,27 @@ export async function installPro(app: App): Promise<void> {
     inMenu: false,
     inPage: true,
     inCard: isTtsAvailable(),
+  });
+  menuExtensions.push({
+    icon: "📖",
+    label: () => tPro("menu.wiki"),
+    open: () => openWikiPanel(toolDeps),
+    inMenu: false,
+    inPage: true,
+  });
+  menuExtensions.push({
+    icon: "🔁",
+    label: () => tPro("menu.replace"),
+    open: () => openFindReplacePanel(toolDeps),
+    inMenu: false,
+    inPage: true,
+  });
+  menuExtensions.push({
+    icon: "🎬",
+    label: () => tPro("menu.versions"),
+    open: () => openScenePanel(toolDeps),
+    inMenu: false,
+    inPage: true,
+    inCard: true,
   });
 }

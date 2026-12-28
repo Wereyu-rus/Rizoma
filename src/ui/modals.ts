@@ -164,6 +164,7 @@ export class ModalsView {
 
   openMenu(): void {
     const store = this.ctx.store;
+    const menuExts = menuExtensionsFor("menu");
     let html =
       '<div class="modal-header"><h2>' +
       escapeHtml(t("menu.appTitle")) +
@@ -198,13 +199,18 @@ export class ModalsView {
         escapeHtml(t("menu.continue", { title })) +
         '</span><span class="mi-arrow">›</span></div>';
     }
-    html +=
+    html += '<hr class="menu-sep menu-sep-strong">';
+
+    const groups: string[] = [];
+    groups.push(
       '<div class="menu-item" data-act="snippets"><span class="mi-icon">🪄</span><span class="mi-label">' +
-      escapeHtml(t("menu.snippets")) +
-      '</span><span class="mi-arrow">›</span></div>' +
-      '<div class="menu-item" data-act="archive"><span class="mi-icon">📦</span><span class="mi-label">' +
-      escapeHtml(t("menu.archive")) +
-      '</span><span class="mi-arrow">›</span></div>' +
+        escapeHtml(t("menu.snippets")) +
+        '</span><span class="mi-arrow">›</span></div>' +
+        '<div class="menu-item" data-act="archive"><span class="mi-icon">📦</span><span class="mi-label">' +
+        escapeHtml(t("menu.archive")) +
+        '</span><span class="mi-arrow">›</span></div>',
+    );
+    let sectionGroup =
       '<div class="menu-item" data-act="import"><span class="mi-icon">📥</span><span class="mi-label">' +
       escapeHtml(t("menu.import")) +
       '</span><span class="mi-arrow">›</span></div>' +
@@ -212,36 +218,41 @@ export class ModalsView {
       escapeHtml(t("menu.export")) +
       '</span><span class="mi-arrow">›</span></div>';
     if (vault.isDesktopVault()) {
-      html +=
+      sectionGroup +=
         '<div class="menu-item" data-act="vault"><span class="mi-icon">💾</span><span class="mi-label">' +
         escapeHtml(t("menu.vault")) +
         '</span><span class="mi-arrow">›</span></div>';
     }
-    html +=
-      '<div class="menu-item" data-act="help"><span class="mi-icon">❓</span><span class="mi-label">' +
-      escapeHtml(t("menu.help")) +
-      '</span><span class="mi-arrow">›</span></div>' +
-      '<div class="menu-item" data-act="restart-tour"><span class="mi-icon">🎓</span><span class="mi-label">' +
-      escapeHtml(t("menu.restartTour")) +
-      '</span><span class="mi-arrow">›</span></div>';
-    const menuExts = menuExtensionsFor("menu");
-    for (let i = 0; i < menuExts.length; i++) {
-      const ext = menuExts[i];
-      html +=
-        '<div class="menu-item" data-ext-idx="' +
-        i +
-        '"><span class="mi-icon">' +
-        escapeHtml(ext.icon) +
-        '</span><span class="mi-label">' +
-        escapeHtml(ext.label()) +
-        '</span><span class="mi-arrow">›</span></div>';
+    groups.push(sectionGroup);
+    if (menuExts.length > 0) {
+      let extGroup = "";
+      for (let i = 0; i < menuExts.length; i++) {
+        const ext = menuExts[i];
+        extGroup +=
+          '<div class="menu-item" data-ext-idx="' +
+          i +
+          '"><span class="mi-icon">' +
+          escapeHtml(ext.icon) +
+          '</span><span class="mi-label">' +
+          escapeHtml(ext.label()) +
+          '</span><span class="mi-arrow">›</span></div>';
+      }
+      groups.push(extGroup);
     }
-    html +=
-      '<div class="menu-lang"><span class="mi-icon">🌐</span><span class="mi-label">' +
-      escapeHtml(t("menu.language")) +
-      "</span>" +
-      langSwitchHtml(false) +
-      "</div>";
+    groups.push(
+      '<div class="menu-item" data-act="help"><span class="mi-icon">❓</span><span class="mi-label">' +
+        escapeHtml(t("menu.help")) +
+        '</span><span class="mi-arrow">›</span></div>' +
+        '<div class="menu-item" data-act="restart-tour"><span class="mi-icon">🎓</span><span class="mi-label">' +
+        escapeHtml(t("menu.restartTour")) +
+        '</span><span class="mi-arrow">›</span></div>' +
+        '<div class="menu-lang"><span class="mi-icon">🌐</span><span class="mi-label">' +
+        escapeHtml(t("menu.language")) +
+        "</span>" +
+        langSwitchHtml(false) +
+        "</div>",
+    );
+    html += groups.join('<hr class="menu-sep">');
     this.openModal(html);
     this.refreshHandler = () => this.openMenu();
     this.modalContent.onclick = (e) => {

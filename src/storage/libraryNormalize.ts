@@ -3,7 +3,7 @@ import { BOOK_STATUSES, NODE_H, NODE_W, PAGE_NODE_H, PAGE_NODE_W } from "../doma
 import { newGraph } from "../domain/graph";
 import { genBookId } from "../domain/ids";
 import { renumberBook } from "../domain/renumbering";
-import type { Book, Graph, Library, Node } from "../domain/types";
+import type { Book, Graph, Library, Node, SceneVersion, SceneVersionScope } from "../domain/types";
 
 interface RawLibrary extends Library {
   pinnedEmojis?: string[];
@@ -29,6 +29,54 @@ function ensureNodeShape(node: Node): Node {
   return node;
 }
 
+function normalizeSceneVersions(node: Node): void {
+  const raw = node.sceneVersions as unknown;
+  if (!Array.isArray(raw)) {
+    delete node.sceneVersions;
+    return;
+  }
+  const out: SceneVersion[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const version = item as Record<string, unknown>;
+    if (typeof version.id !== "string" || typeof version.name !== "string") continue;
+    if (
+      !version.snapshot ||
+      typeof version.snapshot !== "object" ||
+      Array.isArray(version.snapshot)
+    ) {
+      continue;
+    }
+    const snapshot = version.snapshot as Node;
+    ensureNodeShape(snapshot);
+    snapshot.id = node.id;
+    delete snapshot.sceneVersions;
+    const scope: SceneVersionScope = version.scope === "branch" ? "branch" : "node";
+    version.scope = scope;
+    if (scope === "node") {
+      delete snapshot.child;
+    } else if (snapshot.child !== undefined && snapshot.child !== null) {
+      if (typeof snapshot.child === "object" && !Array.isArray(snapshot.child)) {
+        normalizeGraph(snapshot.child);
+      } else {
+        delete snapshot.child;
+      }
+    }
+    if (typeof version.createdAt !== "number" || !Number.isFinite(version.createdAt)) {
+      version.createdAt = 0;
+    }
+    if (typeof version.words !== "number" || !Number.isFinite(version.words)) {
+      version.words = 0;
+    }
+    if (typeof version.nodes !== "number" || !Number.isFinite(version.nodes)) {
+      version.nodes = 0;
+    }
+    if (typeof version.preview !== "string") version.preview = "";
+    out.push(version as unknown as SceneVersion);
+  }
+  node.sceneVersions = out;
+}
+
 function normalizeGraph(g: Graph): void {
   ensureGraph(g);
   for (const id of Object.keys(g.nodes)) {
@@ -39,6 +87,7 @@ function normalizeGraph(g: Graph): void {
     }
     ensureNodeShape(node);
     if (typeof node.id !== "string" || !node.id) node.id = id;
+    if (node.sceneVersions !== undefined) normalizeSceneVersions(node);
     if (node.child) normalizeGraph(node.child);
   }
   g.edges = g.edges.filter(

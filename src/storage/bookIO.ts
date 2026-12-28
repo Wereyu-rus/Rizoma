@@ -157,6 +157,80 @@ function regenerateGraph(
   graph.edges = edges;
 }
 
+function remapSnapshotGraph(
+  graph: Record<string, unknown>,
+  nodeMap: Map<string, string>,
+  used: Set<string>,
+): void {
+  const nodes = asObject(graph.nodes);
+  if (!nodes) return;
+  const entries: Array<{ oldId: string; node: Record<string, unknown> }> = [];
+  for (const oldId of Object.keys(nodes)) {
+    const node = asObject(nodes[oldId]);
+    if (node) entries.push({ oldId, node });
+    delete nodes[oldId];
+  }
+  for (const { oldId, node } of entries) {
+    let newId = nodeMap.get(oldId);
+    if (!newId) {
+      newId = freshNodeId(used);
+      nodeMap.set(oldId, newId);
+    }
+    node.id = newId;
+    nodes[newId] = node;
+    if (node.child !== undefined && node.child !== null) {
+      const child = asObject(node.child);
+      if (child) remapSnapshotGraph(child, nodeMap, used);
+      else delete node.child;
+    }
+  }
+  if (Array.isArray(graph.edges)) {
+    for (const rawEdge of graph.edges) {
+      const edge = asObject(rawEdge);
+      if (!edge) continue;
+      if (typeof edge.from === "string") {
+        const mapped = nodeMap.get(edge.from);
+        if (mapped) edge.from = mapped;
+      }
+      if (typeof edge.to === "string") {
+        const mapped = nodeMap.get(edge.to);
+        if (mapped) edge.to = mapped;
+      }
+    }
+  }
+}
+
+function remapSceneVersions(
+  graph: unknown,
+  nodeMap: Map<string, string>,
+  used: Set<string>,
+): void {
+  const g = asObject(graph);
+  if (!g) return;
+  const nodes = asObject(g.nodes);
+  if (!nodes) return;
+  for (const rawNode of Object.values(nodes)) {
+    const node = asObject(rawNode);
+    if (!node) continue;
+    if (Array.isArray(node.sceneVersions)) {
+      for (const rawVersion of node.sceneVersions) {
+        const version = asObject(rawVersion);
+        if (!version) continue;
+        const snapshot = asObject(version.snapshot);
+        if (!snapshot) continue;
+        if (typeof node.id === "string") snapshot.id = node.id;
+        if (snapshot.child !== undefined && snapshot.child !== null) {
+          const child = asObject(snapshot.child);
+          if (child) remapSnapshotGraph(child, nodeMap, used);
+        }
+      }
+    }
+    if (node.child !== undefined && node.child !== null) {
+      remapSceneVersions(node.child, nodeMap, used);
+    }
+  }
+}
+
 function remapGraphMarks(value: unknown, visit: (mark: Record<string, unknown>) => void): void {
   const graph = asObject(value);
   if (!graph) return;
@@ -173,6 +247,14 @@ function remapGraphMarks(value: unknown, visit: (mark: Record<string, unknown>) 
     }
     if (node.child !== undefined && node.child !== null) {
       remapGraphMarks(node.child, visit);
+    }
+    if (Array.isArray(node.sceneVersions)) {
+      for (const rawVersion of node.sceneVersions) {
+        const version = asObject(rawVersion);
+        if (!version) continue;
+        const snapshot = asObject(version.snapshot);
+        if (snapshot) remapGraphMarks({ nodes: { s: snapshot } }, visit);
+      }
     }
   }
 }
@@ -210,6 +292,7 @@ function regenerateIds(
     const nodeMap = new Map<string, string>();
     nodeMaps.set(entry, nodeMap);
     regenerateGraph(entry.book.root, usedNodeIds, nodeMap);
+    remapSceneVersions(entry.book.root, nodeMap, usedNodeIds);
   }
 
   const single = entries.length === 1 && entries[0].oldBookId === null ? entries[0] : null;

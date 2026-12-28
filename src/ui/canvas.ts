@@ -683,6 +683,7 @@ export class CanvasView {
     } else {
       this.ctx.panels.hideBlockTools();
     }
+    store.events.emit({ type: "nodeSelectionChanged", nodeId: id });
   }
 
   deselectEdge(): void {

@@ -109,6 +109,54 @@ function makeLibrary(): Library {
                   targetNodeId: "nExternal",
                 },
               ],
+              sceneVersions: [
+                {
+                  id: "vOld1",
+                  name: "Вариант",
+                  createdAt: 123,
+                  scope: "branch",
+                  words: 2,
+                  nodes: 2,
+                  preview: "Старый текст",
+                  snapshot: {
+                    id: "nPage",
+                    num: 2,
+                    text: "Старый текст",
+                    x: 0,
+                    y: 0,
+                    w: 252,
+                    h: 84,
+                    termMarks: [
+                      {
+                        term: "герой",
+                        targetBookId: "bOrig",
+                        targetPath: [],
+                        targetNodeId: "nConflict",
+                      },
+                      {
+                        term: "вложенный",
+                        targetBookId: "bOrig",
+                        targetPath: ["nPage"],
+                        targetNodeId: "nChild",
+                      },
+                    ],
+                    child: {
+                      nodes: {
+                        nChild: {
+                          id: "nChild",
+                          num: 3,
+                          text: "Вложенный в снимке",
+                          x: 0,
+                          y: 0,
+                          w: 240,
+                          h: 56,
+                        },
+                      },
+                      edges: [],
+                    },
+                  },
+                },
+              ],
               child: {
                 nodes: {
                   nChild: {
@@ -292,6 +340,27 @@ describe.each(kinds)("импорт переназначает ID (%s)", (kind) =
       });
       const resolved = nodes.find((item) => item.key === internal?.targetNodeId);
       expect(resolved?.node.text).toBe("Конфликт");
+
+      const version = page.node.sceneVersions?.[0];
+      expect(version).toBeTruthy();
+      expect(version?.snapshot.id).toBe(page.key);
+      expect(version?.snapshot.child).toBeTruthy();
+      const snapshotChild = version?.snapshot.child?.nodes[child.key];
+      expect(snapshotChild?.id).toBe(child.key);
+      expect(Object.keys(version?.snapshot.child?.nodes ?? {})).toEqual([child.key]);
+      const snapshotMarks = version?.snapshot.termMarks ?? [];
+      expect(snapshotMarks.find((m) => m.term === "герой")).toEqual({
+        term: "герой",
+        targetBookId: copy.id,
+        targetPath: [],
+        targetNodeId: conflict.key,
+      });
+      expect(snapshotMarks.find((m) => m.term === "вложенный")).toEqual({
+        term: "вложенный",
+        targetBookId: copy.id,
+        targetPath: [page.key],
+        targetNodeId: child.key,
+      });
     }
 
     await expect(adapter.saveLibrary(await adapter.loadLibrary())).resolves.toBeUndefined();

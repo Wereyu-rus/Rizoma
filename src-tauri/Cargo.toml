@@ -1,6 +1,6 @@
 [package]
 name = "rizoma"
-version = "1.2.0"
+version = "1.2.1"
 description = "Rizoma 2.0 — сюжетный блупринт и база знаний (offline-first)"
 authors = ["Rizoma"]
 edition = "2021"

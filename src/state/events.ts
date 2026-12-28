@@ -12,6 +12,8 @@ export type AppEvent =
   | { type: "templateInserted" }
   | { type: "archived"; count: number }
   | { type: "termMarked"; nodeId: string; term: string }
+  | { type: "nodeTypeChanged"; nodeId: string; isPage: boolean }
+  | { type: "nodeSelectionChanged"; nodeId: string | null }
   | { type: "historyRestored" }
   // события UI
   | { type: "viewChanged" }

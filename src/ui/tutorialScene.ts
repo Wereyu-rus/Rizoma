@@ -1,5 +1,11 @@
 import type { AppEvent } from "../state/events";
 
+/** Элементы, недоступные на шаге выделения. */
+export const SELECTION_LOCKED_IDS = [
+  "btnMenu", "btnUndo", "btnRedo", "crumbs", "btnReturnPage", "btnPinned",
+  "btnSearch", "btnPaste", "fab", "btnMultiCopy", "btnMultiDelete",
+] as const;
+
 export const TUTORIAL_STEP_IDS = [
   "welcome",
   "create",
@@ -23,6 +29,7 @@ export type TutorialPhase =
   | "select-mode"
   | "select-nodes"
   | "save-template"
+  | "convert-page"
   | "open-page"
   | "select-word"
   | "link-word"
@@ -42,6 +49,7 @@ export interface QuestSnapshot {
   edgeExists: boolean;
   selectMode: boolean;
   selectedCount: number;
+  pageReady: boolean;
   pageOpen: boolean;
   termSelected: boolean;
   modalOpen: boolean;
@@ -66,7 +74,7 @@ export function phaseFor(step: TutorialStepId, s: QuestSnapshot): TutorialPhase 
       if (s.selectedCount === 0) return "select-nodes";
       return "save-template";
     case "terms":
-      if (!s.pageOpen) return "open-page";
+      if (!s.pageOpen) return s.pageReady ? "open-page" : "convert-page";
       if (s.modalOpen) return "pick-target";
       if (s.termSelected) return "link-word";
       return "select-word";

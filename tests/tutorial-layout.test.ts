@@ -23,6 +23,7 @@ const snap = (over: Partial<QuestSnapshot> = {}): QuestSnapshot => ({
   edgeExists: false,
   selectMode: false,
   selectedCount: 0,
+  pageReady: true,
   pageOpen: false,
   termSelected: false,
   modalOpen: false,
@@ -233,7 +234,8 @@ describe("tutorialScene: phaseFor", () => {
     expect(phaseFor("templates", snap({ selectMode: true, selectedCount: 2 }))).toBe("save-template");
   });
 
-  it("terms: open-page → pick-target → link-word → select-word", () => {
+  it("terms: convert-page → open-page → pick-target → link-word → select-word", () => {
+    expect(phaseFor("terms", snap({ pageReady: false }))).toBe("convert-page");
     expect(phaseFor("terms", snap({ pageOpen: false, modalOpen: true }))).toBe("open-page");
     expect(phaseFor("terms", snap({ pageOpen: true, modalOpen: true }))).toBe("pick-target");
     expect(

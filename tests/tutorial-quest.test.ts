@@ -440,6 +440,9 @@ describe("Интерактивное обучение: квест из 8 шаг�
     expect(stepText()).toContain("Шаг 6 из 8");
     await advance(1000);
     expect(stepText()).toContain("Шаг 7 из 8");
+    expect(tooltip().textContent).toContain("Превратите блок в заметку");
+    (document.getElementById("btnPageToggle") as HTMLElement).click();
+    await settle();
     expect(tooltip().textContent).toContain("Откройте заметку");
 
     const pageEl = nodeEls().find((el) => el.classList.contains("type-page")) as HTMLElement;
@@ -455,6 +458,14 @@ describe("Интерактивное обучение: квест из 8 шаг�
     (document.getElementById("pageLinkSelectionBtn") as HTMLElement).click();
     await settle();
     expect(document.getElementById("modalOverlay")!.classList.contains("visible")).toBe(true);
+    expect(document.body.classList.contains("tour-modal")).toBe(true);
+    const tutorialCss = readFileSync(
+      join(process.cwd(), "src", "ui", "styles", "tutorial.css"),
+      "utf8",
+    );
+    expect(tutorialCss).toMatch(
+      /body\.tour-modal\s+#tutorialBanner\s*\{[^}]*display\s*:\s*none/,
+    );
     expect(tooltip().textContent).toContain("Выберите, куда ведёт термин");
     (document.getElementById("btnCreateTargetBlock") as HTMLElement).click();
     await settle();
@@ -464,6 +475,10 @@ describe("Интерактивное обучение: квест из 8 шаг�
     expect(stepText()).toContain("Шаг 8 из 8");
     expect(tooltip().querySelector(".tour-compare section.free")).toBeTruthy();
     expect(tooltip().querySelector(".tour-compare section.pro")).toBeTruthy();
+    expect(
+      tooltip().querySelectorAll(".tour-compare section.free li"),
+    ).toHaveLength(9);
+    expect(tooltip().querySelector(".tour-head [data-lang-switch]")).toBeNull();
     expect(tooltip().textContent).toContain("Начать работу");
 
     (control("finish") as HTMLElement).click();
@@ -513,6 +528,36 @@ describe("Интерактивное обучение: квест из 8 шаг�
     expect(tooltip().textContent).toContain("Начать работу");
   });
 
+  it("шаг 8: 9 пунктов «Бесплатно навсегда», новые тексты и один переключатель языка", async () => {
+    await reachStep(7);
+    expect(stepText()).toContain("Шаг 8 из 8");
+    const freeItems = Array.from(
+      tooltip().querySelectorAll(".tour-compare section.free li"),
+    );
+    expect(freeItems).toHaveLength(9);
+    expect(freeItems.map((li) => li.textContent)).toEqual([
+      t("tour.free.graphs"),
+      t("tour.free.edges"),
+      t("tour.free.editor"),
+      t("tour.free.templates"),
+      t("tour.free.search"),
+      t("tour.free.history"),
+      t("tour.free.local"),
+      t("tour.free.json"),
+      t("tour.free.backups"),
+    ]);
+    expect(tooltip().textContent).toContain("Полноэкранный редактор");
+    expect(tooltip().textContent).toContain("Мгновенный поиск");
+    expect(tooltip().querySelector(".tour-head [data-lang-switch]")).toBeNull();
+    const switchers = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        "#tourTooltip [data-lang-switch], #tutorialBanner.visible [data-lang-switch]",
+      ),
+    );
+    expect(switchers).toHaveLength(1);
+    expect(switchers[0].closest("#tutorialBanner")).toBeTruthy();
+  });
+
   it("«Завершить обучение» на каждом шаге не сохраняет песочницу", async () => {
     for (let index = 0; index < 8; index++) {
       await reachStep(index);
@@ -539,6 +584,8 @@ describe("Интерактивное обучение: квест из 8 шаг�
 
   it("«Завершить обучение» при открытых редакторе и модалке безопасно закрывает их", async () => {
     await reachStep(6);
+    (document.getElementById("btnPageToggle") as HTMLElement).click();
+    await settle();
     const pageEl = nodeEls().find((el) => el.classList.contains("type-page")) as HTMLElement;
     (pageEl.querySelector(".page-preview") as HTMLElement).click();
     await settle();
@@ -660,8 +707,95 @@ describe("Интерактивное обучение: квест из 8 шаг�
     (tooltip().querySelector('[data-lang="en"]') as HTMLElement).click();
     await settle();
     expect(stepText()).toContain("Step 7 of 8");
-    expect(tooltip().textContent).toContain("Open the note");
+    expect(tooltip().textContent).toContain("Turn the block into a note");
     expect(rootNodes()).toHaveLength(step7Blocks);
+  });
+
+  it("шаг 7: обычный блок и 📄 превращают его в заметку, индикатор показывает 7.1", async () => {
+    await reachStep(6);
+    const blockId = app.store.selected;
+    expect(blockId).toBeTruthy();
+    const block = app.store.currentGraph().nodes[blockId as string];
+    expect(block).toBeTruthy();
+    expect(block.type).not.toBe("page");
+    expect(document.getElementById("blockTools")!.classList.contains("visible")).toBe(true);
+    expect(stepText()).toContain("7.1");
+
+    (document.getElementById("btnPageToggle") as HTMLElement).click();
+    await settle();
+    const converted = app.store.currentGraph().nodes[blockId as string];
+    expect(converted.type).toBe("page");
+    expect(stepText()).not.toContain("7.1");
+    expect(tooltip().textContent).toContain("Откройте заметку");
+  });
+
+  it("Undo после 📄 возвращает фазу 7.1 и текст блока с «Герой»", async () => {
+    await reachStep(6);
+    const blockId = app.store.selected as string;
+    (document.getElementById("btnPageToggle") as HTMLElement).click();
+    await settle();
+    expect(app.store.currentGraph().nodes[blockId].type).toBe("page");
+
+    (document.getElementById("btnUndo") as HTMLButtonElement).click();
+    await settle();
+    const restored = app.store.currentGraph().nodes[blockId];
+    expect(restored).toBeTruthy();
+    expect(restored.type).not.toBe("page");
+    expect(restored.text).toContain("Герой");
+    expect(tooltip().textContent).toContain("Превратите блок в заметку");
+    expect(stepText()).toContain("7.1");
+  });
+
+  it("двойное нажатие 📄 возвращает фазу 7.1 с тем же id блока", async () => {
+    await reachStep(6);
+    const blockId = app.store.selected as string;
+    const btn = document.getElementById("btnPageToggle") as HTMLElement;
+    btn.click();
+    await settle();
+    expect(app.store.currentGraph().nodes[blockId].type).toBe("page");
+    btn.click();
+    await settle();
+    const block = app.store.currentGraph().nodes[blockId];
+    expect(block).toBeTruthy();
+    expect(block.type).not.toBe("page");
+    expect(app.store.selected).toBe(blockId);
+    expect(tooltip().textContent).toContain("Превратите блок в заметку");
+    expect(stepText()).toContain("7.1");
+  });
+
+  it("шаг 6 блокирует посторонние кнопки, но пропускает режим выделения", async () => {
+    await reachStep(5);
+    expect(document.body.classList.contains("tour-lock-tools")).toBe(true);
+    (document.getElementById("btnSearch") as HTMLElement).click();
+    await settle();
+    expect(document.getElementById("modalOverlay")!.classList.contains("visible")).toBe(false);
+    (document.getElementById("btnMenu") as HTMLElement).click();
+    await settle();
+    expect(document.getElementById("modalOverlay")!.classList.contains("visible")).toBe(false);
+    (document.getElementById("btnSelectMode") as HTMLElement).click();
+    await settle();
+    expect(app.store.isSelectMode).toBe(true);
+  });
+
+  it("после шага 6 замок снимается и кнопки снова работают", async () => {
+    await reachStep(6);
+    expect(document.body.classList.contains("tour-lock-tools")).toBe(false);
+    (document.getElementById("btnSearch") as HTMLElement).click();
+    await settle();
+    expect(document.getElementById("modalOverlay")!.classList.contains("visible")).toBe(true);
+    app.modals.closeModal();
+    await flush();
+
+    await reachStep(5);
+    expect(document.body.classList.contains("tour-lock-tools")).toBe(true);
+    (control("finish") as HTMLElement).click();
+    await settle();
+    expect(document.body.classList.contains("tour-lock-tools")).toBe(false);
+    app.modals.closeModal();
+    await flush();
+    (document.getElementById("btnSearch") as HTMLElement).click();
+    await settle();
+    expect(document.getElementById("modalOverlay")!.classList.contains("visible")).toBe(true);
   });
 
   it("после завершения события шины не трогают обучение, повторный запуск работает", async () => {

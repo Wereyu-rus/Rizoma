@@ -25,6 +25,16 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.2.1",
+          "buildVersion": "1.2.1",
+          "marketingVersion": "1.2.1",
+          "date": "2026-12-28",
+          "localizedDescription": "Версия 1.2.1: 8-шаговый интерактивный квест обучения, структурированное меню с «Разделами» наверху и три новых инструмента Pro: Справочник мира, Поиск и замена, Варианты сцены.",
+          "downloadURL": "https://github.com/Wereyu-rus/Rizoma/releases/download/v1.2.1/Rizoma-ios-unsigned.ipa",
+          "size": 4331311,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "1.2.0",
           "buildVersion": "1.2.0",
           "marketingVersion": "1.2.0",
@@ -51,7 +61,7 @@
           "date": "2026-12-26",
           "localizedDescription": "Версия 1.0.2: поддержка русского и английского языков с автоопределением, пошаговое обучение для смартфонов и стартовый гид для ПК, двухуровневые шаблоны и заготовки, улучшенный поиск по номеру #N и тексту на больших базах (1 500+ узлов).",
           "downloadURL": "https://github.com/Wereyu-rus/Rizoma/releases/download/v1.0.2/Rizoma-ios-unsigned.ipa",
-          "size": 4333959,
+          "size": 4331311,
           "minOSVersion": "15.0"
         }
       ],

@@ -73,6 +73,24 @@ const FEATURES: Array<{ key: string; icon: string; title: ProTranslationKey; sub
     title: "feat.tts.title",
     sub: "feat.tts.sub",
   },
+  {
+    key: "wiki",
+    icon: featureSvg('<path d="M4 5h7a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H4z"/><path d="M20 5h-6a3 3 0 0 0-3 3v11a2 2 0 0 1 2-2h7z"/><path d="M7 9h4"/><path d="M13 9h4"/>'),
+    title: "feat.wiki.title",
+    sub: "feat.wiki.sub",
+  },
+  {
+    key: "replace",
+    icon: featureSvg('<path d="M4 7h10"/><path d="M11 4l3 3-3 3"/><path d="M20 17H10"/><path d="M13 14l-3 3 3 3"/>'),
+    title: "feat.replace.title",
+    sub: "feat.replace.sub",
+  },
+  {
+    key: "versions",
+    icon: featureSvg('<path d="M12 4l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16l8 4 8-4"/>'),
+    title: "feat.versions.title",
+    sub: "feat.versions.sub",
+  },
 ];
 
 /** Чистая функция: сетка возможностей Pro с inline SVG и пометкой недоступного TTS. */
@@ -116,6 +134,9 @@ export interface ProPanelDeps {
   openExport(): void;
   openStats(): void;
   openTts(): void;
+  openWiki(): void;
+  openReplace(): void;
+  openVersions(): void;
 }
 
 function formatExpiry(ms: number): string {
@@ -232,6 +253,15 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
       ">" +
       escapeHtml(tPro("tools.tts")) +
       "</button>" +
+      '<button type="button" class="tool pro-tool-btn" data-act="open-wiki">' +
+      escapeHtml(tPro("tools.wiki")) +
+      "</button>" +
+      '<button type="button" class="tool pro-tool-btn" data-act="open-replace">' +
+      escapeHtml(tPro("tools.replace")) +
+      "</button>" +
+      '<button type="button" class="tool pro-tool-btn" data-act="open-versions">' +
+      escapeHtml(tPro("tools.versions")) +
+      "</button>" +
       "</div>" +
       (ttsAvailable
         ? ""
@@ -262,6 +292,7 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
       '<div class="modal-header"><h2>' +
       escapeHtml(tPro("panel.title")) +
       '</h2><button class="modal-close" data-act="close">×</button></div>' +
+      buildToolsHtml() +
       '<div class="pro-section" id="proSettingsAnchor">' +
       '<div class="pro-label">' +
       escapeHtml(tPro("panel.theme")) +
@@ -305,7 +336,6 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
       buildFeatureGridHtml(isTtsAvailable()) +
       buildStatusHtml() +
       "</div>" +
-      buildToolsHtml() +
       '<div class="pro-footer"><button type="button" class="tool" data-act="close">' +
       escapeHtml(tPro("panel.close")) +
       "</button></div>"
@@ -441,6 +471,21 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
           deps.openTts();
           return;
         }
+        if (key === "wiki") {
+          app.modals.closeModal();
+          deps.openWiki();
+          return;
+        }
+        if (key === "replace") {
+          app.modals.closeModal();
+          deps.openReplace();
+          return;
+        }
+        if (key === "versions") {
+          app.modals.closeModal();
+          deps.openVersions();
+          return;
+        }
       }
       if (target.closest('[data-act="open-export"]')) {
         app.modals.closeModal();
@@ -456,6 +501,21 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
         if (!isTtsAvailable()) return;
         app.modals.closeModal();
         deps.openTts();
+        return;
+      }
+      if (target.closest('[data-act="open-wiki"]')) {
+        app.modals.closeModal();
+        deps.openWiki();
+        return;
+      }
+      if (target.closest('[data-act="open-replace"]')) {
+        app.modals.closeModal();
+        deps.openReplace();
+        return;
+      }
+      if (target.closest('[data-act="open-versions"]')) {
+        app.modals.closeModal();
+        deps.openVersions();
         return;
       }
       if (target.closest('[data-act="activate"]')) {

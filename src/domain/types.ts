@@ -24,6 +24,21 @@ export interface TermMark {
   targetNodeId: string;
 }
 
+export type SceneVersionScope = "node" | "branch";
+
+/** Именованный снимок блока. Массив версий иммутабелен: заменять, не мутировать. */
+export interface SceneVersion {
+  id: string;
+  name: string;
+  createdAt: number;
+  scope: SceneVersionScope;
+  words: number;
+  nodes: number;
+  preview: string;
+  /** Без sceneVersions и view на любом уровне; для scope "node" — без child. */
+  snapshot: Node;
+}
+
 /** Узел/блок полотна (может содержать вложенный подграф child). */
 export interface Node {
   id: string;
@@ -43,6 +58,7 @@ export interface Node {
   pageFontSize?: number | null;
   pageAlign?: PageAlign | null;
   termMarks?: TermMark[] | null;
+  sceneVersions?: SceneVersion[] | null;
 }
 
 /** Стиль ребра (толщина, вид штриховки и цвет — ключ NODE_COLORS). */

@@ -197,7 +197,12 @@ export function computeEdgePath(a: Node, b: Node): string {
 
 // ===== Клонирование фрагментов =====
 
-export function cloneGraphFragment(g: Graph, ids: string[], genNum: () => number): Graph {
+export function cloneGraphFragment(
+  g: Graph,
+  ids: string[],
+  genNum: () => number,
+  keepVersions = false,
+): Graph {
   const newG: Graph = { nodes: {}, edges: [] };
   const idMap: Record<string, string> = {};
   for (const oldId of ids) {
@@ -223,7 +228,12 @@ export function cloneGraphFragment(g: Graph, ids: string[], genNum: () => number
       pageAlign: n.pageAlign || null,
       termMarks: n.termMarks ? JSON.parse(JSON.stringify(n.termMarks)) : null,
     };
-    if (n.child) copy.child = cloneGraphFragment(n.child, Object.keys(n.child.nodes), genNum);
+    if (keepVersions && n.sceneVersions?.length) {
+      copy.sceneVersions = JSON.parse(JSON.stringify(n.sceneVersions));
+    }
+    if (n.child) {
+      copy.child = cloneGraphFragment(n.child, Object.keys(n.child.nodes), genNum, keepVersions);
+    }
     newG.nodes[nid] = copy;
   }
   for (const e of g.edges) {

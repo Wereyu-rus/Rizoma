@@ -177,3 +177,19 @@ ORDER BY bm25(nodes_fts);
 ```sql
 SELECT * FROM nodes WHERE book_id = :book_id AND num = 42;
 ```
+
+---
+
+## 4. Поля только в `library_json` (без проекции)
+
+Некоторые расширения домена хранятся только в авторитетном JSON-документе `app_state.library_json` (в браузере — `localStorage` под `plot_blueprint_v194`) и **не входят** в реляционную проекцию `nodes`/`term_marks`/`edges` и полнотекстовый индекс `nodes_fts`:
+
+- **`Node.sceneVersions?: SceneVersion[] | null`** — именованные снимки блока/ветки для Pro-функции «Варианты сцены»:
+  - `id` — `'v'` + 8 символов, `name` — до 80 знаков, `createdAt` — мс эпохи;
+  - `scope: "node" | "branch"`, `words`, `nodes`, `preview`;
+  - `snapshot: Node` — клон узла без `sceneVersions` и `view` на любом уровне; для `scope: "node"` без `child`, для `scope: "branch"` — с нормализованным `child`;
+  - массив иммутабелен (заменяется новым массивом), лимит — 20 вариантов на узел;
+  - версия библиотеки остаётся `194`, поле необязательное: старые книги без него не меняются при нормализации.
+- При загрузке `normalizeLibrary` (`src/storage/libraryNormalize.ts`) отбрасывает битые элементы `sceneVersions` (не-объекты, без строковых `id`/`name`, без объекта `snapshot`), чинит `snapshot.id = node.id` и числовые/строковые поля метаданных.
+- При экспорте/импорте книги `bookIO` переназначает id узлов и **внутри снимков** (`snapshot.id`, `snapshot.child.nodes`, рёбра и `termMarks`), чтобы восстановление варианта после импорта ссылалось на новые id.
+- Проекция SQLite (`books`, `nodes`, `edges`, `term_marks`) и FTS5 (`nodes_fts`) `sceneVersions` не видят: текст из снимков не попадает в поиск, а удаление/замена в основном дереве не трогает варианты. Rust-тест `scene_versions_survive_json_and_do_not_pollute_projection` подтверждает round-trip поля в `library_json` и отсутствие записи в `nodes`/FTS.

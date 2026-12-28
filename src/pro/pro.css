@@ -500,6 +500,26 @@
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+/* ===== Инструменты Pro: списки, поиск, варианты ===== */
+.pro-tool-wide { max-width: 640px; }
+.pro-lock { text-align: center; padding: 18px 12px; border: 1px dashed var(--border-strong); border-radius: 12px; }
+.pro-lock-icon { font-size: 28px; line-height: 1; margin-bottom: 8px; }
+.pro-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.pro-row { background: var(--bg); border: 1px solid var(--border-strong); border-radius: 10px; padding: 10px; min-width: 0; }
+.pro-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pro-row-title { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.pro-row-meta { font-size: 11px; color: var(--text-muted); }
+.pro-quote { margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: var(--text-soft); overflow-wrap: anywhere; }
+.pro-row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pro-row-actions .tool, .pro-row-head .tool { height: auto; min-height: 36px; font-size: 13px; padding: 6px 12px; }
+.pro-opt { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; }
+.wiki-term { width: 100%; background: none; border: 0; padding: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.wiki-status.orphan { color: var(--danger-text); }
+.wiki-status.linked { color: var(--text-accent); }
+@media (pointer: coarse) {
+  .pro-row-actions .tool, .pro-row-head .tool, .pro-opt { min-height: 44px; }
+}
+
 /* ===== Печать книги ===== */
 #printRoot {
   display: none;

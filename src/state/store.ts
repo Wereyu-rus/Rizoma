@@ -15,6 +15,7 @@ import {
   newGraph,
   resolveGraphByPath,
   sanitizePath,
+  traverseGraph,
   viewOrDefault,
 } from "../domain/graph";
 import { recordEdit as recordEditHistory } from "../domain/history";
@@ -43,6 +44,7 @@ import type {
   NodeColor,
   PageAlign,
   PageTheme,
+  SceneVersion,
   SearchQuery,
   SearchResult,
   UserTemplate,
@@ -95,6 +97,7 @@ export class Store {
     view: ViewState;
     clipboard: Graph | null;
   } | null = null;
+  private readonly versionCache = new Map<string, SceneVersion[]>();
   private readonly history: HistoryStack;
 
   library: Library = createEmptyLibrary();
@@ -124,8 +127,22 @@ export class Store {
       books: this.library.books,
       archive: this.library.archive,
     };
-    // Камера (Graph.view) в историю не входит.
-    return JSON.stringify(snapshot, (key, value) => (key === "view" ? undefined : value));
+    const cache = this.versionCache;
+    return JSON.stringify(snapshot, function (this: unknown, key: string, value: unknown) {
+      if (key === "view") return undefined;
+      if (key === "sceneVersions") {
+        const id = (this as { id?: unknown }).id;
+        if (typeof id === "string" && Array.isArray(value)) {
+          cache.set(id, value as SceneVersion[]);
+        }
+        return undefined;
+      }
+      return value;
+    });
+  }
+
+  sceneVersionsOf(nodeId: string): SceneVersion[] {
+    return this.versionCache.get(nodeId) ?? [];
   }
 
   async init(adapter: IStorageAdapter): Promise<void> {
@@ -303,6 +320,7 @@ export class Store {
     }
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "nodeTypeChanged", nodeId: id, isPage: n.type === "page" });
     return n.type === "page";
   }
 
@@ -581,7 +599,7 @@ export class Store {
     const ids = rawIds.filter((id) => !!g.nodes[id]);
     if (ids.length === 0) return "";
     this.flushHistory();
-    const frag = cloneGraphFragment(g, ids, () => this.nextNum());
+    const frag = cloneGraphFragment(g, ids, () => this.nextNum(), true);
     const firstN = g.nodes[ids[0]];
     const untitled = t("store.untitledBlock");
     const title = (firstN.pageTitle || firstN.text || untitled).trim().split("\n")[0].slice(0, 30);
@@ -943,6 +961,17 @@ export class Store {
 
   // ===== История =====
 
+  /** Выполнить изменение одним шагом истории. mutate возвращает false, если менять нечего. */
+  applyBatch(mutate: () => boolean): boolean {
+    if (!this.currentBook()) return false;
+    this.flushHistory();
+    this.recordHistory();
+    if (!mutate()) return false;
+    this.recordHistory();
+    this.scheduleSave();
+    return true;
+  }
+
   canUndo(): boolean {
     return this.history.canUndo();
   }
@@ -968,6 +997,7 @@ export class Store {
   }
 
   resetHistory(): void {
+    this.versionCache.clear();
     this.history.reset();
   }
 
@@ -1001,6 +1031,19 @@ export class Store {
     if (!snapshot || typeof snapshot !== "object" || !snapshot.books) return false;
     this.library.books = snapshot.books;
     this.library.archive = Array.isArray(snapshot.archive) ? snapshot.archive : [];
+    const restoreVersions = (g: Graph | null | undefined): void => {
+      if (!g || !g.nodes) return;
+      traverseGraph(g, (node) => {
+        const cached = this.versionCache.get(node.id);
+        if (cached && cached.length) node.sceneVersions = cached;
+      });
+    };
+    for (const id of Object.keys(this.library.books)) {
+      restoreVersions(this.library.books[id]?.root);
+    }
+    for (const item of this.library.archive) {
+      restoreVersions(item?.fragment);
+    }
     this.ensureCurrentBook();
     const book = this.currentBook();
     this.path = sanitizePath(book, this.path);
@@ -1146,8 +1189,16 @@ export class Store {
         pageAlign: oldN.pageAlign || null,
         termMarks: oldN.termMarks ? JSON.parse(JSON.stringify(oldN.termMarks)) : null,
       };
+      if (oldN.sceneVersions?.length) {
+        newNode.sceneVersions = JSON.parse(JSON.stringify(oldN.sceneVersions));
+      }
       if (oldN.child) {
-        newNode.child = cloneGraphFragment(oldN.child, Object.keys(oldN.child.nodes), () => this.nextNum());
+        newNode.child = cloneGraphFragment(
+          oldN.child,
+          Object.keys(oldN.child.nodes),
+          () => this.nextNum(),
+          true,
+        );
       }
       g.nodes[newId] = newNode;
       newNodes.push(newNode);

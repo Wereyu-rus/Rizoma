@@ -1036,6 +1036,62 @@ mod tests {
         }
     }
 
+    #[test]
+    fn scene_versions_survive_json_and_do_not_pollute_projection() {
+        let mut lib = sample_library();
+        let versions = json!([
+            {
+                "id": "v1",
+                "name": "Вариант",
+                "createdAt": 1,
+                "scope": "branch",
+                "words": 1,
+                "nodes": 1,
+                "preview": "уникальныйвариант",
+                "snapshot": {
+                    "id": "n1",
+                    "num": 1,
+                    "text": "конфликт в сюжете",
+                    "x": 0.0,
+                    "y": 0.0,
+                    "w": 240.0,
+                    "h": 56.0,
+                    "child": {
+                        "nodes": {
+                            "nested": {
+                                "id": "nested",
+                                "num": 1,
+                                "text": "уникальныйвариант",
+                                "x": 0.0,
+                                "y": 0.0,
+                                "w": 240.0,
+                                "h": 56.0
+                            }
+                        },
+                        "edges": []
+                    }
+                }
+            }
+        ]);
+        lib["books"]["b1"]["root"]["nodes"]["n1"]["sceneVersions"] = versions.clone();
+        let mut conn = mem_conn();
+        write_library(&mut conn, &lib).unwrap();
+        let stored: String = conn
+            .query_row(
+                "SELECT value FROM app_state WHERE key = 'library_json'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let parsed: Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(
+            parsed["books"]["b1"]["root"]["nodes"]["n1"]["sceneVersions"],
+            versions
+        );
+        assert_eq!(count(&conn, "nodes"), 1);
+        assert!(run_search(&conn, "уникальныйвариант").unwrap().is_empty());
+    }
+
     fn count(conn: &Connection, table: &str) -> i64 {
         conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
             .unwrap()

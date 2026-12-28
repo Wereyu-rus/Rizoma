@@ -10,7 +10,13 @@ import type { UiContext } from "./context";
 import { detectDeviceMode } from "./device";
 import { $, el, escapeHtml, toast } from "./dom";
 import { langSwitchHtml } from "./staticI18n";
-import { AUTO_ADVANCE_MS, TUTORIAL_STEP_IDS, completionFor, phaseFor } from "./tutorialScene";
+import {
+  AUTO_ADVANCE_MS,
+  SELECTION_LOCKED_IDS,
+  TUTORIAL_STEP_IDS,
+  completionFor,
+  phaseFor,
+} from "./tutorialScene";
 import type { QuestRefs, QuestSnapshot, TutorialPhase, TutorialStepId } from "./tutorialScene";
 import { freeRect, placePanel, resolvePanel, unionRects } from "./tutorialLayout";
 import type { Dock, LayoutInput, ScreenRect, WorldRect } from "./tutorialLayout";
@@ -20,6 +26,7 @@ const CAMERA_PHASES: ReadonlySet<TutorialPhase> = new Set<TutorialPhase>([
   "enter",
   "link",
   "select-nodes",
+  "convert-page",
   "open-page",
 ]);
 
@@ -282,6 +289,16 @@ export class OnboardingView {
     document.addEventListener("focusout", onFocusOut);
     this.disposers.push(() => document.removeEventListener("focusout", onFocusOut));
 
+    const lockSelector = SELECTION_LOCKED_IDS.map((id) => "#" + id).join(",");
+    const onLockedClick = (ev: MouseEvent): void => {
+      if (this.tour?.current.id !== "templates" || !this.tour.active) return;
+      if (!(ev.target instanceof Element) || !ev.target.closest(lockSelector)) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    };
+    document.addEventListener("click", onLockedClick, true);
+    this.disposers.push(() => document.removeEventListener("click", onLockedClick, true));
+
     if (typeof ResizeObserver !== "undefined") {
       const ro = new ResizeObserver(() => this.schedulePosition());
       ro.observe($("tourTooltip"));
@@ -405,7 +422,7 @@ export class OnboardingView {
     } else if (step === "terms") {
       const nodeOk = !!this.refs.nodeId && !!g.nodes[this.refs.nodeId];
       const pageNode = this.refs.pageId ? g.nodes[this.refs.pageId] : null;
-      const pageOk = !!pageNode && pageNode.type === "page";
+      const pageOk = !!pageNode;
       intact = nodeOk && pageOk;
     }
     if (!intact) {
@@ -453,6 +470,7 @@ export class OnboardingView {
       edgeExists,
       selectMode: store.isSelectMode,
       selectedCount: store.selectedNodes.size,
+      pageReady: !!this.refs.pageId && g.nodes[this.refs.pageId]?.type === "page",
       pageOpen: this.ctx.page.isVisible(),
       termSelected: this.ctx.page.isVisible() && this.termSelected,
       modalOpen: this.ctx.modals.isOpen(),
@@ -500,6 +518,7 @@ export class OnboardingView {
     this.seeding = true;
     try {
       const step = tour.current.id;
+      document.body.classList.toggle("tour-lock-tools", step === "templates");
       switch (step) {
         case "welcome":
           this.ensureRoot();
@@ -531,7 +550,12 @@ export class OnboardingView {
         case "terms":
           this.ensureRoot();
           this.ensureNode();
-          this.ensurePage();
+          this.ctx.canvas.setSelectMode(false);
+          {
+            const id = this.ensurePageCandidate();
+            this.ctx.canvas.render();
+            this.ctx.canvas.selectNode(id); // показывает #blockTools с 📄
+          }
           break;
         case "compare":
           this.ensureRoot();
@@ -634,12 +658,12 @@ export class OnboardingView {
     return created.id;
   }
 
-  private ensurePage(): string {
+  private ensurePageCandidate(): string {
     const store = this.ctx.store;
     const g = store.currentGraph();
     if (this.refs.pageId) {
       const existing = g.nodes[this.refs.pageId];
-      if (existing && existing.type === "page") return existing.id;
+      if (existing) return existing.id;
     }
     let minX = Infinity;
     let maxBottom = -Infinity;
@@ -651,9 +675,10 @@ export class OnboardingView {
     }
     const x = Number.isFinite(minX) ? minX : 140;
     const y = Number.isFinite(maxBottom) ? maxBottom + 60 : 160;
-    const created = store.createNode(x, y, "page");
+    const created = store.createNode(x, y);
     created.pageTitle = t("tour.scene.noteTitle");
     created.text = t("tour.scene.noteText");
+    store.recordHistory();
     this.refs.pageId = created.id;
     this.ctx.canvas.render();
     return created.id;
@@ -722,6 +747,7 @@ export class OnboardingView {
     const overlay = $("tourOverlay");
     overlay.classList.remove("visible", "dim");
     overlay.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("tour-lock-tools");
     const spotlight = $("tourSpotlight");
     spotlight.classList.remove("visible");
     spotlight.style.left = "";
@@ -824,6 +850,8 @@ export class OnboardingView {
           title: t("tour.saveTemplate.title"),
           text: t("tour.saveTemplate.text"),
         };
+      case "convert-page":
+        return { title: t("tour.convertPage.title"), text: t("tour.convertPage.text") };
       case "open-page":
         return { title: t("tour.openPage.title"), text: t("tour.openPage.text") };
       case "select-word":
@@ -849,12 +877,16 @@ export class OnboardingView {
     const stepId = tour.current.id;
     const copy = this.panelCopy(phase);
     const isCompare = stepId === "compare";
+    let indicator = t("tour.stepIndicator", { current: tour.stepNumber, total: tour.total });
+    if (phase === "convert-page") {
+      indicator += " · " + t("tour.subStep", { sub: tour.stepNumber + ".1" });
+    }
     let html =
       '<div class="tour-head">' +
       '<div class="tour-step-indicator">' +
-      escapeHtml(t("tour.stepIndicator", { current: tour.stepNumber, total: tour.total })) +
+      escapeHtml(indicator) +
       "</div>" +
-      langSwitchHtml(true, "tour-lang") +
+      (isCompare ? "" : langSwitchHtml(true, "tour-lang")) +
       "</div>" +
       '<h3 id="tourTooltipTitle">' +
       escapeHtml(copy.title) +
@@ -864,23 +896,23 @@ export class OnboardingView {
       "</p>";
 
     if (isCompare) {
+      const freeKeys = [
+        "tour.free.graphs",
+        "tour.free.edges",
+        "tour.free.editor",
+        "tour.free.templates",
+        "tour.free.search",
+        "tour.free.history",
+        "tour.free.local",
+        "tour.free.json",
+        "tour.free.backups",
+      ] as const;
       html +=
         '<div class="tour-compare">' +
         '<section class="free"><h4>' +
         escapeHtml(t("tour.free.title")) +
         "</h4><ul>" +
-        "<li>" +
-        escapeHtml(t("tour.free.graphs")) +
-        "</li>" +
-        "<li>" +
-        escapeHtml(t("tour.free.local")) +
-        "</li>" +
-        "<li>" +
-        escapeHtml(t("tour.free.json")) +
-        "</li>" +
-        "<li>" +
-        escapeHtml(t("tour.free.backups")) +
-        "</li>" +
+        freeKeys.map((key) => "<li>" + escapeHtml(t(key)) + "</li>").join("") +
         "</ul></section>" +
         '<section class="pro"><h4>' +
         escapeHtml(t("tour.pro.title")) +
@@ -896,6 +928,15 @@ export class OnboardingView {
         "</li>" +
         "<li>" +
         escapeHtml(t("tour.pro.stats")) +
+        "</li>" +
+        "<li>" +
+        escapeHtml(t("tour.pro.wiki")) +
+        "</li>" +
+        "<li>" +
+        escapeHtml(t("tour.pro.replace")) +
+        "</li>" +
+        "<li>" +
+        escapeHtml(t("tour.pro.versions")) +
         "</li>" +
         "</ul></section>" +
         "</div>" +
@@ -1182,7 +1223,7 @@ export class OnboardingView {
       const b = nodeRect(this.refs.secondId);
       if (a) rects.push(a);
       if (b) rects.push(b);
-    } else if (phase === "open-page") {
+    } else if (phase === "open-page" || phase === "convert-page") {
       const r = nodeRect(this.refs.pageId);
       if (r) rects = [r];
     }
@@ -1286,6 +1327,13 @@ export class OnboardingView {
         if (!pulse) pulse = null;
         return { hole, pulse };
       }
+      case "convert-page": {
+        const btn = this.rectOf(document.getElementById("btnPageToggle"), 6);
+        // Панель скрыта (снято выделение) → подсветить сам блок.
+        return btn
+          ? { hole: btn, pulse: btn }
+          : { hole: this.nodeScreenRect(this.refs.pageId, 20), pulse: null };
+      }
       case "open-page":
         return {
           hole: this.nodeScreenRect(this.refs.pageId, 20),
@@ -1346,6 +1394,8 @@ export class OnboardingView {
           document.getElementById("btnMultiTemplate") ??
           document.getElementById("btnSnippets")
         );
+      case "convert-page":
+        return document.getElementById("btnPageToggle");
       case "open-page":
         return nodeEl(this.refs.pageId);
       case "select-word":

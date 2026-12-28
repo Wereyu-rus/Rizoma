@@ -1,4 +1,4 @@
-# Rizoma 1.2.0
+# Rizoma 1.2.1
 
 [English](#english) | [Русский](#русский)
 
@@ -9,6 +9,12 @@
 **Rizoma** is an offline-first application for plot blueprints, a personal knowledge base and notes. It is a graph of blocks with arbitrary nesting, links, term marks, an archive and a full-screen note editor. All data is stored locally on your device.
 
 **Stack:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). The UI is built with Vanilla TS/CSS and no UI frameworks.
+
+### What's new in 1.2.1
+
+- **Interactive 8-step tutorial quest:** real actions in an isolated in-memory sandbox (create and type a block, nesting, breadcrumbs, links, edge color, templates, `°` terms), substep 7.1 for turning a block into a note, and a final "Free vs Pro" comparison.
+- **Structured main menu:** "Sections" at the top, navigation, recent, and continue items grouped separately, and Pro items removed from the main menu; all Pro tools are available at the top of the "Appearance & Pro" panel.
+- **Three new Pro tools:** World guide with `°`-term backlinks and mentions, Find and replace across the whole book with preview and one undo step, and Scene versions (up to 20 block/branch snapshots with one-click restore).
 
 ### What's new in 1.2.0
 
@@ -39,7 +45,7 @@
 - **Templates and snippets:** start with a ready-made project or insert writing/everyday snippets into an existing section without overlapping existing notes.
 - **Archive `.riz`:** save graph fragments as self-contained JSON files and restore them later, including on another device.
 - **Vault:** `RizomaVault/` storage folder with automatic backups (up to 25 copies), rotation, and section/note export to `.txt`/`.md`.
-- **Book export (Pro):** `☰ → Book export` builds an EPUB 3 file or opens the print / PDF dialog; without Pro you can preview the first chapter.
+- **Book export (Pro):** `☰ → Appearance & Pro → Book export` builds an EPUB 3 file or opens the print / PDF dialog; without Pro you can preview the first chapter.
 
 ### Installation
 
@@ -186,6 +192,12 @@ The contents of the `src/pro/` directory are a proprietary extension of the auth
 
 **Стек:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). Интерфейс — Vanilla TS/CSS, без фреймворков.
 
+### Что нового в 1.2.1
+
+- **Интерактивный 8-шаговый квест обучения:** реальные действия в изолированной песочнице в памяти (создание и ввод блока, вложенность, крошки, связь, цвет линии, шаблоны, термины `°`), подшаг 7.1 с превращением блока в заметку и финальное сравнение «Бесплатно vs Pro».
+- **Структурированное главное меню:** «Разделы» наверху, навигация, «Недавние» и «Продолжить» в отдельном блоке, Pro-пункты убраны из главного меню; все инструменты Pro доступны в верхнем блоке панели «Внешний вид и Pro».
+- **Три новых инструмента Pro:** Справочник мира с бэклинками `°`-терминов и упоминаниями, Поиск и замена по всей книге с предпросмотром и одним Undo, Варианты сцены (до 20 снимков блока/ветки с восстановлением в один клик).
+
 ### Что нового в 1.2.0
 
 - **Цвет связей:** 6 цветов и сброс для линий графа; сохраняются в undo, копировании/вставке и после перезапуска.
@@ -215,7 +227,7 @@ The contents of the `src/pro/` directory are a proprietary extension of the auth
 - **Шаблоны и заготовки:** начните с готового проекта или вставьте писательскую/повседневную заготовку в текущий раздел без перекрытия существующих заметок.
 - **Архив `.riz`:** сохраняйте фрагменты графа в самодостаточные JSON-файлы и возвращайте их обратно, в том числе на другом устройстве.
 - **Vault:** папка хранилища `RizomaVault/` с автоматическими резервными копиями (до 25 копий), ротацией и экспортом разделов и заметок в `.txt`/`.md`.
-- **Экспорт книги (Pro):** `☰ → Экспорт книги` собирает EPUB 3 или открывает диалог печати/PDF; без Pro доступно превью первой главы.
+- **Экспорт книги (Pro):** `☰ → Внешний вид и Pro → Экспорт книги` собирает EPUB 3 или открывает диалог печати/PDF; без Pro доступно превью первой главы.
 
 ### Установка и запуск
 

@@ -12,6 +12,7 @@ import {
   textAreaHeightForNode,
 } from "../src/ui/nodeLayout";
 import { App } from "../src/ui/app";
+import { menuExtensionsFor } from "../src/ui/extensions";
 
 // ===== Моки Tauri: браузерный режим (isTauri -> false), invoke/listen не вызываются =====
 const tauriMocks = vi.hoisted(() => ({
@@ -475,6 +476,41 @@ describe("UI-взаимодействие (реальный DOM index.html + App
         title: t("menu.blockTitle", { num: 1, book: "Test" }),
       });
       expect(continueLabel).toBe(expectedContinue);
+
+      const children = Array.from(content.children);
+      const strongSep = content.querySelector("hr.menu-sep.menu-sep-strong") as Element;
+      expect(strongSep).toBeTruthy();
+      const strongIdx = children.indexOf(strongSep);
+      expect(children.indexOf(items[booksIdx])).toBeLessThan(strongIdx);
+      expect(children.indexOf(items[continueIdx])).toBeLessThan(strongIdx);
+      expect(children.indexOf(items[idx("snippets")])).toBeGreaterThan(strongIdx);
+
+      const ordered = ["books", "recent", "continue", "snippets", "archive", "import", "export", "help", "restart-tour"];
+      let prev = -1;
+      for (const act of ordered) {
+        const pos = items.findIndex((el) => el.dataset.act === act);
+        expect(pos, act).toBeGreaterThan(prev);
+        prev = pos;
+      }
+
+      const thinSeps = Array.from(content.querySelectorAll("hr.menu-sep:not(.menu-sep-strong)"));
+      expect(thinSeps).toHaveLength(2);
+      expect(content.querySelectorAll("hr.menu-sep")).toHaveLength(3);
+      for (let i = 1; i < children.length; i++) {
+        expect(
+          children[i].tagName === "HR" && children[i - 1].tagName === "HR",
+          "adjacent separators",
+        ).toBe(false);
+      }
+      expect(children[0].tagName === "HR").toBe(false);
+      expect(children[children.length - 1].tagName === "HR").toBe(false);
+
+      const extItems = Array.from(content.querySelectorAll<HTMLElement>("[data-ext-idx]"));
+      expect(extItems.map((el) => el.dataset.extIdx)).toEqual(
+        menuExtensionsFor("menu").map((_, i) => String(i)),
+      );
+      expect(content.querySelectorAll('[data-act="export"]')).toHaveLength(1);
+      expect(content.querySelectorAll('[data-act="import"]')).toHaveLength(1);
     });
 
     it("копирование выделения показывает тост с ожидаемым текстом", () => {

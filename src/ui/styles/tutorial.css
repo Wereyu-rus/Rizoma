@@ -38,12 +38,17 @@
 .tour-compare ul { margin:0; padding-left:18px; font-size:13px; line-height:1.5; }
 .tour-note { margin:0 0 12px; font-size:11.5px; color:var(--text-muted); }
 
+body.tour-modal #tutorialBanner { display:none; }
 body.tour-modal #modalOverlay { padding-bottom:calc(24px + var(--tour-dock-h, 0px)); }
 body.tour-modal #modalContent {
   max-height:calc(var(--viz-h, 100vh) - 80px - var(--tour-dock-h, 0px));
 }
 body.tour-page #pageBody { padding-top:var(--tour-page-reserve, 0px); }
 body.tour-typing #blockTools { display:none; }
+body.tour-lock-tools :is(#btnMenu, #btnUndo, #btnRedo, #crumbs, #btnReturnPage, #btnPinned,
+  #btnSearch, #btnPaste, #fab, #btnMultiCopy, #btnMultiDelete) {
+  pointer-events:none; opacity:.35; filter:grayscale(1);
+}
 
 @media (max-width:560px) { .tour-compare { grid-template-columns:1fr; } }
 @media (pointer:coarse) { #tourTooltip .tour-link { min-height:40px; } }

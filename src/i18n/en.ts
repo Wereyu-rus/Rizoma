@@ -506,6 +506,7 @@ export const en: TranslationDictionary = {
 
   // ===== Tutorial / tour =====
   "tour.stepIndicator": "Step {current} of {total}",
+  "tour.subStep": "Substep {sub}",
   "tour.finish": "Finish tutorial",
   "tutorial.banner": "🎓 Tutorial mode: changes are not saved",
   "tutorial.saveBlocked": "⚠️ Could not save current changes — tutorial is unavailable",
@@ -548,6 +549,9 @@ export const en: TranslationDictionary = {
   "tour.saveTemplate.title": "Save your own template",
   "tour.saveTemplate.text":
     "Press the highlighted button and enter a name. The template will appear in the catalog among your own. You can also insert a ready-made one from the catalog.",
+  "tour.convertPage.title": "Turn the block into a note",
+  "tour.convertPage.text":
+    "Press the white sheet icon 📄 in the bottom bar. The regular block will become a note for long text. If the bar is hidden, press the block.",
   "tour.openPage.title": "Open the note",
   "tour.openPage.text":
     "Press the card to open the full-screen editor.",
@@ -562,15 +566,24 @@ export const en: TranslationDictionary = {
   "tour.compare.title": "Free and Rizoma Pro",
   "tour.compare.text": "Your sections are stored on this device.",
   "tour.free.title": "Free forever",
-  "tour.free.graphs": "Unlimited graphs and nested levels",
-  "tour.free.local": "Local storage, no internet needed",
-  "tour.free.json": "Export and import of .json files",
-  "tour.free.backups": "Automatic local backups in the app",
+  "tour.free.graphs": "Unlimited graphs, sections and nested levels (↳)",
+  "tour.free.edges": "Links between blocks and 6 colors for cards and lines",
+  "tour.free.editor": "Full-screen editor and live terms (Word°) with backlinks (↩)",
+  "tour.free.templates":
+    "Built-in project templates, ready-made snippets and your own Template Archive",
+  "tour.free.search": "Instant search across the whole book, #N numbers and nested levels",
+  "tour.free.history": "Smart undo and redo (Undo / Redo) and multi-select",
+  "tour.free.local": "Fully offline: no sign-up, ads or subscriptions",
+  "tour.free.json": "Import and export of .json files",
+  "tour.free.backups": "Automatic local backups",
   "tour.pro.title": "Rizoma Pro: extra features",
   "tour.pro.export": "Export a whole book to PDF and EPUB 3",
   "tour.pro.themes": "6 designer themes",
   "tour.pro.tts": "Read selected text aloud (TTS)",
   "tour.pro.stats": "Accurate word count and reading time",
+  "tour.pro.wiki": "World guide: every term and mention",
+  "tour.pro.replace": "Find and replace across the whole book",
+  "tour.pro.versions": "Scene versions restored in one click",
   "tour.pro.note":
     "PDF is available on desktop. Read-aloud depends on the device and does not work in the Android version.",
   "onboarding.projectCreated": "Project \"Book / Screenplay\" created: 4 sections",
