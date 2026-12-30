@@ -22,6 +22,7 @@ import { recordEdit as recordEditHistory } from "../domain/history";
 import { genArchiveId, genBookId, genId } from "../domain/ids";
 import { createEmptyLibrary } from "../domain/library";
 import { renumberAll, renumberBook } from "../domain/renumbering";
+import { searchLibrary } from "../domain/search";
 import {
   buildSnippetGraph,
   buildStartTemplate,
@@ -297,7 +298,7 @@ export class Store {
     const g = this.currentGraph();
     for (const [id, origin] of origins) {
       const n = g.nodes[id];
-      if (!n) continue;
+      if (!n || n.locked) continue;
       n.x = origin.x + dx;
       n.y = origin.y + dy;
     }
@@ -341,6 +342,65 @@ export class Store {
     n.icon = icon;
     this.recordHistory();
     this.scheduleSave();
+    this.events.emit({ type: "nodeIconChanged", nodeIds: [id], icon });
+  }
+
+  setNodesLocked(ids: readonly string[], locked: boolean): number {
+    const g = this.currentGraph();
+    const changed: string[] = [];
+    const ok = this.applyBatch(() => {
+      changed.length = 0;
+      for (const id of new Set(ids)) {
+        const n = g.nodes[id];
+        if (!n) continue;
+        if ((n.locked === true) === locked) continue;
+        if (locked) n.locked = true;
+        else delete n.locked;
+        changed.push(id);
+      }
+      return changed.length > 0;
+    });
+    return ok ? changed.length : 0;
+  }
+
+  setNodesColor(ids: readonly string[], color: NodeColor | null): number {
+    const g = this.currentGraph();
+    const changed: { id: string; color: NodeColor | null }[] = [];
+    const ok = this.applyBatch(() => {
+      changed.length = 0;
+      for (const id of new Set(ids)) {
+        const n = g.nodes[id];
+        if (!n) continue;
+        if ((n.color ?? null) === color) continue;
+        n.color = color;
+        changed.push({ id, color });
+      }
+      return changed.length > 0;
+    });
+    if (!ok) return 0;
+    for (const item of changed) {
+      this.events.emit({ type: "nodeColored", nodeId: item.id, color: item.color });
+    }
+    return changed.length;
+  }
+
+  setNodesIcon(ids: readonly string[], icon: string | null): number {
+    const g = this.currentGraph();
+    const changed: string[] = [];
+    const ok = this.applyBatch(() => {
+      changed.length = 0;
+      for (const id of new Set(ids)) {
+        const n = g.nodes[id];
+        if (!n) continue;
+        if ((n.icon ?? null) === icon) continue;
+        n.icon = icon;
+        changed.push(id);
+      }
+      return changed.length > 0;
+    });
+    if (!ok) return 0;
+    this.events.emit({ type: "nodeIconChanged", nodeIds: changed.slice(), icon });
+    return changed.length;
   }
 
   // ===== Связи =====
@@ -902,8 +962,9 @@ export class Store {
 
   /** Поиск через адаптер хранилища (FTS5 в десктопе, в памяти в браузере). */
   async search(query: SearchQuery): Promise<SearchResult[]> {
-    if (!this.adapter) return [];
     this.library.currentPath = this.path.slice();
+    if (this.sandbox) return searchLibrary(this.library, query);
+    if (!this.adapter) return [];
     await this.flushPendingSave();
     return this.adapter.search(query);
   }
@@ -1197,6 +1258,7 @@ export class Store {
           oldN.child,
           Object.keys(oldN.child.nodes),
           () => this.nextNum(),
+          true,
           true,
         );
       }

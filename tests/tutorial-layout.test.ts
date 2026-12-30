@@ -27,6 +27,10 @@ const snap = (over: Partial<QuestSnapshot> = {}): QuestSnapshot => ({
   pageOpen: false,
   termSelected: false,
   modalOpen: false,
+  depth: 0,
+  innerExists: false,
+  innerReady: false,
+  searchOpen: false,
   ...over,
 });
 
@@ -34,6 +38,7 @@ const refs = (over: Partial<QuestRefs> = {}): QuestRefs => ({
   nodeId: "n1",
   secondId: "n2",
   pageId: "p1",
+  innerId: "inner",
   edge: { from: "n1", to: "n2" },
   ...over,
 });
@@ -211,11 +216,34 @@ describe("tutorialLayout: unionRects и fitCamera", () => {
 });
 
 describe("tutorialScene: phaseFor", () => {
-  it("возвращает фазы welcome/compare/nesting/back", () => {
+  it("возвращает фазы welcome/compare/nesting", () => {
     expect(phaseFor("welcome", snap())).toBe("welcome");
     expect(phaseFor("compare", snap())).toBe("compare");
     expect(phaseFor("nesting", snap())).toBe("enter");
-    expect(phaseFor("back", snap())).toBe("back");
+  });
+
+  it("back проходит подшаги 4.1–4.5 и enter при раннем выходе", () => {
+    expect(
+      phaseFor("back", snap({ depth: 1, innerExists: false })),
+    ).toBe("inner-create");
+    expect(
+      phaseFor("back", snap({ depth: 1, innerExists: true, innerReady: false })),
+    ).toBe("inner-mark");
+    expect(
+      phaseFor("back", snap({ depth: 1, innerExists: true, innerReady: true })),
+    ).toBe("back");
+    expect(
+      phaseFor("back", snap({ depth: 0, innerExists: true, innerReady: false })),
+    ).toBe("enter");
+    expect(
+      phaseFor("back", snap({ depth: 0, innerExists: true, innerReady: true })),
+    ).toBe("search-open");
+    expect(
+      phaseFor(
+        "back",
+        snap({ depth: 0, innerExists: true, innerReady: true, searchOpen: true }),
+      ),
+    ).toBe("search-find");
   });
 
   it("create зависит от наличия блока", () => {
@@ -261,7 +289,7 @@ describe("tutorialScene: completionFor", () => {
     expect(completionFor("create", { type: "nodeColored", nodeId: "n1", color: "red" }, refs())).toBe("none");
   });
 
-  it("nesting и back реагируют на глубину пути", () => {
+  it("nesting реагирует на глубину пути, а back — на поиск учебного блока", () => {
     expect(
       completionFor("nesting", { type: "pathChanged", from: [], to: ["n1"] }, refs()),
     ).toBe("auto");
@@ -270,9 +298,41 @@ describe("tutorialScene: completionFor", () => {
     ).toBe("none");
     expect(
       completionFor("back", { type: "pathChanged", from: ["n1"], to: [] }, refs()),
-    ).toBe("auto");
+    ).toBe("none");
     expect(
-      completionFor("back", { type: "pathChanged", from: [], to: ["n1"] }, refs()),
+      completionFor(
+        "back",
+        { type: "searchCompleted", text: "слово", emoji: null, nodeIds: ["inner"] },
+        refs(),
+      ),
+    ).toBe("ready");
+    expect(
+      completionFor(
+        "back",
+        { type: "searchCompleted", text: "", emoji: "🔒", nodeIds: ["inner"] },
+        refs(),
+      ),
+    ).toBe("ready");
+    expect(
+      completionFor(
+        "back",
+        { type: "searchCompleted", text: "слово", emoji: null, nodeIds: ["other"] },
+        refs(),
+      ),
+    ).toBe("none");
+    expect(
+      completionFor(
+        "back",
+        { type: "searchCompleted", text: "  ", emoji: null, nodeIds: ["inner"] },
+        refs(),
+      ),
+    ).toBe("none");
+    expect(
+      completionFor(
+        "back",
+        { type: "searchCompleted", text: "слово", emoji: null, nodeIds: ["inner"] },
+        refs({ innerId: null }),
+      ),
     ).toBe("none");
   });
 

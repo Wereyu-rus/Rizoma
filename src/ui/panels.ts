@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import { ICONS, ICON_KEYS, NODE_COLORS, resolveIcon } from "../domain/constants";
-import type { Edge, NodeColor } from "../domain/types";
+import type { Edge, Node, NodeColor } from "../domain/types";
 import { applyEdgeStyle } from "./canvas";
 import type { UiContext } from "./context";
 import { $, countWords, el, toast } from "./dom";
@@ -58,6 +58,8 @@ export class PanelsView {
     }
     const ic = resolveIcon(n.icon);
     $("btnIcon").textContent = ic || "🎨";
+    $("btnLock").classList.toggle("active", n.locked === true);
+    $("btnLock").setAttribute("aria-pressed", n.locked ? "true" : "false");
     $("btnPageToggle").classList.toggle("active", n.type === "page");
     $("btnPageOpen").style.display = n.type === "page" ? "flex" : "none";
     const text = n.text || "";
@@ -99,6 +101,23 @@ export class PanelsView {
       multi.classList.remove("visible");
       if (!store.selected) document.body.classList.remove("tools-visible");
     }
+    const g = store.currentGraph();
+    const nodes = Array.from(store.selectedNodes)
+      .map((id) => g.nodes[id])
+      .filter((n): n is Node => !!n);
+    const dots = multi.querySelectorAll(".color-dot");
+    for (const dot of Array.from(dots)) {
+      const c = (dot as HTMLElement).dataset.color;
+      const all = nodes.length > 0 && nodes.every((n) => n.color === c);
+      (dot as HTMLElement).classList.toggle("active", all);
+    }
+    const lockedAll = nodes.length > 0 && nodes.every((n) => n.locked === true);
+    $("btnMultiLock").classList.toggle("active", lockedAll);
+    $("btnMultiLock").setAttribute("aria-pressed", lockedAll ? "true" : "false");
+    const firstIcon = nodes.length > 0 ? resolveIcon(nodes[0].icon) : null;
+    const sameIcon =
+      nodes.length > 0 && nodes.every((n) => resolveIcon(n.icon) === firstIcon);
+    $("btnMultiIcon").textContent = sameIcon && firstIcon ? firstIcon : "🎨";
     if (wasVisible !== visible) this.updateToolsHeight();
     store.events.emit({ type: "selectionChanged", count });
   }
@@ -285,9 +304,63 @@ export class PanelsView {
 
   /** Полный рендер с сохранением выделения (render() сбрасывает selected). */
   private rerenderKeepSelection(): void {
-    const id = this.ctx.store.selected;
+    const store = this.ctx.store;
+    const id = store.selected;
+    const selectedNodes = Array.from(store.selectedNodes);
     this.ctx.canvas.render();
+    if (selectedNodes.length > 0) {
+      const g = store.currentGraph();
+      for (const nid of selectedNodes) {
+        if (g.nodes[nid]) store.selectedNodes.add(nid);
+      }
+      this.ctx.canvas.applyMultiSelectionClasses();
+      this.updateMultiTools();
+    }
     if (id) this.ctx.canvas.selectNode(id);
+  }
+
+  private targetIds(): string[] {
+    const store = this.ctx.store;
+    if (store.isSelectMode) return Array.from(store.selectedNodes);
+    return store.selected ? [store.selected] : [];
+  }
+
+  private targetNodes(): Node[] {
+    const g = this.ctx.store.currentGraph();
+    return this.targetIds()
+      .map((id) => g.nodes[id])
+      .filter((n): n is Node => !!n);
+  }
+
+  private applyTargetColor(color: NodeColor | null): void {
+    const store = this.ctx.store;
+    const ids = this.targetIds();
+    if (this.targetNodes().length === 0) return;
+    store.setNodesColor(ids, color);
+    this.syncColorDom(ids);
+    if (store.isSelectMode) this.updateMultiTools();
+    else this.updateToolsBar();
+  }
+
+  private syncColorDom(ids: readonly string[]): void {
+    const g = this.ctx.store.currentGraph();
+    for (const id of ids) {
+      const n = g.nodes[id];
+      const elNode = this.ctx.canvas.elMap[id];
+      if (!n || !elNode) continue;
+      if (n.color) elNode.dataset.color = n.color;
+      else delete elNode.dataset.color;
+    }
+  }
+
+  private toggleLock(): void {
+    const store = this.ctx.store;
+    const ids = this.targetIds();
+    const nodes = this.targetNodes();
+    if (nodes.length === 0) return;
+    const all = nodes.every((n) => n.locked === true);
+    store.setNodesLocked(ids, !all);
+    this.rerenderKeepSelection();
   }
 
   // ===== Локальная разводка панелей =====
@@ -301,11 +374,12 @@ export class PanelsView {
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         const store = this.ctx.store;
-        if (!store.selected) return;
-        const n = store.currentGraph().nodes[store.selected];
-        if (!n) return;
+        const ids = this.targetIds();
+        const nodes = this.targetNodes();
+        if (nodes.length === 0) return;
         const k = b.dataset.icon ?? "";
-        store.setNodeIcon(store.selected, n.icon === k ? null : k);
+        const all = nodes.every((n) => n.icon === k);
+        store.setNodesIcon(ids, all ? null : k);
         this.rerenderKeepSelection();
         $("iconPicker").classList.remove("visible");
       });
@@ -345,52 +419,54 @@ export class PanelsView {
     this.buildIconPicker();
     this.buildCardExtensions();
 
-    const dots = $("blockTools").querySelectorAll(".color-dot");
-    for (const dot of Array.from(dots)) {
-      (dot as HTMLElement).addEventListener("click", () => {
-        if (!store.selected) return;
-        const n = store.currentGraph().nodes[store.selected];
-        if (!n) return;
-        const c = (dot as HTMLElement).dataset.color as NodeColor;
-        const newColor: NodeColor | null = n.color === c ? null : c;
-        store.setNodeColor(store.selected, newColor);
-        const elNode = this.ctx.canvas.elMap[store.selected];
-        if (elNode) {
-          if (newColor) elNode.dataset.color = newColor;
-          else delete elNode.dataset.color;
-        }
-        this.updateToolsBar();
-      });
-    }
+    const wireColorDots = (panelId: string): void => {
+      const dots = $(panelId).querySelectorAll(".color-dot");
+      for (const dot of Array.from(dots)) {
+        (dot as HTMLElement).addEventListener("click", () => {
+          const nodes = this.targetNodes();
+          if (nodes.length === 0) return;
+          const c = (dot as HTMLElement).dataset.color as NodeColor;
+          const all = nodes.every((n) => n.color === c);
+          this.applyTargetColor(all ? null : c);
+        });
+      }
+    };
+    wireColorDots("blockTools");
+    wireColorDots("multiTools");
 
-    $("btnIcon").addEventListener("click", (e) => {
+    const toggleIconPicker = (e: Event): void => {
       e.stopPropagation();
       const iconPicker = $("iconPicker");
       const willOpen = !iconPicker.classList.contains("visible");
       iconPicker.classList.toggle("visible");
+      store.events.emit({ type: "viewChanged" });
       if (willOpen) {
         ($("customEmojiInput") as HTMLInputElement).value = "";
-        if (store.selected) {
-          const n = store.currentGraph().nodes[store.selected];
-          if (n) {
-            const cur = resolveIcon(n.icon);
-            const opts = iconPicker.querySelectorAll(".icon-opt");
-            for (const opt of Array.from(opts)) {
-              (opt as HTMLElement).classList.toggle("active", ICONS[(opt as HTMLElement).dataset.icon ?? ""] === cur);
-            }
-          }
+        const nodes = this.targetNodes();
+        const first = nodes.length > 0 ? resolveIcon(nodes[0].icon) : null;
+        const same = nodes.length > 0 && nodes.every((n) => resolveIcon(n.icon) === first);
+        const cur = same ? first : null;
+        const opts = iconPicker.querySelectorAll(".icon-opt");
+        for (const opt of Array.from(opts)) {
+          const o = opt as HTMLElement;
+          (o as HTMLElement).classList.toggle("active", !!cur && ICONS[o.dataset.icon ?? ""] === cur);
         }
       }
-    });
+    };
+    $("btnIcon").addEventListener("click", toggleIconPicker);
+    $("btnMultiIcon").addEventListener("click", toggleIconPicker);
 
     $("customEmojiApply").addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!store.selected) return;
+      const ids = this.targetIds();
+      const nodes = this.targetNodes();
+      if (nodes.length === 0) return;
       const raw = ($("customEmojiInput") as HTMLInputElement).value.trim();
       if (!raw) return;
       const arr = Array.from ? Array.from(raw) : raw.split("");
       const emoji = arr[0] || raw;
-      store.setNodeIcon(store.selected, emoji);
+      const all = nodes.every((n) => resolveIcon(n.icon) === emoji);
+      store.setNodesIcon(ids, all ? null : emoji);
       this.rerenderKeepSelection();
       $("iconPicker").classList.remove("visible");
     });
@@ -405,10 +481,20 @@ export class PanelsView {
 
     $("iconClearBtn").addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!store.selected) return;
-      store.setNodeIcon(store.selected, null);
+      const ids = this.targetIds();
+      if (this.targetNodes().length === 0) return;
+      store.setNodesIcon(ids, null);
       this.rerenderKeepSelection();
       $("iconPicker").classList.remove("visible");
+    });
+
+    $("btnLock").addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.toggleLock();
+    });
+    $("btnMultiLock").addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.toggleLock();
     });
 
     $("btnPageToggle").addEventListener("click", () => {
@@ -428,7 +514,11 @@ export class PanelsView {
 
     document.addEventListener("click", (e) => {
       if (e.target instanceof Element) {
-        if (!e.target.closest("#iconPicker") && !e.target.closest("#btnIcon")) {
+        if (
+          !e.target.closest("#iconPicker") &&
+          !e.target.closest("#btnIcon") &&
+          !e.target.closest("#btnMultiIcon")
+        ) {
           $("iconPicker").classList.remove("visible");
         }
         if (!e.target.closest("#pinnedPopup") && !e.target.closest("#btnPinned")) {

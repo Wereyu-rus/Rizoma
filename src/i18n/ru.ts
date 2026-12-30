@@ -44,6 +44,7 @@ export const ru = {
   "toolbar.search": "Поиск",
   "toolbar.paste": "Вставить",
   "toolbar.icon": "Эмодзи-метка",
+  "toolbar.lock": "Зафиксировать / Снять фиксацию",
   "toolbar.pageToggle": "Режим текста / заметки",
   "toolbar.openPage": "Открыть текст",
   "toolbar.copy": "Копировать блок",
@@ -114,6 +115,7 @@ export const ru = {
   "canvas.badgeEnter": "Войти внутрь",
   "canvas.portTitle": "Тянуть связь",
   "canvas.resizeTitle": "Тянуть для изменения размера",
+  "canvas.lockedBadge": "Блок зафиксирован",
   "canvas.pageSnippetEmpty": "Нажми, чтобы открыть и писать...",
   "canvas.pageMeta": "#{num} · {chars} симв.{marks}",
   "canvas.presetApplied": "Каркас применён: {name}",
@@ -348,6 +350,9 @@ export const ru = {
   "help.basics.blocks.4.text": "Номер блока всегда виден; счётчик символов — при редактировании.",
   "help.basics.blocks.5.badge": "🗑",
   "help.basics.blocks.5.text": "Удалить выбранный блок (или <kbd>Delete</kbd>). Нумерация сжимается без дыр.",
+  "help.basics.blocks.6.badge": "🔒",
+  "help.basics.blocks.6.text":
+    "Кнопка 🔒 фиксирует блок: координаты и размер не меняются, вокруг появляется синяя рамка. Полоска зафиксированного блока двигает холст.",
 
   "help.basics.nest.title": "Вложенность",
   "help.basics.nest.0.badge": "↳",
@@ -446,6 +451,9 @@ export const ru = {
     "Архив: отправить блок или связку; сохраняются связи, размеры, внутренние миры и метка происхождения.",
   "help.nav.archive.3.badge": "⤴️",
   "help.nav.archive.3.text": "Достать из архива (с новыми номерами) или удалить навсегда.",
+  "help.nav.archive.4.badge": "🎨",
+  "help.nav.archive.4.text":
+    "В режиме выделения задайте цвет, эмодзи-метку или 🔒 всем выбранным блокам; повторное нажатие снимает значение.",
 
   "help.data.data.title": "Автосохранение и резервные копии",
   "help.data.data.0.badge": "авто",
@@ -543,6 +551,18 @@ export const ru = {
   "tour.back.title": "Вернитесь на уровень выше",
   "tour.back.text":
     "Вы внутри блока. Нажмите выделенное название слева в шапке.",
+  "tour.innerCreate.title": "Создайте блок внутри",
+  "tour.innerCreate.textTouch": "Нажмите синюю кнопку + — новый блок появится внутри.",
+  "tour.innerCreate.textMouse":
+    "Дважды щёлкните по выделенной области внутри блока или нажмите +.",
+  "tour.innerMark.title": "Добавьте слово и смайлик",
+  "tour.innerMark.text":
+    "Введите слово в блок и выберите смайлик кнопкой 🎨 на нижней панели.",
+  "tour.searchOpen.title": "Откройте поиск",
+  "tour.searchOpen.text": "Нажмите 🔍 в верхней панели.",
+  "tour.searchFind.title": "Найдите этот блок",
+  "tour.searchFind.text":
+    "Введите слово или фразу из блока либо нажмите на его смайлик. Поиск найдёт блок даже внутри другого блока.",
   "tour.link.title": "Свяжите два блока",
   "tour.link.text":
     "Потяните за кружок справа от первого блока и отпустите на втором.",

@@ -68,7 +68,7 @@ function getHelpTabs(): HelpTab[] {
       label: t("help.tab.basics"),
       sections: [
         helpSection("qs", "🚀", "help.basics.qs", 6),
-        helpSection("blocks", "🧱", "help.basics.blocks", 6),
+        helpSection("blocks", "🧱", "help.basics.blocks", 7),
         helpSection("nest", "🪆", "help.basics.nest", 3),
         helpSection("edges", "🔗", "help.basics.edges", 4),
         helpSection("gestures", "🖐", "help.basics.gestures", 3),
@@ -88,7 +88,7 @@ function getHelpTabs(): HelpTab[] {
       sections: [
         helpSection("search", "🔍", "help.nav.search", 5),
         helpSection("books", "🗂", "help.nav.books", 4),
-        helpSection("archive", "📦", "help.nav.archive", 4),
+        helpSection("archive", "📦", "help.nav.archive", 5),
       ],
     },
     {
@@ -1143,6 +1143,12 @@ export class ModalsView {
       }
       if (seq !== searchSeq) return;
       this.renderResults(qLower, currentEmoji, results);
+      store.events.emit({
+        type: "searchCompleted",
+        text: raw,
+        emoji: currentEmoji,
+        nodeIds: results.map((r) => r.node.id),
+      });
     };
 
     updateScopeTabsUI();

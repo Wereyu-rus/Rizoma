@@ -150,7 +150,20 @@ export class Viewport {
     );
 
     this.viewportEl.addEventListener("pointerdown", (e) => {
-      if (e.target instanceof Element && (e.target.closest(".node") || e.target.closest(".edge-hit"))) return;
+      const target = e.target instanceof Element ? e.target : null;
+      const lockedGrip = target
+        ? (target.closest(".node.locked .grip") as HTMLElement | null)
+        : null;
+      const lockedNode = lockedGrip
+        ? (lockedGrip.closest(".node") as HTMLElement | null)
+        : null;
+      if (
+        !lockedGrip &&
+        target &&
+        (target.closest(".node") || target.closest(".edge-hit"))
+      ) {
+        return;
+      }
       if (e.button !== undefined && e.button !== 0) return;
       try {
         this.viewportEl.setPointerCapture(e.pointerId);
@@ -184,7 +197,11 @@ export class Viewport {
           this.panState = null;
         } else {
           this.panState = { x: e.clientX, y: e.clientY, ox: store.view.x, oy: store.view.y };
-          this.ctx.canvas.selectNode(null);
+          if (lockedNode) {
+            this.ctx.canvas.selectNode(lockedNode.dataset.id ?? null);
+          } else {
+            this.ctx.canvas.selectNode(null);
+          }
           this.ctx.canvas.deselectEdge();
         }
         this.pinchState = null;

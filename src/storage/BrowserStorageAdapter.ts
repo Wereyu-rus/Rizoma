@@ -1,27 +1,14 @@
 import { t } from "../i18n";
-import {
-  LEGACY_STORAGE_KEYS,
-  STORAGE_KEY,
-  resolveIcon,
-} from "../domain/constants";
+import { LEGACY_STORAGE_KEYS, STORAGE_KEY } from "../domain/constants";
 import {
   deleteNodeFromGraph,
   findNodeInBook,
   resolveGraphByPath,
-  sanitizePath,
-  traverseGraph,
 } from "../domain/graph";
 import { createEmptyLibrary } from "../domain/library";
 import { renumberBook } from "../domain/renumbering";
-import type {
-  Book,
-  Graph,
-  Library,
-  Node,
-  SearchQuery,
-  SearchResult,
-  SearchScope,
-} from "../domain/types";
+import { searchLibrary } from "../domain/search";
+import type { Book, Library, Node, SearchQuery, SearchResult } from "../domain/types";
 import { applyBookImport, serializeBookExport } from "./bookIO";
 import type { IStorageAdapter } from "./IStorageAdapter";
 import { normalizeLibrary } from "./libraryNormalize";
@@ -133,65 +120,7 @@ export class BrowserStorageAdapter implements IStorageAdapter {
 
   async search(query: SearchQuery): Promise<SearchResult[]> {
     const lib = await this.getLibrary();
-    const q = (query.text || "").trim().normalize("NFC").toLowerCase().normalize("NFC");
-    const emoji = query.emoji || null;
-    const scope = query.scope || "all";
-    const results: SearchResult[] = [];
-    for (const t of this.scopeTargets(lib, scope)) {
-      traverseGraph(
-        t.graph,
-        (node, path) => {
-          if (emoji && resolveIcon(node.icon) !== emoji) return;
-          if (q && !this.matchesText(node, q)) return;
-          results.push({
-            bookId: t.book.id,
-            bookName: t.book.name,
-            path: t.basePath.concat(path).slice(),
-            nodeId: node.id,
-            num: node.num || "?",
-            text: node.text || "",
-            pageTitle: node.pageTitle || null,
-          });
-        },
-        [],
-      );
-    }
-    return results;
-  }
-
-  /** Семантика запроса: `#N` — только точный номер, `N` — номер ИЛИ текст. */
-  private matchesText(node: Node, q: string): boolean {
-    const numMatch = /^(#?)(\d+)$/.exec(q);
-    if (numMatch) {
-      const exact = numMatch[1] === "#";
-      const num = parseInt(numMatch[2], 10);
-      if (node.num === num) return true;
-      if (exact) return false;
-    }
-    const hay = ((node.text || "") + " " + (node.pageTitle || ""))
-      .normalize("NFC")
-      .toLowerCase();
-    return hay.indexOf(q) !== -1;
-  }
-
-  private scopeTargets(
-    lib: Library,
-    scope: SearchScope,
-  ): { book: Book; graph: Graph; basePath: string[] }[] {
-    if (scope === "all") {
-      return Object.values(lib.books).map((b) => ({
-        book: b,
-        graph: b.root,
-        basePath: [] as string[],
-      }));
-    }
-    const book = lib.books[lib.currentBookId ?? ""];
-    if (!book) return [];
-    if (scope === "branch") {
-      const path = sanitizePath(book, lib.currentPath);
-      return [{ book, graph: resolveGraphByPath(book, path), basePath: path }];
-    }
-    return [{ book, graph: book.root, basePath: [] as string[] }];
+    return searchLibrary(lib, query);
   }
 
   async exportBook(bookId: string): Promise<string> {

@@ -202,6 +202,7 @@ export function cloneGraphFragment(
   ids: string[],
   genNum: () => number,
   keepVersions = false,
+  keepLock = false,
 ): Graph {
   const newG: Graph = { nodes: {}, edges: [] };
   const idMap: Record<string, string> = {};
@@ -228,11 +229,18 @@ export function cloneGraphFragment(
       pageAlign: n.pageAlign || null,
       termMarks: n.termMarks ? JSON.parse(JSON.stringify(n.termMarks)) : null,
     };
+    if (keepLock && n.locked === true) copy.locked = true;
     if (keepVersions && n.sceneVersions?.length) {
       copy.sceneVersions = JSON.parse(JSON.stringify(n.sceneVersions));
     }
     if (n.child) {
-      copy.child = cloneGraphFragment(n.child, Object.keys(n.child.nodes), genNum, keepVersions);
+      copy.child = cloneGraphFragment(
+        n.child,
+        Object.keys(n.child.nodes),
+        genNum,
+        keepVersions,
+        true,
+      );
     }
     newG.nodes[nid] = copy;
   }

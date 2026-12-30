@@ -97,6 +97,32 @@ body.select-mode .node textarea { pointer-events:none; }
   opacity:.85;
 }
 .node:hover .resize-handle::after { opacity:1; }
+.node.locked::before {
+  content:'';
+  position:absolute;
+  inset:-7px;
+  border:2px solid #2f7bff;
+  border-radius:0;
+  pointer-events:none;
+}
+.node.locked .grip { cursor:default; }
+.node.locked .resize-handle { display:none; }
+.node .lock-badge {
+  position:absolute;
+  left:-9px;
+  bottom:-9px;
+  width:20px;
+  height:20px;
+  border-radius:0;
+  background:#2f7bff;
+  color:#fff;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  pointer-events:none;
+  z-index:2;
+  box-shadow:0 1px 4px rgba(0,0,0,.45);
+}
 
 @media (pointer: coarse) {
   .node { -webkit-user-drag:none; min-height:90px; }

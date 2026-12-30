@@ -1,5 +1,6 @@
 import { t } from "../i18n";
-import { NODE_W } from "../domain/constants";
+import { NODE_W, resolveIcon } from "../domain/constants";
+import { findNodeInBook } from "../domain/graph";
 import { START_TEMPLATES } from "../domain/templates";
 import type { StartTemplateId } from "../domain/templates";
 import type { Book, Edge } from "../domain/types";
@@ -24,6 +25,7 @@ import type { Dock, LayoutInput, ScreenRect, WorldRect } from "./tutorialLayout"
 const CAMERA_PHASES: ReadonlySet<TutorialPhase> = new Set<TutorialPhase>([
   "type",
   "enter",
+  "inner-mark",
   "link",
   "select-nodes",
   "convert-page",
@@ -132,7 +134,13 @@ export class OnboardingView {
   private tour: TourController | null = null;
   private pendingEmptySectionId: string | null = null;
 
-  private refs: QuestRefs = { nodeId: null, secondId: null, pageId: null, edge: null };
+  private refs: QuestRefs = {
+    nodeId: null,
+    secondId: null,
+    pageId: null,
+    innerId: null,
+    edge: null,
+  };
   private phase: TutorialPhase | null = null;
   private done = false;
   private seeding = false;
@@ -231,7 +239,13 @@ export class OnboardingView {
       return;
     }
     this.hideDesktopBanner();
-    this.refs = { nodeId: null, secondId: null, pageId: null, edge: null };
+    this.refs = {
+      nodeId: null,
+      secondId: null,
+      pageId: null,
+      innerId: null,
+      edge: null,
+    };
     this.phase = null;
     this.done = false;
     this.termSelected = false;
@@ -362,6 +376,19 @@ export class OnboardingView {
       const g = this.ctx.store.currentGraph();
       if (!this.refs.nodeId || !g.nodes[this.refs.nodeId]) this.refs.nodeId = ev.nodeId;
     }
+    if (
+      ev.type === "nodeCreated" &&
+      tour.current.id === "back" &&
+      this.ctx.store.path.length > 0
+    ) {
+      const book = this.ctx.store.currentBook();
+      if (
+        !this.refs.innerId ||
+        !findNodeInBook(book, this.refs.innerId)
+      ) {
+        this.refs.innerId = ev.nodeId;
+      }
+    }
     if (ev.type === "edgeCreated" && tour.current.id === "link") {
       this.refs.edge = { from: ev.edge.from, to: ev.edge.to };
       this.scheduleOpenEdgeMenu();
@@ -410,13 +437,26 @@ export class OnboardingView {
       }
       return false;
     }
+    if (step === "back") {
+      const book = this.ctx.store.currentBook();
+      if (this.refs.innerId && !findNodeInBook(book, this.refs.innerId)) {
+        this.refs.innerId = null;
+        this.done = false;
+        this.clearAdvanceTimer();
+      }
+      if (this.done) return false;
+      const intact = !!this.refs.nodeId && !!findNodeInBook(book, this.refs.nodeId);
+      if (!intact) {
+        this.enterStep();
+        return true;
+      }
+      return false;
+    }
     if (this.done) return false;
 
     let intact = true;
     if (step === "nesting") {
       intact = !!this.refs.nodeId && !!g.nodes[this.refs.nodeId];
-    } else if (step === "back") {
-      intact = this.ctx.store.path.length > 0;
     } else if (step === "templates") {
       intact = !!this.refs.nodeId && !!g.nodes[this.refs.nodeId];
     } else if (step === "terms") {
@@ -449,7 +489,7 @@ export class OnboardingView {
     if (!tour || !tour.active) return;
     const stepId = tour.current.id;
     const s = this.snapshot();
-    const nextPhase = phaseFor(stepId, s);
+    const nextPhase = this.done && this.phase ? this.phase : phaseFor(stepId, s);
     const changed = this.phase !== nextPhase;
     if (changed || force) {
       this.phase = nextPhase;
@@ -465,6 +505,13 @@ export class OnboardingView {
     const g = store.currentGraph();
     const nodeExists = !!this.refs.nodeId && !!g.nodes[this.refs.nodeId];
     const edgeExists = !!this.refs.edge && !!this.findRefEdge(g);
+    const book = store.currentBook();
+    const innerRef = this.refs.innerId ? findNodeInBook(book, this.refs.innerId) : null;
+    const innerExists = !!innerRef;
+    const innerReady =
+      innerExists &&
+      innerRef!.node.text.trim().length > 0 &&
+      !!resolveIcon(innerRef!.node.icon);
     return {
       nodeExists,
       edgeExists,
@@ -474,6 +521,10 @@ export class OnboardingView {
       pageOpen: this.ctx.page.isVisible(),
       termSelected: this.ctx.page.isVisible() && this.termSelected,
       modalOpen: this.ctx.modals.isOpen(),
+      depth: store.path.length,
+      innerExists,
+      innerReady,
+      searchOpen: !!document.getElementById("searchInput"),
     };
   }
 
@@ -536,6 +587,7 @@ export class OnboardingView {
             const nodeId = this.ensureNode();
             this.ctx.canvas.enterNode(nodeId);
           }
+          if (this.ctx.store.isSelectMode) this.ctx.canvas.setSelectMode(false);
           break;
         case "link":
           this.ensureRoot();
@@ -582,6 +634,9 @@ export class OnboardingView {
         if (ta) ta.blur();
       } else if (step === "link") {
         this.ctx.canvas.deselectEdge();
+      } else if (step === "back") {
+        if (this.ctx.modals.isOpen()) this.ctx.modals.closeModal();
+        $("iconPicker").classList.remove("visible");
       } else if (step === "templates") {
         if (this.ctx.modals.isOpen()) this.ctx.modals.closeModal();
         this.ctx.canvas.setSelectMode(false);
@@ -832,8 +887,19 @@ export class OnboardingView {
         return { title: t("tour.type.title"), text: t("tour.type.text") };
       case "enter":
         return { title: t("tour.enter.title"), text: t("tour.enter.text") };
+      case "inner-create":
+        return {
+          title: t("tour.innerCreate.title"),
+          text: coarse ? t("tour.innerCreate.textTouch") : t("tour.innerCreate.textMouse"),
+        };
+      case "inner-mark":
+        return { title: t("tour.innerMark.title"), text: t("tour.innerMark.text") };
       case "back":
         return { title: t("tour.back.title"), text: t("tour.back.text") };
+      case "search-open":
+        return { title: t("tour.searchOpen.title"), text: t("tour.searchOpen.text") };
+      case "search-find":
+        return { title: t("tour.searchFind.title"), text: t("tour.searchFind.text") };
       case "link":
         return { title: t("tour.link.title"), text: t("tour.link.text") };
       case "color":
@@ -878,8 +944,9 @@ export class OnboardingView {
     const copy = this.panelCopy(phase);
     const isCompare = stepId === "compare";
     let indicator = t("tour.stepIndicator", { current: tour.stepNumber, total: tour.total });
-    if (phase === "convert-page") {
-      indicator += " · " + t("tour.subStep", { sub: tour.stepNumber + ".1" });
+    const subStep = this.subStepFor(stepId, phase);
+    if (subStep !== null) {
+      indicator += " · " + t("tour.subStep", { sub: subStep });
     }
     let html =
       '<div class="tour-head">' +
@@ -976,6 +1043,20 @@ export class OnboardingView {
     html += "</div>";
     tooltip.classList.toggle("compare", isCompare);
     tooltip.innerHTML = html;
+  }
+
+  private subStepFor(stepId: TutorialStepId, phase: TutorialPhase): string | null {
+    if (stepId === "terms" && phase === "convert-page") {
+      return String(this.tour ? this.tour.stepNumber : 7) + ".1";
+    }
+    if (stepId !== "back") return null;
+    const base = this.tour ? this.tour.stepNumber : 4;
+    if (phase === "inner-create" || phase === "enter") return base + ".1";
+    if (phase === "inner-mark") return base + ".2";
+    if (phase === "back") return base + ".3";
+    if (phase === "search-open") return base + ".4";
+    if (phase === "search-find") return base + ".5";
+    return null;
   }
 
   private measureInput(modalOpen: boolean, pageOpen: boolean): LayoutInput {
@@ -1218,6 +1299,9 @@ export class OnboardingView {
     if (phase === "type" || phase === "enter") {
       const r = nodeRect(this.refs.nodeId);
       if (r) rects = [r];
+    } else if (phase === "inner-mark") {
+      const r = nodeRect(this.refs.innerId);
+      if (r) rects = [r];
     } else if (phase === "link" || phase === "select-nodes") {
       const a = nodeRect(this.refs.nodeId);
       const b = nodeRect(this.refs.secondId);
@@ -1249,7 +1333,8 @@ export class OnboardingView {
       case "welcome":
       case "compare":
         return { hole: null, pulse: null };
-      case "create": {
+      case "create":
+      case "inner-create": {
         const fab = this.rectOf(document.getElementById("fab"), 6);
         if (this.isCoarse()) {
           return { hole: fab ?? this.virtualCreateRect(freeZone), pulse: fab };
@@ -1263,6 +1348,14 @@ export class OnboardingView {
           this.nodeChildRect(this.refs.nodeId, ".badge", 6) ??
           this.nodeScreenRect(this.refs.nodeId, 20);
         return { hole, pulse: null };
+      }
+      case "inner-mark": {
+        const picker = document.getElementById("iconPicker");
+        const pulse = this.rectOf(document.getElementById("btnIcon"), 6);
+        if (picker && picker.classList.contains("visible")) {
+          return { hole: this.rectOf(picker, 6), pulse };
+        }
+        return { hole: this.nodeScreenRect(this.refs.innerId, 20), pulse };
       }
       case "back": {
         const crumbs = document.getElementById("crumbs");
@@ -1282,6 +1375,10 @@ export class OnboardingView {
         }
         return { hole: parentRect ?? crumbsRect, pulse: null };
       }
+      case "search-open":
+        return { hole: this.rectOf(document.getElementById("btnSearch"), 6), pulse: null };
+      case "search-find":
+        return { hole: null, pulse: null };
       case "link": {
         const rects: ScreenRect[] = [];
         const a = this.nodeScreenRect(this.refs.nodeId, 20);
@@ -1368,6 +1465,7 @@ export class OnboardingView {
     };
     switch (phase) {
       case "create":
+      case "inner-create":
         return document.getElementById("fab");
       case "type":
         return nodeEl(this.refs.nodeId);
@@ -1375,8 +1473,17 @@ export class OnboardingView {
         const base = nodeEl(this.refs.nodeId);
         return base?.querySelector(".badge") ?? base;
       }
+      case "inner-mark": {
+        const picker = document.getElementById("iconPicker");
+        if (picker && picker.classList.contains("visible")) return picker;
+        return nodeEl(this.refs.innerId);
+      }
       case "back":
         return document.querySelector('[data-tour="crumb-parent"]');
+      case "search-open":
+        return document.getElementById("btnSearch");
+      case "search-find":
+        return document.getElementById("searchInput");
       case "link":
         return nodeEl(this.refs.nodeId);
       case "color": {

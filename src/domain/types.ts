@@ -49,6 +49,7 @@ export interface Node {
   w: number;
   h: number;
   customSize?: boolean;
+  locked?: boolean;
   color?: NodeColor | null;
   icon?: string | null;
   type?: NodeType | null;

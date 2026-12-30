@@ -158,6 +158,27 @@ describe("Песочница обучения", () => {
     expect(store.currentGraph().nodes[created.id]).toBeTruthy();
   });
 
+  it("поиск в песочнице ищет по учебной библиотеке без адаптера и не видит реальные заметки", async () => {
+    const adapter = new RecordingAdapter(makeLibrary());
+    const spy = vi.spyOn(adapter, "search");
+    const store = new Store();
+    await store.init(adapter);
+    await store.beginSandbox();
+    const created = store.createNode(10, 10);
+    created.text = "учебный маяк";
+    created.icon = "star";
+    store.recordEdit(created, "text");
+    store.library.currentPath = [];
+    const word = await store.search({ text: "маяк", scope: "book" });
+    expect(word.map((r) => r.nodeId)).toEqual([created.id]);
+    const emoji = await store.search({ emoji: "⭐", scope: "book" });
+    expect(emoji.map((r) => r.nodeId)).toEqual([created.id]);
+    const real = await store.search({ text: "Реальный блок", scope: "all" });
+    expect(real).toEqual([]);
+    expect(spy).not.toHaveBeenCalled();
+    expect(store.library.currentPath).toEqual([]);
+  });
+
   it("endSandbox возвращает library/path/view/clipboard и сбрасывает историю", async () => {
     const adapter = new RecordingAdapter(makeLibrary());
     const store = new Store();

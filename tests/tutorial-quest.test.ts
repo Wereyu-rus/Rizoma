@@ -288,6 +288,27 @@ describe("Интерактивное обучение: квест из 8 шаг�
     elNode.dispatchEvent(pointerEvent("pointerup", { pointerId: 7, clientX: 10, clientY: 10 }));
   }
 
+  async function openStep4Search(innerText: string): Promise<HTMLInputElement> {
+    await reachStep(3);
+    expect(stepText()).toContain("4.1");
+    (document.getElementById("fab") as HTMLElement).click();
+    await settle();
+    const innerEl = nodeEls()[0];
+    typeInNode(innerEl, innerText);
+    await settle();
+    (document.getElementById("btnIcon") as HTMLElement).click();
+    await settle();
+    (document.querySelector("#iconGrid .icon-opt") as HTMLElement).click();
+    await settle();
+    const parentCrumb = document.querySelector('[data-tour="crumb-parent"]') as HTMLElement;
+    parentCrumb.click();
+    await flush();
+    (document.getElementById("btnSearch") as HTMLElement).click();
+    await settle();
+    expect(stepText()).toContain("4.5");
+    return document.getElementById("searchInput") as HTMLInputElement;
+  }
+
   function selectWordInPageEditor(word: string): void {
     const editor = document.getElementById("pageEditor") as HTMLElement;
     const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
@@ -390,6 +411,24 @@ describe("Интерактивное обучение: квест из 8 шаг�
     expect(stepText()).toContain("Шаг 3 из 8");
     await advance(600);
     expect(stepText()).toContain("Шаг 4 из 8");
+    expect(stepText()).toContain("4.1");
+    expect(tooltip().textContent).toContain("Создайте блок внутри");
+    expect(app.store.path).toHaveLength(1);
+
+    (document.getElementById("fab") as HTMLElement).click();
+    await settle();
+    expect(nodeEls()).toHaveLength(1);
+    expect(stepText()).toContain("4.2");
+    expect(tooltip().textContent).toContain("Добавьте слово и смайлик");
+    typeInNode(nodeEls()[0], "искра");
+    await settle();
+    expect(tooltip().textContent).toContain("Добавьте слово и смайлик");
+    (document.getElementById("btnIcon") as HTMLElement).click();
+    await settle();
+    expect(document.getElementById("iconPicker")!.classList.contains("visible")).toBe(true);
+    (document.querySelector("#iconGrid .icon-opt") as HTMLElement).click();
+    await settle();
+    expect(stepText()).toContain("4.3");
     expect(tooltip().textContent).toContain("Вернитесь на уровень выше");
 
     const parentCrumb = document.querySelector('[data-tour="crumb-parent"]') as HTMLElement;
@@ -398,7 +437,23 @@ describe("Интерактивное обучение: квест из 8 шаг�
     parentCrumb.click();
     await flush();
     expect(app.store.path).toHaveLength(0);
-    await advance(600);
+    expect(stepText()).toContain("4.4");
+    expect(tooltip().textContent).toContain("Откройте поиск");
+    (document.getElementById("btnSearch") as HTMLElement).click();
+    await settle();
+    expect(document.getElementById("searchInput")).toBeTruthy();
+    expect(stepText()).toContain("4.5");
+    expect(tooltip().textContent).toContain(
+      "Введите слово или фразу из блока либо нажмите на его смайлик",
+    );
+    const searchInput = document.getElementById("searchInput") as HTMLInputElement;
+    searchInput.value = "искра";
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(document.getElementById("searchResults")!.textContent).toContain("искра");
+    expect((control("next") as HTMLElement).hidden).toBe(false);
+    (control("next") as HTMLElement).click();
+    await settle();
     expect(stepText()).toContain("Шаг 5 из 8");
     expect(tooltip().textContent).toContain("Свяжите два блока");
     expect(rootNodes()).toHaveLength(2);
@@ -835,6 +890,78 @@ describe("Интерактивное обучение: квест из 8 шаг�
     expect(app.store.currentBook()?.name).toBe(t("tpl.start.diary.name"));
     expect(Object.keys(app.store.currentGraph().nodes).length).toBeGreaterThan(0);
     expect(document.getElementById("modalOverlay")!.classList.contains("visible")).toBe(false);
+  });
+
+  it("шаг 4: поиск находит блок по слову, фразе и смайлику, адаптер не вызывается", async () => {
+    const searchSpy = vi.spyOn(adapter, "search");
+
+    for (const query of ["искра", "искра света"]) {
+      const input = await openStep4Search("искра света");
+      input.value = query;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle();
+      expect((control("next") as HTMLElement).hidden, query).toBe(false);
+      expect(document.getElementById("searchResults")!.textContent).toContain("искра света");
+    }
+
+    const input = await openStep4Search("искра света");
+    const chip = Array.from(
+      document.querySelectorAll<HTMLElement>("#emojiChips .emoji-chip"),
+    ).find((c) => c.textContent?.includes("👑"));
+    expect(chip).toBeTruthy();
+    (chip as HTMLElement).click();
+    await settle();
+    expect((control("next") as HTMLElement).hidden).toBe(false);
+    expect(input.value).toBe("");
+    expect(searchSpy).not.toHaveBeenCalled();
+  });
+
+  it("шаг 4: ранний выход в корень показывает enter и возвращает внутрь", async () => {
+    await reachStep(3);
+    (document.getElementById("fab") as HTMLElement).click();
+    await settle();
+    typeInNode(nodeEls()[0], "слово");
+    await settle();
+    expect(stepText()).toContain("4.2");
+    const parentCrumb = document.querySelector('[data-tour="crumb-parent"]') as HTMLElement;
+    parentCrumb.click();
+    await flush();
+    expect(app.store.path).toHaveLength(0);
+    expect(tooltip().textContent).toContain("Загляните внутрь блока");
+    expect(stepText()).toContain("4.1");
+    (nodeEls()[0].querySelector(".badge") as HTMLElement).click();
+    await flush();
+    expect(app.store.path).toHaveLength(1);
+    expect(tooltip().textContent).toContain("Добавьте слово и смайлик");
+    expect(stepText()).toContain("4.2");
+  });
+
+  it("шаг 4: Undo удаления учебного блока сбрасывает innerId и возвращает 4.1", async () => {
+    await reachStep(3);
+    (document.getElementById("fab") as HTMLElement).click();
+    await settle();
+    expect(stepText()).toContain("4.2");
+    (document.getElementById("btnUndo") as HTMLButtonElement).click();
+    await settle();
+    expect(stepText()).toContain("4.1");
+    expect(app.store.path).toHaveLength(0);
+    expect(tooltip().textContent).toContain("Загляните внутрь блока");
+    (nodeEls()[0].querySelector(".badge") as HTMLElement).click();
+    await flush();
+    expect(app.store.path).toHaveLength(1);
+    expect(tooltip().textContent).toContain("Создайте блок внутри");
+    expect(nodeEls()).toHaveLength(0);
+  });
+
+  it("«Завершить» с открытым поиском закрывает окно и не сохраняет песочницу", async () => {
+    await openStep4Search("искра света");
+    expect(document.getElementById("searchInput")).toBeTruthy();
+    (control("finish") as HTMLElement).click();
+    await settle();
+    expect(app.store.isSandbox).toBe(false);
+    expect(document.getElementById("searchInput")).toBeNull();
+    expect(document.querySelector('.preset-card[data-template="diary"]')).toBeTruthy();
+    expect(adapter.saves.some((saved) => saved.includes(t("tutorial.sectionName")))).toBe(false);
   });
 
   it("наборы ключей ru и en совпадают, пустых значений нет", () => {

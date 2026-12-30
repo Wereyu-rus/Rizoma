@@ -30,7 +30,7 @@ export const en: TranslationDictionary = {
   "dom.missingElement": "Element not found: #{id}",
 
   // ===== Language =====
-  "lang.ru": "Русский",
+  "lang.ru": "\u0420\u0443\u0441\u0441\u043a\u0438\u0439",
   "lang.en": "English",
   "lang.switch": "Language",
   "lang.switchCompact": "Interface language",
@@ -46,6 +46,7 @@ export const en: TranslationDictionary = {
   "toolbar.search": "Search",
   "toolbar.paste": "Paste",
   "toolbar.icon": "Emoji label",
+  "toolbar.lock": "Lock / unlock",
   "toolbar.pageToggle": "Text / note mode",
   "toolbar.openPage": "Open text",
   "toolbar.copy": "Copy block",
@@ -117,6 +118,7 @@ export const en: TranslationDictionary = {
   "canvas.badgeEnter": "Enter inside",
   "canvas.portTitle": "Drag to connect",
   "canvas.resizeTitle": "Drag to resize",
+  "canvas.lockedBadge": "Block locked",
   "canvas.pageSnippetEmpty": "Click to open and write...",
   "canvas.pageMeta": "#{num} · {chars} chars{marks}",
   "canvas.presetApplied": "Template applied: {name}",
@@ -351,6 +353,9 @@ export const en: TranslationDictionary = {
   "help.basics.blocks.4.text": "The block number is always visible; the character counter shows while editing.",
   "help.basics.blocks.5.badge": "🗑",
   "help.basics.blocks.5.text": "Delete the selected block (or <kbd>Delete</kbd>). Numbering closes gaps.",
+  "help.basics.blocks.6.badge": "🔒",
+  "help.basics.blocks.6.text":
+    "The 🔒 button locks a block: position and size stay fixed and a blue frame appears. Dragging the strip of a locked block pans the canvas.",
 
   "help.basics.nest.title": "Nesting",
   "help.basics.nest.0.badge": "↳",
@@ -449,6 +454,9 @@ export const en: TranslationDictionary = {
     "Archive: send a block or a group; links, sizes, inner worlds and origin label are kept.",
   "help.nav.archive.3.badge": "⤴️",
   "help.nav.archive.3.text": "Restore from archive (with new numbers) or delete forever.",
+  "help.nav.archive.4.badge": "🎨",
+  "help.nav.archive.4.text":
+    "In selection mode set a color, emoji label or 🔒 for all selected blocks; pressing again clears the value.",
 
   "help.data.data.title": "Autosave and backups",
   "help.data.data.0.badge": "auto",
@@ -546,6 +554,18 @@ export const en: TranslationDictionary = {
   "tour.back.title": "Go back up a level",
   "tour.back.text":
     "You are inside the block. Press the highlighted name on the left of the top bar.",
+  "tour.innerCreate.title": "Create a block inside",
+  "tour.innerCreate.textTouch": "Tap the blue + button — a new block will appear inside.",
+  "tour.innerCreate.textMouse":
+    "Double-click the highlighted area inside the block or press +.",
+  "tour.innerMark.title": "Add a word and an emoji",
+  "tour.innerMark.text":
+    "Type a word in the block and pick an emoji with the 🎨 button on the bottom bar.",
+  "tour.searchOpen.title": "Open search",
+  "tour.searchOpen.text": "Press the 🔍 button in the top bar.",
+  "tour.searchFind.title": "Find this block",
+  "tour.searchFind.text":
+    "Type a word or phrase from the block or tap its emoji. Search finds the block even inside another block.",
   "tour.link.title": "Link two blocks",
   "tour.link.text":
     "Drag the circle on the right of the first block and drop it on the second.",

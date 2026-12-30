@@ -193,3 +193,7 @@ SELECT * FROM nodes WHERE book_id = :book_id AND num = 42;
 - При загрузке `normalizeLibrary` (`src/storage/libraryNormalize.ts`) отбрасывает битые элементы `sceneVersions` (не-объекты, без строковых `id`/`name`, без объекта `snapshot`), чинит `snapshot.id = node.id` и числовые/строковые поля метаданных.
 - При экспорте/импорте книги `bookIO` переназначает id узлов и **внутри снимков** (`snapshot.id`, `snapshot.child.nodes`, рёбра и `termMarks`), чтобы восстановление варианта после импорта ссылалось на новые id.
 - Проекция SQLite (`books`, `nodes`, `edges`, `term_marks`) и FTS5 (`nodes_fts`) `sceneVersions` не видят: текст из снимков не попадает в поиск, а удаление/замена в основном дереве не трогает варианты. Rust-тест `scene_versions_survive_json_and_do_not_pollute_projection` подтверждает round-trip поля в `library_json` и отсутствие записи в `nodes`/FTS.
+- **`Node.locked?: boolean`** — фиксация блока (запрет перетаскивания и ручного изменения размера; правка текста, цвет, метка, связи, вход внутрь и удаление разрешены):
+  - хранится только значение `true`; при снятии замка поле удаляется;
+  - `normalizeLibrary` (`src/storage/libraryNormalize.ts`) удаляет поле, если `locked !== true`, поэтому старые файлы и значения вроде `"yes"` читаются как незафиксированные;
+  - в реляционную проекцию `nodes` и FTS5 поле не входит; SQL-миграция не требуется, источник истины — `app_state.library_json`.

@@ -207,6 +207,7 @@ export class CanvasView {
       if (n.customSize) elNode.style.height = size.h + "px";
     }
     if (n.color) elNode.dataset.color = n.color;
+    if (n.locked) elNode.classList.add("locked");
     if (store.selectedNodes.has(n.id)) elNode.classList.add("multi-sel");
 
     elNode.addEventListener(
@@ -288,6 +289,16 @@ export class CanvasView {
     const icChar = resolveIcon(n.icon);
     if (icChar) {
       elNode.appendChild(el<HTMLDivElement>("div", "icon-badge", icChar));
+    }
+
+    if (n.locked) {
+      const lockBadge = el<HTMLDivElement>("div", "lock-badge");
+      lockBadge.setAttribute("aria-label", t("canvas.lockedBadge"));
+      lockBadge.innerHTML =
+        '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" focusable="false">' +
+        '<path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm0 2a3 3 0 0 1 3 3v3H9V7a3 3 0 0 1 3-3zm0 10a2 2 0 0 1 1 3.73V20h-2v-2.27A2 2 0 0 1 12 14z"/>' +
+        "</svg>";
+      elNode.appendChild(lockBadge);
     }
 
     const resizeHandle = el<HTMLDivElement>("div", "resize-handle");
@@ -432,6 +443,7 @@ export class CanvasView {
   }
 
   private startDrag(n: Node, elNode: HTMLElement, e: PointerEvent): void {
+    if (n.locked) return;
     if (!this.canStartGesture(e)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -478,6 +490,7 @@ export class CanvasView {
 
   private startResize(n: Node, elNode: HTMLElement, ta: HTMLTextAreaElement, e: PointerEvent): void {
     if (n.type === "page") return;
+    if (n.locked) return;
     if (!this.canStartGesture(e)) return;
     e.preventDefault();
     e.stopPropagation();

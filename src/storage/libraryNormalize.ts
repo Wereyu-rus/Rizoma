@@ -26,6 +26,7 @@ function ensureNodeShape(node: Node): Node {
   if (typeof node.w !== "number" || !Number.isFinite(node.w) || node.w <= 0) node.w = defaultW;
   if (typeof node.h !== "number" || !Number.isFinite(node.h) || node.h <= 0) node.h = defaultH;
   if (typeof node.num !== "number" || !Number.isFinite(node.num)) node.num = 0;
+  if (node.locked !== true) delete node.locked;
   return node;
 }
 

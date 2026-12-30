@@ -5,6 +5,8 @@ export type AppEvent =
   | { type: "nodesDeleted"; nodeIds: string[] }
   | { type: "nodeEdited"; nodeId: string; field: "text" | "pageTitle"; length: number }
   | { type: "nodeColored"; nodeId: string; color: NodeColor | null }
+  | { type: "nodeIconChanged"; nodeIds: string[]; icon: string | null }
+  | { type: "searchCompleted"; text: string; emoji: string | null; nodeIds: string[] }
   | { type: "pathChanged"; from: string[]; to: string[] }
   | { type: "edgeCreated"; edge: Edge }
   | { type: "edgeStyled"; edge: Edge; patch: Partial<EdgeStyle> }
