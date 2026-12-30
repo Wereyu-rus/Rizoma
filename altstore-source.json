@@ -51,7 +51,7 @@
           "date": "2026-12-27",
           "localizedDescription": "Версия 1.1.1: Undo/Redo, исправление вёрстки при ресайзе карточек, порядок пунктов меню, стресс- и UI-тесты.",
           "downloadURL": "https://github.com/Wereyu-rus/Rizoma/releases/download/v1.1.1/Rizoma-ios-unsigned.1.ipa",
-          "size": 4335246,
+          "size": 4395182,
           "minOSVersion": "15.0"
         }
       ],
