@@ -14,13 +14,12 @@ import { tPro } from "./i18n";
 import { openAppearancePanel, openExportPanel, openStatsPanel, openTtsPanel } from "./panel";
 import type { ExportPanelDeps, ProPanelDeps } from "./panel";
 import { openFindReplacePanel } from "./findReplacePanel";
-import { productionRewardedAds } from "./rewarded";
 import { openScenePanel } from "./scenePanel";
 import { isTtsAvailable } from "./tts";
 import { openWikiPanel } from "./wikiPanel";
 
 export async function installPro(app: App): Promise<void> {
-  const access = createProAccess(productionRewardedAds);
+  const access = createProAccess();
   let saved = await loadSavedAppearance();
 
   const activeAppearance = (): Appearance =>
@@ -36,10 +35,41 @@ export async function installPro(app: App): Promise<void> {
     }
     timer = null;
   };
+  let touchTimer: number | null = null;
+  const clearTouchTimer = (): void => {
+    if (
+      touchTimer !== null &&
+      typeof window !== "undefined" &&
+      typeof window.clearInterval === "function"
+    ) {
+      window.clearInterval(touchTimer);
+    }
+    touchTimer = null;
+  };
+  const syncTouchTimer = (): void => {
+    clearTouchTimer();
+    const status = access.getProStatus();
+    if (!status.active || status.source !== "trial_24h") return;
+    if (
+      typeof window === "undefined" ||
+      typeof window.setInterval !== "function"
+    ) {
+      return;
+    }
+    touchTimer = window.setInterval(
+      () => {
+        void access.touch().then(() => {
+          restore();
+          scheduleExpiry();
+        });
+      },
+      10 * 60 * 1000,
+    );
+  };
   const scheduleExpiry = (): void => {
     clearTimer();
     const status = access.getProStatus();
-    if (status.source !== "rewarded_24h" || !status.expiresAt) return;
+    if (!status.active || !status.expiresAt) return;
     const delay = status.expiresAt - Date.now();
     if (
       delay <= 0 ||
@@ -53,23 +83,30 @@ export async function installPro(app: App): Promise<void> {
         timer = null;
         restore();
         scheduleExpiry();
+        syncTouchTimer();
       },
       Math.min(delay + 100, 2147483647),
     );
   };
-
-  await access.init();
-  restore();
-  access.subscribe(() => {
+  const refresh = (): void => {
     restore();
     scheduleExpiry();
-  });
-  scheduleExpiry();
+    syncTouchTimer();
+  };
+
+  await access.init();
+  await access.touch();
+  refresh();
+  access.subscribe(refresh);
 
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("visibilitychange", () => {
-      restore();
-      scheduleExpiry();
+      void access
+        .touch()
+        .catch(() => {})
+        .then(() => {
+          refresh();
+        });
     });
   }
 
@@ -84,7 +121,6 @@ export async function installPro(app: App): Promise<void> {
     access,
     getSaved: () => saved,
     setSaved: save,
-    adAvailable: () => productionRewardedAds.isAvailable(),
     openExport: () => openExportPanel(toolDeps),
     openStats: () => openStatsPanel(toolDeps),
     openTts: () => openTtsPanel(toolDeps),

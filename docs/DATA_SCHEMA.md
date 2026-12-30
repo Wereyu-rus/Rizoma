@@ -197,3 +197,12 @@ SELECT * FROM nodes WHERE book_id = :book_id AND num = 42;
   - хранится только значение `true`; при снятии замка поле удаляется;
   - `normalizeLibrary` (`src/storage/libraryNormalize.ts`) удаляет поле, если `locked !== true`, поэтому старые файлы и значения вроде `"yes"` читаются как незафиксированные;
   - в реляционную проекцию `nodes` и FTS5 поле не входит; SQL-миграция не требуется, источник истины — `app_state.library_json`.
+
+## 5. Ключи `app_state` вне библиотеки
+
+Таблица `app_state` хранит служебные значения в формате `TEXT`, не входящие в `library_json`:
+
+- **`pro_license_key_v1`** — введённый офлайн-ключ Pro `RZM1.<payload>.<signature>` (payload содержит `tier`, `plan` и необязательный `exp` в Unix-секундах; ключи без `exp` бессрочные).
+- **`pro_trial_v1`** — JSON `{ "startedAt": <мс>, "lastSeen": <мс> }` факта активации 24-часового пробного периода Pro. Дополнительно нативная метка хранится вне каталога приложения: Windows/macOS/iOS — Credential Manager/Keychain через `keyring` (сервис `com.wereyu.rizoma.trial`, пользователь `v1`), Linux — `$XDG_STATE_HOME/rizoma/trial-v1` (fallback `~/.local/state/rizoma/trial-v1`), Android — пока не создаётся (`unavailable`), Web — только `localStorage`. При удалении приложения `app_state` пропадает, а нативная метка на Windows/macOS/iOS/Linux остаётся до ручного удаления (см. `PRIVACY.md`).
+- **`pro_appearance_v1`** — JSON выбранной темы/шрифтов/размера заметок Pro.
+- **`onboarding_*`, `template_chosen_v1`** — UI-флаги онбординга и выбора стартового шаблона (`src/storage/uiPrefs.ts`).

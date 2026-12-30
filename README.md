@@ -1,4 +1,4 @@
-# Rizoma 1.2.1
+# Rizoma 1.2.2
 
 [English](#english) | [Русский](#русский)
 
@@ -9,6 +9,13 @@
 **Rizoma** is an offline-first application for plot blueprints, a personal knowledge base and notes. It is a graph of blocks with arbitrary nesting, links, term marks, an archive and a full-screen note editor. All data is stored locally on your device.
 
 **Stack:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). The UI is built with Vanilla TS/CSS and no UI frameworks.
+
+### What's new in 1.2.2
+
+- **Pro trial and key terms:** a 24-hour Pro trial once per device (with confirmation, no payment or sign-up) and offline license keys with month/year/lifetime plans and real expiry; an active key takes priority over the trial. No ads and no mandatory subscriptions.
+- **Collapsible backups:** the backup list is grouped by day and collapsed by default, with per-copy deletion and "Delete old" (keep 3/5/10) actions; import and export are grouped in a submenu.
+- **Block locking:** lock blocks against dragging and manual resize (text editing, colors, links and deletion remain available), plus bulk color/emoji/lock actions for selected blocks.
+- **Tutorial step 4:** nested blocks and sandbox search are explained in substeps 4.1–4.5 without touching real notes.
 
 ### What's new in 1.2.1
 
@@ -191,6 +198,13 @@ The contents of the `src/pro/` directory are a proprietary extension of the auth
 **Rizoma** — offline-first приложение для сюжетного блупринта, базы знаний и личных заметок. Это граф блоков с вложенностью любого уровня, связями, метками-терминами, архивом и полноэкранным редактором заметок. Все данные хранятся локально.
 
 **Стек:** Tauri 2.0 + Rust + TypeScript + SQLite (FTS5). Интерфейс — Vanilla TS/CSS, без фреймворков.
+
+### Что нового в 1.2.2
+
+- **Пробный Pro и сроки ключей:** пробный период Pro на 24 часа один раз на устройство (с подтверждением, без оплаты и регистрации) и офлайн-ключи с тарифами месяц/год/бессрочный и реальным сроком действия; действующий ключ важнее пробного периода. Без рекламы и обязательных подписок.
+- **Сворачиваемые бэкапы:** список резервных копий сгруппирован по дням и свёрнут по умолчанию, добавлены удаление одной копии и «Удалить старые» (оставить 3/5/10); импорт и экспорт объединены в подменю.
+- **Фиксация блоков:** замок запрещает перетаскивание и ручной ресайз (текст, цвет, связи и удаление доступны), плюс массовые цвет/метка/замок для выделенных блоков.
+- **Шаг 4 обучения:** вложенный блок и поиск в песочнице разобраны в подшагах 4.1–4.5 без затрагивания реальных заметок.
 
 ### Что нового в 1.2.1
 

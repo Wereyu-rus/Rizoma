@@ -3,7 +3,7 @@
   "identifier": "com.wereyu.rizoma.source",
   "sourceURL": "https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/altstore-source.json",
   "subtitle": "Офлайн-граф заметок, сюжетных блупринтов и базы знаний",
-  "description": "Rizoma — offline-first приложение для сюжетного блупринта, базы знаний и личных заметок. Граф блоков с вложенностью, метки-термины, полноэкранный редактор и локальные резервные копии. Без рекламы и подписок.",
+  "description": "Rizoma — offline-first приложение для сюжетного блупринта, базы знаний и личных заметок. Граф блоков с вложенностью, метки-термины, полноэкранный редактор и локальные резервные копии. Без рекламы и обязательных подписок.",
   "iconURL": "https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/docs/store/icon.png",
   "headerURL": "https://raw.githubusercontent.com/Wereyu-rus/Rizoma/main/docs/store/social-preview.png",
   "website": "https://github.com/Wereyu-rus/Rizoma",

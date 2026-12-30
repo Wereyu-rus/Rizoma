@@ -286,12 +286,15 @@
   font-size: 12px;
   margin-bottom: 8px;
 }
-.pro-ad-btn {
+.pro-trial-btn {
   width: 100%;
   font-size: 13px;
   padding: 8px 12px;
   height: auto;
   margin-top: 2px;
+}
+.pro-trial-sub {
+  margin: 6px 0 8px;
 }
 .pro-footer {
   display: flex;

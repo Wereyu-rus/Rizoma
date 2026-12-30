@@ -1,14 +1,11 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   PRO_LICENSE_PREF_KEY,
-  PRO_REWARDED_MS,
-  PRO_REWARDED_PREF_KEY,
   createProAccess,
   requirePro,
 } from "../src/pro/access";
-import { verifyLicenseKey } from "../src/pro/licenseKey";
-import { createMockRewardedAds, productionRewardedAds } from "../src/pro/rewarded";
-import type { RewardedAdAdapter } from "../src/pro/rewarded";
+import { readLicenseKey, verifyLicenseKey } from "../src/pro/licenseKey";
+import { unavailableTrialMarkerStore } from "../src/pro/trial";
 
 class MemoryStorage {
   private map = new Map<string, string>();
@@ -50,8 +47,8 @@ async function makeLicense(payload: string): Promise<string> {
   return "RZM1." + b64url(data) + "." + b64url(new Uint8Array(sig));
 }
 
-function verifyWithTestKey(key: string): Promise<boolean> {
-  return verifyLicenseKey(key, publicJwk);
+function readWithTestKey(key: string) {
+  return readLicenseKey(key, publicJwk);
 }
 
 beforeAll(async () => {
@@ -75,6 +72,11 @@ describe("Проверка лицензионного ключа", () => {
     const [prefix, payloadSeg, sigSeg] = key.split(".");
 
     expect(await verifyLicenseKey(key, publicJwk)).toBe(true);
+    expect(await readLicenseKey(key, publicJwk)).toEqual({
+      tier: "pro",
+      plan: "lifetime",
+      expiresAt: null,
+    });
 
     const fakePayload = b64url(new TextEncoder().encode('{"v":1,"tier":"free"}'));
     expect(await verifyLicenseKey(`${prefix}.${fakePayload}.${sigSeg}`, publicJwk)).toBe(false);
@@ -111,7 +113,7 @@ describe("Проверка лицензионного ключа", () => {
 describe("Pro-доступ", () => {
   it("активирует верный ключ, сохраняет его и переживает init", async () => {
     const storage = installStorage();
-    const access = createProAccess(createMockRewardedAds(), () => 1000, verifyWithTestKey);
+    const access = createProAccess(unavailableTrialMarkerStore, () => 1000, readWithTestKey);
     await access.init();
 
     const key = await makeLicense('{"v":1,"tier":"pro"}');
@@ -120,7 +122,7 @@ describe("Pro-доступ", () => {
     expect(access.getProStatus()).toEqual({ active: true, source: "offline_key" });
     expect(storage.getItem(prefKey(PRO_LICENSE_PREF_KEY))).toBe(key);
 
-    const reloaded = createProAccess(createMockRewardedAds(), () => 1000, verifyWithTestKey);
+    const reloaded = createProAccess(unavailableTrialMarkerStore, () => 1000, readWithTestKey);
     await reloaded.init();
     expect(reloaded.isProActive()).toBe(true);
     expect(reloaded.getProStatus()).toEqual({ active: true, source: "offline_key" });
@@ -128,7 +130,7 @@ describe("Pro-доступ", () => {
 
   it("не активирует неверный или пустой ключ и ничего не сохраняет", async () => {
     const storage = installStorage();
-    const access = createProAccess(createMockRewardedAds(), () => 1000, verifyWithTestKey);
+    const access = createProAccess(unavailableTrialMarkerStore, () => 1000, readWithTestKey);
     await access.init();
 
     expect(await access.activateKey("garbage")).toBe(false);
@@ -138,88 +140,9 @@ describe("Pro-доступ", () => {
     expect(storage.getItem(prefKey(PRO_LICENSE_PREF_KEY))).toBeNull();
   });
 
-  it("реклама dismissed/failed/ошибка не открывает Pro", async () => {
-    for (const result of ["dismissed", "failed"] as const) {
-      installStorage();
-      const access = createProAccess(createMockRewardedAds(result), () => 1000, verifyWithTestKey);
-      await access.init();
-      expect(await access.unlockByAd()).toBe(false);
-      expect(access.isProActive()).toBe(false);
-    }
-
-    installStorage();
-    const throwing: RewardedAdAdapter = {
-      isAvailable: () => true,
-      show: async () => {
-        throw new Error("ad sdk error");
-      },
-    };
-    const access = createProAccess(throwing, () => 1000, verifyWithTestKey);
-    await access.init();
-    expect(await access.unlockByAd()).toBe(false);
-    expect(access.isProActive()).toBe(false);
-  });
-
-  it("реклама rewarded открывает Pro на 24 часа с точными границами", async () => {
-    installStorage();
-    const clock = { now: 1_000_000 };
-    const access = createProAccess(createMockRewardedAds("rewarded"), () => clock.now, verifyWithTestKey);
-    await access.init();
-
-    expect(await access.unlockByAd()).toBe(true);
-    const expiresAt = 1_000_000 + PRO_REWARDED_MS;
-    expect(access.getProStatus()).toEqual({ active: true, source: "rewarded_24h", expiresAt });
-
-    clock.now = expiresAt - 1;
-    expect(access.isProActive()).toBe(true);
-
-    clock.now = expiresAt;
-    expect(access.isProActive()).toBe(false);
-    expect(access.getProStatus().source).toBe("none");
-  });
-
-  it("перевод часов назад делает expiresAt больше now + 24ч недействительным", async () => {
-    const storage = installStorage();
-    const clock = { now: 5_000_000 };
-    storage.setItem(prefKey(PRO_REWARDED_PREF_KEY), String(clock.now + PRO_REWARDED_MS + 1));
-    const access = createProAccess(createMockRewardedAds(), () => clock.now, verifyWithTestKey);
-    await access.init();
-    expect(access.isProActive()).toBe(false);
-
-    storage.setItem(prefKey(PRO_REWARDED_PREF_KEY), String(clock.now + PRO_REWARDED_MS));
-    const exact = createProAccess(createMockRewardedAds(), () => clock.now, verifyWithTestKey);
-    await exact.init();
-    expect(exact.isProActive()).toBe(true);
-  });
-
-  it("ключ важнее рекламы", async () => {
-    installStorage();
-    const clock = { now: 2_000_000 };
-    const access = createProAccess(createMockRewardedAds("rewarded"), () => clock.now, verifyWithTestKey);
-    await access.init();
-
-    expect(await access.unlockByAd()).toBe(true);
-    expect(access.getProStatus().source).toBe("rewarded_24h");
-
-    const key = await makeLicense('{"v":1,"tier":"pro"}');
-    expect(await access.activateKey(key)).toBe(true);
-    expect(access.getProStatus()).toEqual({ active: true, source: "offline_key" });
-  });
-
-  it("production-адаптер рекламы недоступен", async () => {
-    expect(productionRewardedAds.isAvailable()).toBe(false);
-    expect(await productionRewardedAds.show()).toBe("failed");
-
-    installStorage();
-    const access = createProAccess(productionRewardedAds, () => 1000, verifyWithTestKey);
-    await access.init();
-    expect(await access.unlockByAd()).toBe(false);
-    expect(access.isProActive()).toBe(false);
-  });
-
   it("при чистом хранилище Pro выключен до и после init", async () => {
     installStorage();
-    const access = createProAccess(productionRewardedAds);
+    const access = createProAccess(unavailableTrialMarkerStore);
     expect(access.isProActive()).toBe(false);
     expect(access.getProStatus()).toEqual({ active: false, source: "none" });
 
@@ -241,27 +164,16 @@ describe("Pro-доступ", () => {
     for (const bad of badKeys) {
       const storage = installStorage();
       storage.setItem(prefKey(PRO_LICENSE_PREF_KEY), bad);
-      const access = createProAccess(productionRewardedAds, () => 1000);
+      const access = createProAccess(unavailableTrialMarkerStore, () => 1000);
       await access.init();
       expect(access.isProActive(), JSON.stringify(bad)).toBe(false);
       expect(access.getProStatus()).toEqual({ active: false, source: "none" });
     }
   });
 
-  it("повреждённое значение срока рекламного Pro не открывает доступ", async () => {
-    for (const raw of ["NaN", "Infinity", "", "   ", "0", "-1", "abc", "0x10", "1e12"]) {
-      const storage = installStorage();
-      storage.setItem(prefKey(PRO_REWARDED_PREF_KEY), raw);
-      const access = createProAccess(productionRewardedAds, () => 1000);
-      await access.init();
-      expect(access.isProActive(), JSON.stringify(raw)).toBe(false);
-      expect(access.getProStatus()).toEqual({ active: false, source: "none" });
-    }
-  });
-
   it("requirePro и subscribe работают по статусу и при активации", async () => {
     installStorage();
-    const access = createProAccess(createMockRewardedAds(), () => 1000, verifyWithTestKey);
+    const access = createProAccess(unavailableTrialMarkerStore, () => 1000, readWithTestKey);
     await access.init();
     let notifications = 0;
     const unsubscribe = access.subscribe(() => {
@@ -287,7 +199,7 @@ describe("Pro-доступ", () => {
     expect({ ran, locked }).toEqual({ ran: 1, locked: 1 });
 
     unsubscribe();
-    expect(await access.unlockByAd()).toBe(true);
+    expect(await access.activateKey(await makeLicense('{"v":1,"tier":"pro"}'))).toBe(true);
     expect(notifications).toBe(1);
   });
 });

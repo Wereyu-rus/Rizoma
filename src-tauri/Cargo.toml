@@ -1,6 +1,6 @@
 [package]
 name = "rizoma"
-version = "1.2.1"
+version = "1.2.2"
 description = "Rizoma 2.0 — сюжетный блупринт и база знаний (offline-first)"
 authors = ["Rizoma"]
 edition = "2021"
@@ -22,3 +22,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 time = { version = "0.3", features = ["local-offset"] }
+
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "ios"))'.dependencies]
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }

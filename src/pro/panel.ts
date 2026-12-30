@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Wereyu-rus. All rights reserved. Proprietary — see src/pro/LICENSE
 import { sanitizeFileName } from "../domain/exportText";
 import { getLocale } from "../i18n";
+import { confirmDialog } from "../storage/dialog";
 import * as vault from "../storage/vault";
 import type { App } from "../ui/app";
 import { escapeHtml, toast } from "../ui/dom";
@@ -21,6 +22,7 @@ import { buildEpub } from "./export/epub";
 import { printBook } from "./export/print";
 import { tPro } from "./i18n";
 import type { ProTranslationKey } from "./i18n";
+import { readLicenseKey } from "./licenseKey";
 import { collectStats, previewNumber } from "./stats";
 import type { TextStats } from "./stats";
 import { createTts, isTtsAvailable, speechParagraphs } from "./tts";
@@ -130,7 +132,6 @@ export interface ProPanelDeps {
   access: ProAccessProvider;
   getSaved(): Appearance;
   setSaved(next: Appearance): Promise<void>;
-  adAvailable(): boolean;
   openExport(): void;
   openStats(): void;
   openTts(): void;
@@ -186,12 +187,13 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
 
   const buildStatusHtml = (): string => {
     const status = access.getProStatus();
+    const trialState = access.getTrialState();
     let html = "";
     if (status.active) {
       const label =
         status.source === "offline_key"
           ? tPro("pro.activeKey")
-          : tPro("pro.activeAd", { time: formatExpiry(status.expiresAt ?? 0) });
+          : tPro("pro.activeTrial", { time: formatExpiry(status.expiresAt ?? 0) });
       html +=
         '<div class="pro-status active"><span class="pro-dot"></span>' +
         escapeHtml(label) +
@@ -200,7 +202,11 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
       html +=
         '<div class="pro-status"><span class="pro-dot"></span>' +
         escapeHtml(tPro("pro.inactive")) +
-        "</div>" +
+        "</div>";
+      if (status.expiredKey) {
+        html += '<div class="pro-error">' + escapeHtml(tPro("pro.keyExpired")) + "</div>";
+      }
+      html +=
         '<p class="pro-hint">' +
         escapeHtml(tPro("panel.proHint")) +
         "</p>";
@@ -219,17 +225,25 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
         escapeHtml(tPro("key.activate")) +
         "</button>" +
         "</div>";
+      if (trialState === "available") {
+        html +=
+          '<button type="button" class="tool pro-trial-btn" data-act="trial-start"' +
+          (busy ? " disabled" : "") +
+          ">" +
+          escapeHtml(tPro("trial.button")) +
+          "</button>" +
+          '<p class="pro-hint pro-trial-sub">' +
+          escapeHtml(tPro("trial.sub")) +
+          "</p>";
+      } else if (trialState === "used") {
+        html +=
+          '<p class="pro-hint pro-trial-used">' +
+          escapeHtml(tPro("trial.used")) +
+          "</p>";
+      }
     }
     if (error) {
       html += '<div class="pro-error">' + escapeHtml(error) + "</div>";
-    }
-    if (!status.active && deps.adAvailable()) {
-      html +=
-        '<button type="button" class="tool pro-ad-btn" data-act="ad-unlock"' +
-        (busy ? " disabled" : "") +
-        ">" +
-        escapeHtml(tPro("ad.unlock")) +
-        "</button>";
     }
     return html;
   };
@@ -383,7 +397,12 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
       const ok = await access.activateKey(key);
       busy = false;
       if (!ok) {
-        error = tPro("key.invalid");
+        const info = await readLicenseKey(key).catch(() => null);
+        if (info && info.expiresAt !== null && info.expiresAt <= Date.now()) {
+          error = tPro("pro.keyExpired");
+        } else {
+          error = tPro("key.invalid");
+        }
         render();
         return;
       }
@@ -401,15 +420,30 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
     }
   };
 
-  const unlockByAd = async (): Promise<void> => {
+  const startTrial = async (): Promise<void> => {
     if (busy) return;
     busy = true;
     error = "";
+    let confirmed = false;
     try {
-      const ok = await access.unlockByAd();
+      confirmed = await confirmDialog(tPro("trial.confirm"));
+    } catch {
+      confirmed = false;
+    }
+    if (!confirmed) {
       busy = false;
-      if (!ok) {
-        error = tPro("ad.notCompleted");
+      return;
+    }
+    try {
+      const result = await access.activateTrial();
+      busy = false;
+      if (result === "used") {
+        error = tPro("trial.used");
+        render();
+        return;
+      }
+      if (result === "failed") {
+        error = tPro("trial.failed");
         render();
         return;
       }
@@ -522,8 +556,8 @@ export function openAppearancePanel(deps: ProPanelDeps): void {
         void activateKey();
         return;
       }
-      if (target.closest('[data-act="ad-unlock"]')) {
-        void unlockByAd();
+      if (target.closest('[data-act="trial-start"]')) {
+        void startTrial();
       }
     };
     content.onchange = (e) => {

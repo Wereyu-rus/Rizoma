@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
 
 pub mod db;
+pub mod trial;
 pub mod vault;
 
 /// Флаг «закрытие уже инициировано» — защита от повторной обработки CloseRequested.
@@ -62,6 +63,8 @@ pub fn run() {
             vault::import_full_library,
             vault::save_text_file,
             vault::save_binary_file,
+            trial::trial_read,
+            trial::trial_claim,
             finish_close
         ])
         .setup(|app| {

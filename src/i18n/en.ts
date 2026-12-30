@@ -605,7 +605,7 @@ export const en: TranslationDictionary = {
     "Built-in project templates, ready-made snippets and your own Template Archive",
   "tour.free.search": "Instant search across the whole book, #N numbers and nested levels",
   "tour.free.history": "Smart undo and redo (Undo / Redo) and multi-select",
-  "tour.free.local": "Fully offline: no sign-up, ads or subscriptions",
+  "tour.free.local": "Fully offline: no sign-up, ads or mandatory subscriptions",
   "tour.free.json": "Import and export of .json files",
   "tour.free.backups": "Automatic local backups",
   "tour.pro.title": "Rizoma Pro: extra features",

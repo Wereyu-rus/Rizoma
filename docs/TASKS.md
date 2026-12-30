@@ -172,14 +172,14 @@
   3. Подключение шаблона: 4-я карточка, `createBookFromTemplate`, подтверждение замены библиотеки.
   4. CSS-переменные тем/шрифтов и применение оформления без изменения вида по умолчанию.
   5. Точка расширения `src/ui/extensions.ts`: `menuExtensions` в меню, `opts` у `openModal`, `uiDefaults.noteFontSize`.
-  6. Доступ Pro: ECDSA P-256 ключи (`licenseKey.ts`), `access.ts`, `rewarded.ts`, `scripts/pro-key.mjs`.
+  6. Доступ Pro: ECDSA P-256 ключи (`licenseKey.ts`), `access.ts`, `scripts/pro-key.mjs` (рекламная заглушка удалена в 1.2.2).
   7. Панель «Внешний вид и Pro» с примеркой и откатом без Pro.
   8. EPUB 3: `bookHtml.ts`, `epub.ts`, `zip.ts` (CRC32, ZIP STORE, `mimetype` первым), `save_binary_file` в Rust и `saveBinaryFile` в `src/storage/vault.ts`.
   9. Печать/PDF: `print.ts` (`#printRoot`, `@media print`), превью первой главы в `<iframe sandbox srcdoc>` без Pro, панель экспорта.
   10. Релиз 1.1.0: версии в `package.json`/`tauri.conf.json`/`Cargo.toml`/`Cargo.lock`, Android `versionCode +1`, документация, черновая запись в `altstore-source.json`.
 - **Критерии:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` — зелёные.
 - **Результат:**
-  - Pro: `src/pro/{index,access,licenseKey,rewarded,appearance,panel,i18n}.ts`, `src/pro/pro.css`, `scripts/pro-key.mjs`; `tests/pro-access.test.ts`, `tests/pro-appearance.test.ts`.
+  - Pro: `src/pro/{index,access,licenseKey,appearance,panel,i18n}.ts`, `src/pro/pro.css`, `scripts/pro-key.mjs`; `tests/pro-access.test.ts`, `tests/pro-appearance.test.ts`.
   - Экспорт: `src/pro/export/{bookHtml,epub,zip,print}.ts`; `save_binary_file`, `write_picked_bytes`, `write_binary_file` в `src-tauri/src/vault.rs`; `saveBinaryFile` в `src/storage/vault.ts`; панель экспорта в `src/pro/panel.ts`, пункт меню «Экспорт книги (Pro)».
   - Печать: `#printRoot` + `@media print` в `src/pro/pro.css`; превью первой главы в `<iframe sandbox srcdoc>` для не-Pro.
   - Тесты: `tests/pro-epub.test.ts` (CRC32, ZIP/EPUB-структура, экранирование XML, ссылки-термины, пустая книга, превью), Rust-тест `vault::tests::save_binary_file_accepts_only_epub_and_preserves_bytes`.
@@ -276,6 +276,36 @@
   - Обучение/UI: `src/ui/{tutorialScene,onboarding,canvas}.ts`, `src/ui/styles/tutorial.css`, `src/i18n/{ru,en}.ts`.
   - Тесты: `tests/{pro-text-match,pro-wiki,pro-find-replace,pro-scene-versions,pro-tools-ui}.test.ts`, обновлены `tests/{import-ids,pro-features,tutorial-layout,tutorial-quest}.test.ts`.
   - Документация: `docs/DATA_SCHEMA.md`, ADR-0014 в `docs/DECISIONS.md`, эта задача в `docs/TASKS.md`.
+
+## v1.2.2 — бэкапы, меню, обучение, фиксация блоков и пробный Pro
+
+### Task 16: Сворачиваемые резервные копии и подменю «Импорт / Экспорт»
+- **Статус:** Done
+- **Цель:** Сделать длинный список из 25 бэкапов управляемым, объединить импорт/экспорт в подменю и обновить справку.
+- **Результат:**
+  - Rust: `vault.rs` — `delete_backup_in`, `prune_backups_in`, команды `delete_backup`/`prune_backups` (только имя файла, защита от путей, `keep == 0` — ошибка); `lib.rs` регистрирует команды.
+  - UI: `src/ui/backupGroups.ts` (группировка по дням), `src/storage/vault.ts` (`deleteBackup`, `pruneBackups`), `src/ui/modals.ts` — внешний `<details>` «Резервные копии (N)», дни, удаление и «Удалить старые» через `confirmDialog`; в меню пункт `io` с подменю `import`/`export`.
+  - Тесты: `tests/backup-groups.test.ts`, `tests/vault-panel.test.ts`, обновлён `tests/ui-interaction.test.ts`; Rust-тесты удаления/очистки.
+
+### Task 17: Фиксация блоков, массовые действия и шаг 4 обучения
+- **Статус:** Done
+- **Цель:** Добавить замок блока, массовые цвет/метку/замок и обучение вложенному блоку с поиском, не меняя формат JSON.
+- **Результат:**
+  - Домен/состояние: `Node.locked?: boolean` (только `true`, нормализация в `libraryNormalize.ts`), `Store.moveNodes` пропускает зафиксированные, `setNodesLocked/Color/Icon` через `applyBatch` (один Undo).
+  - UI: рамка/бейдж замка и панорама за `.grip` зафиксированного блока (`nodes.css`, `viewport.ts`, `canvas.ts`), `#btnLock`, шесть цветов и кнопки метки/замка в `#multiTools`, общий `targetIds()`.
+  - Обучение: подшаги 4.1–4.5 (`inner-create`, `inner-mark`, `back`, `search-open`, `search-find`), поиск в песочнице через `domain/search.ts` без реальной библиотеки, `searchCompleted`.
+  - Тесты: `tests/node-lock.test.ts`, `tests/bulk-actions.test.ts`, обновлены `tests/tutorial-*.test.ts`; ADR-0015 фиксирует отличия от legacy.
+
+### Task 18: Удаление рекламы, пробный Pro 24 часа, сроки ключей и релиз 1.2.2
+- **Статус:** Done
+- **Цель:** Убрать рекламную заглушку, дать честный офлайн-пробный период, ввести сроки ключей и выпустить 1.2.2.
+- **Результат:**
+  - Реклама: удалён `src/pro/rewarded.ts` и все упоминания (`unlockByAd`, `adAvailable`, `PRO_REWARDED_*`, `ad.*`, `pro.activeAd`, `.pro-ad-btn`).
+  - Пробный период: `src/pro/trial.ts` (`TrialMarker`, `TrialMarkerStore`, `parseTrialRecord`, `PRO_TRIAL_MS`), `access.ts` (`activateTrial`, `getTrialState`, `touch`, приоритет ключа, защита от часов назад), UI-кнопка с `confirmDialog` и состояниями.
+  - Rust: `src-tauri/src/trial.rs` (`trial_read`/`trial_claim`, `keyring` для Windows/macOS/iOS, XDG-файл для Linux, Android `unavailable`), тесты файловой метки.
+  - Ключи: `readLicenseKey` + `plan`/`exp` в payload, `verifyLicenseKey` — обёртка, `scripts/pro-key.mjs sign --plan month|year|lifetime`, `scheduleExpiry` для любого `expiresAt`, отдельное сообщение для истёкшего ключа.
+  - Документы/релиз: ADR-0015, `ARCHITECTURE.md`, `DATA_SCHEMA.md`, `PARITY_CHECKLIST.md`, `PRIVACY.md`, `.kilocode/skills/rizoma-guard/SKILL.md`, `README.md`, версии 1.2.2; запись IPA в `altstore-source.json` — после публикации.
+  - Тесты: `tests/pro-trial.test.ts`, обновлены `tests/pro-access.test.ts`, `tests/pro-tools-ui.test.ts`.
 
 ---
 

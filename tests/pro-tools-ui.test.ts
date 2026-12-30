@@ -249,7 +249,9 @@ function makeAccess(initiallyActive: boolean): {
     getProStatus: () =>
       active ? { active: true, source: "offline_key" } : { active: false, source: "none" },
     activateKey: async () => false,
-    unlockByAd: async () => false,
+    activateTrial: async () => "failed",
+    getTrialState: () => "used",
+    touch: async () => {},
     subscribe: () => () => {},
   };
   return {
