@@ -269,6 +269,14 @@ pub async fn choose_vault_folder(app: AppHandle) -> Result<Option<String>, Strin
 // ===== Бэкапы =====
 
 pub fn rotate_backups_at(vault: &Path) -> Result<(), String> {
+    prune_backups_in(vault, MAX_BACKUPS).map(|_| ())
+}
+
+/// Удалить старые резервные копии, оставив `keep` новейших. Возвращает число удалённых.
+pub fn prune_backups_in(vault: &Path, keep: usize) -> Result<usize, String> {
+    if keep == 0 {
+        return Err("Нельзя удалить все резервные копии".to_string());
+    }
     let backups = vault.join(BACKUPS_DIR);
     let backups_fs = to_fs_path(&backups);
     let mut files: Vec<PathBuf> = fs::read_dir(&backups_fs)
@@ -277,16 +285,32 @@ pub fn rotate_backups_at(vault: &Path) -> Result<(), String> {
         .map(|e| e.path())
         .filter(|p| p.is_file() && is_backup_file(p))
         .collect();
-    if files.len() <= MAX_BACKUPS {
-        return Ok(());
+    if files.len() <= keep {
+        return Ok(0);
     }
     // Имена фиксированной ширины сортируются хронологически.
     files.sort_by_key(|p| p.file_name().map(|n| n.to_owned()));
-    let excess = files.len() - MAX_BACKUPS;
+    let excess = files.len() - keep;
     for old in files.iter().take(excess) {
         fs::remove_file(to_fs_path(old)).map_err(|e| e.to_string())?;
     }
-    Ok(())
+    Ok(excess)
+}
+
+/// Удалить одну резервную копию по имени файла внутри `vault/backups`.
+pub fn delete_backup_in(vault: &Path, name: &str) -> Result<(), String> {
+    let candidate = Path::new(name);
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains(':')
+        || candidate.file_name() != Some(std::ffi::OsStr::new(name))
+        || !is_backup_file(candidate)
+    {
+        return Err("Недопустимое имя резервной копии".to_string());
+    }
+    let path = vault.join(BACKUPS_DIR).join(name);
+    fs::remove_file(to_fs_path(&path)).map_err(|e| e.to_string())
 }
 
 fn is_backup_file(p: &Path) -> bool {
@@ -429,6 +453,26 @@ pub async fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let vault = ensure_vault(&app)?;
         list_backups_in(&vault)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn delete_backup(app: AppHandle, name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = ensure_vault(&app)?;
+        delete_backup_in(&vault, &name)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn prune_backups(app: AppHandle, keep: usize) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = ensure_vault(&app)?;
+        prune_backups_in(&vault, keep)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1048,6 +1092,68 @@ mod tests {
         )));
         assert!(!is_backup_file(Path::new("notes.txt")));
         assert!(!is_backup_file(Path::new("rizoma-backup.json")));
+    }
+
+    #[test]
+    fn delete_backup_in_removes_only_named_file_and_rejects_unsafe_names() {
+        let base = std::env::temp_dir().join(format!("rizoma-delete-test-{}", now_ms()));
+        let vault = base.join("vault");
+        ensure_vault_at(&vault).unwrap();
+        let backups = vault.join(BACKUPS_DIR);
+        let target = "rizoma-2026-12-23-161301.riz.json";
+        let other = "rizoma-2026-12-22-090000.riz.json";
+        fs::write(backups.join(target), "{}").unwrap();
+        fs::write(backups.join(other), "{}").unwrap();
+        fs::write(backups.join("notes.txt"), "keep").unwrap();
+
+        for bad in [
+            "../x",
+            "a/b",
+            r"C:\x",
+            r"..\x",
+            "notes.txt",
+            "rizoma-2026-12-23-161301.riz.json/x",
+        ] {
+            assert!(delete_backup_in(&vault, bad).is_err(), "accepted {bad}");
+        }
+        assert!(backups.join(target).exists());
+
+        delete_backup_in(&vault, target).unwrap();
+        assert!(!backups.join(target).exists());
+        assert!(backups.join(other).exists());
+        assert!(backups.join("notes.txt").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn prune_backups_in_keeps_newest_and_rejects_zero() {
+        let base = std::env::temp_dir().join(format!("rizoma-prune-test-{}", now_ms()));
+        let vault = base.join("vault");
+        ensure_vault_at(&vault).unwrap();
+        let backups = vault.join(BACKUPS_DIR);
+        for i in 1..=7 {
+            let name = format!("rizoma-2026-12-{i:02}-120000.riz.json");
+            fs::write(backups.join(name), "{}").unwrap();
+        }
+        fs::write(backups.join("notes.txt"), "keep").unwrap();
+
+        assert!(prune_backups_in(&vault, 0).is_err());
+        assert_eq!(prune_backups_in(&vault, 3).unwrap(), 4);
+        let names: Vec<String> = list_backups_in(&vault)
+            .unwrap()
+            .into_iter()
+            .map(|b| b.name)
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "rizoma-2026-12-07-120000.riz.json",
+                "rizoma-2026-12-06-120000.riz.json",
+                "rizoma-2026-12-05-120000.riz.json",
+            ]
+        );
+        assert!(backups.join("notes.txt").exists());
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

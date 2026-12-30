@@ -16,6 +16,7 @@ import { applyBookImport } from "../storage/bookIO";
 import { confirmDialog } from "../storage/dialog";
 import * as vault from "../storage/vault";
 import type { UiContext } from "./context";
+import { groupBackupsByDay } from "./backupGroups";
 import { $, countWords, el, escapeHtml, getEl, toast } from "./dom";
 import { menuExtensionsFor } from "./extensions";
 import { highlightMatch } from "./richtext";
@@ -93,7 +94,7 @@ function getHelpTabs(): HelpTab[] {
     {
       id: "data",
       label: t("help.tab.data"),
-      sections: [helpSection("data", "💾", "help.data.data", 5)],
+      sections: [helpSection("data", "💾", "help.data.data", 6)],
     },
   ];
 }
@@ -211,12 +212,17 @@ export class ModalsView {
         '</span><span class="mi-arrow">›</span></div>',
     );
     let sectionGroup =
+      '<div class="menu-item" data-act="io" aria-expanded="false"><span class="mi-icon">🔄</span><span class="mi-label">' +
+      escapeHtml(t("menu.io")) +
+      '</span><span class="mi-arrow">›</span></div>' +
+      '<div class="menu-sub" hidden>' +
       '<div class="menu-item" data-act="import"><span class="mi-icon">📥</span><span class="mi-label">' +
       escapeHtml(t("menu.import")) +
       '</span><span class="mi-arrow">›</span></div>' +
       '<div class="menu-item" data-act="export"><span class="mi-icon">📤</span><span class="mi-label">' +
       escapeHtml(t("menu.export")) +
-      '</span><span class="mi-arrow">›</span></div>';
+      '</span><span class="mi-arrow">›</span></div>' +
+      '</div>';
     if (vault.isDesktopVault()) {
       sectionGroup +=
         '<div class="menu-item" data-act="vault"><span class="mi-icon">💾</span><span class="mi-label">' +
@@ -267,6 +273,14 @@ export class ModalsView {
       const el2 = menuEl || (tgt.dataset.act === "close" ? tgt : null);
       if (!el2) return;
       const act = el2.dataset.act;
+      if (act === "io") {
+        const sub = this.modalContent.querySelector(".menu-sub") as HTMLElement | null;
+        if (sub) {
+          sub.hidden = !sub.hidden;
+          el2.setAttribute("aria-expanded", sub.hidden ? "false" : "true");
+        }
+        return;
+      }
       if (act === "close") this.closeModal();
       else if (act === "continue") {
         this.closeModal();
@@ -1889,6 +1903,10 @@ export class ModalsView {
   // ===== Vault и бэкапы (desktop only) =====
 
   openVaultPanel(): void {
+    let backupsOpen = false;
+    const openDays = new Set<string>();
+    let daysSeeded = false;
+    let keepLast = 5;
     const render = async (): Promise<void> => {
       let path = "";
       let backups: vault.BackupInfo[] = [];
@@ -1905,6 +1923,11 @@ export class ModalsView {
         mobile = false;
       }
       const note = this.ctx.page.getLastOpenedNote();
+      const groups = groupBackupsByDay(backups);
+      if (!daysSeeded && groups.length > 0) {
+        openDays.add(groups[0].day);
+        daysSeeded = true;
+      }
 
       let html =
         '<div class="modal-header"><h2>' +
@@ -1921,34 +1944,79 @@ export class ModalsView {
           "</button></div>";
       }
 
-      html += '<div class="vault-section-title">' + escapeHtml(t("vault.backups")) + "</div>";
       html +=
         '<div class="book-actions"><button class="tool" data-act="backup-now" style="font-size:13px;padding:7px 12px">' +
         escapeHtml(t("vault.createBackup")) +
         "</button></div>";
+      html +=
+        '<details class="vault-backups"' +
+        (backupsOpen ? " open" : "") +
+        '><summary class="vault-summary">' +
+        escapeHtml(t("vault.backupsCount", { count: backups.length })) +
+        "</summary>";
       if (backups.length === 0) {
         html += '<div class="search-empty">' + escapeHtml(t("vault.noBackups")) + "</div>";
       } else {
-        for (const b of backups) {
+        html +=
+          '<div class="vault-prune-row"><label class="vault-keep-label" for="vaultKeepSelect">' +
+          escapeHtml(t("vault.keepLast")) +
+          '</label><select id="vaultKeepSelect" class="vault-keep-select">';
+        for (const n of [3, 5, 10]) {
           html +=
-            '<div class="archive-item">' +
-            '<div class="ai-title">' +
-            escapeHtml(b.name) +
-            "</div>" +
-            '<div class="ai-preview">' +
-            escapeHtml(formatBytes(b.size)) +
+            '<option value="' +
+            n +
+            '"' +
+            (n === keepLast ? " selected" : "") +
+            ">" +
+            n +
+            "</option>";
+        }
+        html +=
+          "</select>" +
+          '<button class="tool vault-prune-btn" data-act="prune-backups"' +
+          (backups.length <= keepLast ? " disabled" : "") +
+          ">" +
+          escapeHtml(t("vault.prune")) +
+          "</button></div>";
+        for (const group of groups) {
+          html +=
+            '<details class="vault-day" data-day="' +
+            escapeHtml(group.day) +
+            '"' +
+            (openDays.has(group.day) ? " open" : "") +
+            '><summary class="vault-day-summary">' +
+            escapeHtml(group.day) +
             " · " +
-            formatTime(b.createdMs) +
-            "</div>" +
-            '<div class="ai-actions">' +
-            '<button class="restore" data-act="restore-backup" data-path="' +
-            escapeHtml(b.path) +
-            '">' +
-            escapeHtml(t("vault.restore")) +
-            "</button>" +
-            "</div></div>";
+            group.items.length +
+            "</summary>";
+          for (const b of group.items) {
+            html +=
+              '<div class="archive-item">' +
+              '<div class="ai-title">' +
+              escapeHtml(b.name) +
+              "</div>" +
+              '<div class="ai-preview">' +
+              escapeHtml(formatBytes(b.size)) +
+              " · " +
+              formatTime(b.createdMs) +
+              "</div>" +
+              '<div class="ai-actions">' +
+              '<button class="restore" data-act="restore-backup" data-path="' +
+              escapeHtml(b.path) +
+              '">' +
+              escapeHtml(t("vault.restore")) +
+              "</button>" +
+              '<button class="delete" data-act="delete-backup" data-name="' +
+              escapeHtml(b.name) +
+              '">' +
+              escapeHtml(t("vault.deleteBackup")) +
+              "</button>" +
+              "</div></div>";
+          }
+          html += "</details>";
         }
       }
+      html += "</details>";
 
       html += '<div class="vault-section-title">' + escapeHtml(t("vault.library")) + "</div>";
       html +=
@@ -1988,7 +2056,33 @@ export class ModalsView {
       this.openModal(html);
       this.refreshHandler = () => this.openVaultPanel();
       this.modalContent.classList.add("vault-panel");
+      this.modalContent.onchange = (e) => {
+        const sel = e.target as HTMLElement;
+        if (sel instanceof HTMLSelectElement && sel.classList.contains("vault-keep-select")) {
+          keepLast = parseInt(sel.value, 10) || keepLast;
+          const btn = sel.parentElement?.querySelector('[data-act="prune-backups"]') as HTMLButtonElement | null;
+          if (btn) btn.disabled = backups.length <= keepLast;
+        }
+      };
       this.modalContent.onclick = (e) => {
+        const tgt = e.target as HTMLElement;
+        const summary = tgt.closest("summary") as HTMLElement | null;
+        if (summary) {
+          const details = summary.parentElement;
+          if (details && details.tagName === "DETAILS") {
+            e.preventDefault();
+            const d = details as HTMLDetailsElement;
+            d.open = !d.open;
+            if (d.classList.contains("vault-backups")) {
+              backupsOpen = d.open;
+            } else if (d.classList.contains("vault-day")) {
+              const day = d.dataset.day ?? "";
+              if (d.open) openDays.add(day);
+              else openDays.delete(day);
+            }
+            return;
+          }
+        }
         void this.handleVaultAction(e, render).catch((err: unknown) => {
           toast(t("io.error", { message: (err as Error).message || String(err) }), 3000);
         });
@@ -2010,7 +2104,11 @@ export class ModalsView {
     }
     if (
       this.ctx.store.isSandbox &&
-      (act === "choose-vault" || act === "restore-backup" || act === "import-riz")
+      (act === "choose-vault" ||
+        act === "restore-backup" ||
+        act === "import-riz" ||
+        act === "delete-backup" ||
+        act === "prune-backups")
     ) {
       toast(t("tutorial.blocked"));
       return;
@@ -2052,6 +2150,33 @@ export class ModalsView {
       } catch (err) {
         toast(t("io.error", { message: (err as Error).message }), 2200);
       }
+      return;
+    }
+    if (act === "delete-backup") {
+      const name = el.dataset.name;
+      if (!name) return;
+      if (!(await confirmDialog(t("vault.confirmDeleteBackup", { name })))) return;
+      try {
+        await vault.deleteBackup(name);
+        toast(t("vault.backupDeleted"));
+      } catch (err) {
+        toast(t("io.error", { message: (err as Error).message }), 2200);
+      }
+      await render();
+      return;
+    }
+    if (act === "prune-backups") {
+      const sel = this.modalContent.querySelector<HTMLSelectElement>(".vault-keep-select");
+      const keep = sel ? parseInt(sel.value, 10) : 0;
+      if (!keep || keep <= 0) return;
+      if (!(await confirmDialog(t("vault.confirmPrune", { count: keep })))) return;
+      try {
+        const removed = await vault.pruneBackups(keep);
+        toast(t("vault.pruned", { count: removed }));
+      } catch (err) {
+        toast(t("io.error", { message: (err as Error).message }), 2200);
+      }
+      await render();
       return;
     }
     if (act === "export-riz") {

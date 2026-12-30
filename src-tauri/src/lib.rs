@@ -55,6 +55,8 @@ pub fn run() {
             vault::backup_vault,
             vault::flush_vault,
             vault::list_backups,
+            vault::delete_backup,
+            vault::prune_backups,
             vault::restore_backup,
             vault::export_full_library,
             vault::import_full_library,

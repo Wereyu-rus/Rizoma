@@ -56,6 +56,14 @@ export async function restoreBackup(path: string): Promise<void> {
   return invoke<void>("restore_backup", { path });
 }
 
+export async function deleteBackup(name: string): Promise<void> {
+  return invoke<void>("delete_backup", { name });
+}
+
+export async function pruneBackups(keep: number): Promise<number> {
+  return invoke<number>("prune_backups", { keep });
+}
+
 export async function exportFullLibrary(): Promise<string | null> {
   return invoke<string | null>("export_full_library");
 }

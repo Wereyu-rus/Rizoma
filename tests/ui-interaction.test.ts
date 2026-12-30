@@ -511,6 +511,21 @@ describe("UI-взаимодействие (реальный DOM index.html + App
       );
       expect(content.querySelectorAll('[data-act="export"]')).toHaveLength(1);
       expect(content.querySelectorAll('[data-act="import"]')).toHaveLength(1);
+
+      const ioItems = items.filter((el) => el.dataset.act === "io");
+      expect(ioItems).toHaveLength(1);
+      expect(ioItems[0].getAttribute("aria-expanded")).toBe("false");
+      const sub = content.querySelector(".menu-sub") as HTMLElement;
+      expect(sub).toBeTruthy();
+      expect(sub.hidden).toBe(true);
+      expect(sub.querySelectorAll('[data-act="import"]')).toHaveLength(1);
+      expect(sub.querySelectorAll('[data-act="export"]')).toHaveLength(1);
+      ioItems[0].click();
+      expect(sub.hidden).toBe(false);
+      expect(ioItems[0].getAttribute("aria-expanded")).toBe("true");
+      expect(overlay.classList.contains("visible")).toBe(true);
+      ioItems[0].click();
+      expect(sub.hidden).toBe(true);
     });
 
     it("копирование выделения показывает тост с ожидаемым текстом", () => {
