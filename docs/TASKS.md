@@ -236,6 +236,8 @@
   - Rust: `src-tauri/src/vault.rs`, тесты в `src-tauri/tests/windows_audit.rs`.
   - Меню: `src/pro/index.ts`, тест в `tests/pro-features.test.ts`.
 
+## v1.2.0 — цвет связей, пользовательские шаблоны и обучение в песочнице
+
 ### Task 14: Цвет связей, пользовательские шаблоны и обучение в песочнице
 - **Статус:** Done
 - **Цель:** Добавить выбор цвета линии, сохранение своих шаблонов из блоков/текста и интерактивное обучение в изолированной песочнице без записи в БД и бэкапы.
@@ -253,6 +255,8 @@
   - UI: `src/ui/{canvas,panels,modals,page,viewport,onboarding,tutorialScene,app}.ts`, `index.html`, `src/ui/styles/{base,tools,onboarding}.css`, `src/i18n/{ru,en}.ts`.
   - Закрытие: `src-tauri/src/lib.rs` (`finish_close` с `skip_backup` для обучения) и `src/ui/app.ts` (пропуск `flushVault` и бэкапа в песочнице).
   - Тесты: `tests/{edge-color,user-templates,tutorial-sandbox,tutorial-flow}.test.ts`, обновлён `tests/onboarding.test.ts`.
+
+## v1.2.1 — 8-шаговый квест обучения, структурированное меню и три новых Pro-инструмента
 
 ### Task 15: Три Pro-функции (Справочник мира, Поиск и замена, Варианты сцены) и подшаг обучения 7.1
 - **Статус:** Done
