@@ -109,8 +109,8 @@ body.select-mode .node textarea { pointer-events:none; }
 .node.locked .resize-handle { display:none; }
 .node .lock-badge {
   position:absolute;
-  left:-9px;
-  bottom:-9px;
+  top:1px;
+  right:24px;
   width:20px;
   height:20px;
   border-radius:0;
@@ -129,6 +129,7 @@ body.select-mode .node textarea { pointer-events:none; }
   .node .grip { height:28px; touch-action:none; }
   .node .badge { width:36px; height:36px; top:-14px; right:-14px; }
   .node.has-child .badge { opacity:1; }
+  .node .lock-badge { top:4px; right:26px; }
   .node .port { width:32px; height:32px; right:-16px; margin-top:-16px; touch-action:none; }
   .node .icon-badge { width:32px; height:32px; top:-14px; left:-14px; }
   .node .resize-handle { width:32px; height:28px; touch-action:none; }

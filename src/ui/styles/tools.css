@@ -230,13 +230,43 @@ body.empty-graph #emptyHint { display:block; }
 #emptyHint .empty-preset-btn:active { background:var(--bg-hover); }
 
 @media (max-width:480px) {
-  #blockTools, #multiTools { max-height:45vh; overflow-y:auto; overscroll-behavior:contain; }
-  #blockTools { gap:4px; }
-  .color-row { gap:5px; }
+  #blockTools, #multiTools {
+    max-height:45vh; overflow-y:auto; overscroll-behavior:contain; gap:8px;
+  }
+  #blockTools.visible, #multiTools.visible { display:grid; }
+  #blockTools { grid-template-columns:repeat(auto-fit, minmax(40px, 1fr)); }
+  #multiTools { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  #blockTools .stats, #blockTools .color-row,
+  #multiTools .mt-label, #multiTools .color-row { grid-column:1 / -1; }
+  #blockTools .color-row, #multiTools .color-row {
+    flex:0 0 100%; width:100%; gap:10px; flex-wrap:nowrap;
+    overflow-x:auto; overflow-y:hidden; padding:2px;
+    justify-content:center; justify-content:safe center;
+    scrollbar-width:none; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain;
+  }
+  #blockTools .color-row::-webkit-scrollbar,
+  #multiTools .color-row::-webkit-scrollbar { display:none; }
+  #blockTools .color-dot, #multiTools .color-dot { width:40px; height:40px; }
+  #blockTools .tool, #multiTools .tool {
+    width:100%; min-width:40px; height:44px; min-height:44px;
+    padding:6px 8px; font-size:16px;
+  }
+  #multiTools .tool { height:auto; min-height:44px; padding:8px 10px; font-size:14px; }
+  #multiTools #btnMultiCancel { grid-column:1 / -1; }
 }
 
 @media (pointer: coarse) {
   .color-dot { width:32px; height:32px; }
+  #blockTools .color-row, #multiTools .color-row {
+    flex:0 0 100%; width:100%; gap:10px; flex-wrap:nowrap;
+    overflow-x:auto; overflow-y:hidden; padding:2px;
+    justify-content:center; justify-content:safe center;
+    scrollbar-width:none; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain;
+  }
+  #blockTools .color-row::-webkit-scrollbar,
+  #multiTools .color-row::-webkit-scrollbar { display:none; }
+  #blockTools .color-dot, #multiTools .color-dot { width:42px; height:42px; }
+  #blockTools .tool, #multiTools .tool { min-width:44px; min-height:44px; height:44px; }
   .icon-opt { min-height:40px; }
   #edgePopup .btn-row button { min-height:40px; }
   #edgePopup .close-btn { min-width:40px; min-height:40px; }

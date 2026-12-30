@@ -555,9 +555,9 @@ export const ru = {
   "tour.innerCreate.textTouch": "Нажмите синюю кнопку + — новый блок появится внутри.",
   "tour.innerCreate.textMouse":
     "Дважды щёлкните по выделенной области внутри блока или нажмите +.",
-  "tour.innerMark.title": "Добавьте слово и смайлик",
+  "tour.innerMark.title": "Добавьте смайлик",
   "tour.innerMark.text":
-    "Введите слово в блок и выберите смайлик кнопкой 🎨 на нижней панели.",
+    "Выберите смайлик кнопкой 🎨 на нижней панели.",
   "tour.searchOpen.title": "Откройте поиск",
   "tour.searchOpen.text": "Нажмите 🔍 в верхней панели.",
   "tour.searchFind.title": "Найдите этот блок",

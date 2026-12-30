@@ -558,9 +558,9 @@ export const en: TranslationDictionary = {
   "tour.innerCreate.textTouch": "Tap the blue + button — a new block will appear inside.",
   "tour.innerCreate.textMouse":
     "Double-click the highlighted area inside the block or press +.",
-  "tour.innerMark.title": "Add a word and an emoji",
+  "tour.innerMark.title": "Add an emoji",
   "tour.innerMark.text":
-    "Type a word in the block and pick an emoji with the 🎨 button on the bottom bar.",
+    "Pick an emoji with the 🎨 button on the bottom bar.",
   "tour.searchOpen.title": "Open search",
   "tour.searchOpen.text": "Press the 🔍 button in the top bar.",
   "tour.searchFind.title": "Find this block",
